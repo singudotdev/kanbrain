@@ -64,6 +64,35 @@ fn search() {
 }
 
 #[test]
+fn a_term_weighs_by_the_best_place_it_is_in() {
+    let mut task = Task::new(1, "Fix login".into(), now());
+    task.tags = vec!["prod".into()];
+    task.description = "Login on mobile".into();
+    task.comments.push(Comment::new(now(), "flaky on mobile".into(), Author::Agent));
+    let terms = ["login", "prod", "mobile", "flaky", "nothing", "#pr", "#login", "#"];
+    let weights: Vec<u32> = terms.iter().map(|term| task.term_weight(term)).collect();
+    assert_eq!(weights, [4, 3, 2, 1, 0, 3, 0, 3], "title, tag, description, comment; the best place it's in");
+    assert!(task.has_term("flaky", true) && !task.has_term("flaky", false), "comments only for kb search");
+    assert!(!task.has_term("mobile", false) && task.has_term("prod", false));
+}
+
+#[test]
+fn the_last_change_is_the_latest_comment_move_or_edit() {
+    let t0 = parse_ts("2026-11-30 09:00").unwrap();
+    let at = |minutes| t0 + SignedDuration::from_mins(minutes);
+    let mut task = Task::new(1, "Fix login".into(), t0);
+    assert_eq!(task.last_change(), t0, "created");
+    task.comments.push(Comment::new(at(5), "found it".into(), Author::Agent));
+    assert_eq!(task.last_change(), at(5), "commented");
+    task.set_status(Status::Doing, at(10), Author::Agent);
+    assert_eq!(task.last_change(), at(10), "moved");
+    task.comments[0].edited = Some(at(15));
+    assert_eq!(task.last_change(), at(15), "a comment edited");
+    task.set_title("Fix the login".into(), at(20), Author::Agent);
+    assert_eq!(task.last_change(), at(20), "renamed");
+}
+
+#[test]
 fn a_question_waits_for_a_person_until_the_task_is_picked_up() {
     let t0 = now();
     let at = |minutes| t0 + SignedDuration::from_mins(minutes);

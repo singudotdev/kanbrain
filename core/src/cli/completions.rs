@@ -122,6 +122,8 @@ pub fn script(shell: Shell, program: &str) -> String {
         --project) reply=$({program} complete projects) ;;
         --tag) reply=$({program} complete tags "${{words[@]}}") ;;
         --group) reply="{groups}" ;;
+        --status) reply="{statuses}" ;;
+        --since) reply="" ;;
         --link) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
         *)
             case $cmd in
@@ -145,6 +147,7 @@ pub fn script(shell: Shell, program: &str) -> String {
                 {by_id}) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
                 add) reply="--note --decision --tag --link --body --start --json" ;;
                 list) reply="{statuses} all notes decisions --tag --json" ;;
+                search) reply="--status --tag --since --json" ;;
                 report) reply="{units} --group --tag --save" ;;
                 project) reply="{project}" ;;
                 init) reply="--all --repo" ;;
@@ -166,7 +169,7 @@ complete -F {function} {program}
             r#"{words}complete -c {program} -f
 complete -c {program} -n 'test (count (_{function}_words)) -eq 0' -a '{commands}'
 complete -c {program} -l project -x -a '({program} complete projects)'
-complete -c {program} -n '_{function}_using add list report' -l tag -x -a '({program} complete tags (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using add list report search' -l tag -x -a '({program} complete tags (commandline -opc)[2..])'
 complete -c {program} -l json
 complete -c {program} -n '_{function}_using {BY_ID}' -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
@@ -174,6 +177,8 @@ complete -c {program} -n '_{function}_using tag; and test (count (_{function}_wo
 complete -c {program} -n '_{function}_using add' -l link -x -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using add' -l note -l decision -l start -l body
 complete -c {program} -n '_{function}_using list' -a '{statuses} all notes decisions'
+complete -c {program} -n '_{function}_using search' -l status -x -a '{statuses}'
+complete -c {program} -n '_{function}_using search' -l since -x
 complete -c {program} -n '_{function}_using report' -a '{units}'
 complete -c {program} -n '_{function}_using report' -l save
 complete -c {program} -n '_{function}_using report' -l group -x -a '{groups}'
@@ -217,6 +222,8 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     $reply = if ($prev -eq '--project') {{ & {program} complete projects 2>$null }}
     elseif ($prev -eq '--tag') {{ & {program} complete tags @words 2>$null }}
     elseif ($prev -eq '--group') {{ '{groups}' -split ' ' }}
+    elseif ($prev -eq '--status') {{ '{statuses}' -split ' ' }}
+    elseif ($prev -eq '--since') {{ }}
     elseif ($prev -eq '--link') {{ & {program} complete ids @words 2>$null }}
     elseif ($cmd -eq '') {{ '{commands} --project' -split ' ' }}
     elseif ($cmd -eq 'tag') {{
@@ -232,6 +239,7 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     elseif ($cmd -in '{by_id}') {{ & {program} complete ids @words 2>$null }}
     elseif ($cmd -eq 'add') {{ '--note --decision --tag --link --body --start --json' -split ' ' }}
     elseif ($cmd -eq 'list') {{ '{statuses} all notes decisions --tag --json' -split ' ' }}
+    elseif ($cmd -eq 'search') {{ '--status --tag --since --json' -split ' ' }}
     elseif ($cmd -eq 'report') {{ '{units} --group --tag --save' -split ' ' }}
     elseif ($cmd -eq 'project') {{ '{project}' -split ' ' }}
     elseif ($cmd -eq 'init') {{ '--all --repo' -split ' ' }}

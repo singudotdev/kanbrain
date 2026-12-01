@@ -3,7 +3,7 @@
 //! total, and only the latest history and changes, which go among the comments by time, one line each. The full record
 //! stays in the entry's file, whose path `show` gives.
 
-use super::ApiError;
+use super::{ApiError, SearchFilter};
 use crate::brain::Brain;
 use crate::model::{Author, Comment, DecisionState, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now};
 use jiff::Timestamp;
@@ -81,7 +81,12 @@ impl Brain {
 
     /// Search results as lines, best first, at most `SEARCH_LIMIT`, then how many more matched.
     pub fn search_text(&self, query: &str) -> String {
-        let found = self.search(query);
+        self.search_text_with(query, &SearchFilter::default())
+    }
+
+    /// [`search_text`](Self::search_text) among the entries `filter` keeps.
+    pub fn search_text_with(&self, query: &str, filter: &SearchFilter) -> String {
+        let found = self.search_with(query, filter);
         if found.is_empty() {
             return "nothing found\n".to_string();
         }
@@ -90,7 +95,7 @@ impl Brain {
             infallible(writeln!(out, "- {}", line(task)));
         }
         if let Some(more) = found.len().checked_sub(SEARCH_LIMIT).filter(|&n| n > 0) {
-            infallible(writeln!(out, "- … {more} more: add words to narrow it down"));
+            infallible(writeln!(out, "- … {more} more: add words or a filter to narrow it down"));
         }
         out
     }

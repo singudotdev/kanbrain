@@ -12,8 +12,7 @@ pub(crate) use markdown::{MISSING_ID, ParseError};
 pub use markdown::{not_a_link, parse_links};
 pub(crate) use text::infallible;
 pub use text::{counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify};
-#[cfg(test)]
-pub use time::parse_ts;
+pub(crate) use time::parse_ts;
 pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_ts, local, local_moment, now};
 
 use crate::enums::named_enum;
@@ -584,19 +583,44 @@ impl Task {
     /// Whether the entry has `term`, already lowercase: `#tag` (written as a tag is typed anywhere) a tag that
     /// starts with it; anything else the title or a tag, and with `everywhere`, the description or a comment too.
     pub(crate) fn has_term(&self, term: &str, everywhere: bool) -> bool {
+        self.term_weight(term) >= if everywhere { IN_COMMENT } else { IN_TAG }
+    }
+
+    /// How well the entry has `term`, already lowercase, as [`has_term`](Self::has_term) reads it: the weight of the
+    /// best place it's in (title, then a tag, the description, a comment), 0 where it isn't.
+    pub(crate) fn term_weight(&self, term: &str) -> u32 {
         match term.strip_prefix('#') {
-            Some("") => true,
-            Some(tag) => text::parse_tags(tag).first().is_some_and(|tag| self.tags.iter().any(|t| t.starts_with(tag))),
-            None => {
-                self.title.to_lowercase().contains(term)
-                    || self.tags.iter().any(|t| t.contains(term))
-                    || everywhere
-                        && (self.description.to_lowercase().contains(term)
-                            || self.comments.iter().any(|c| c.body.to_lowercase().contains(term)))
-            }
+            Some("") => IN_TAG,
+            Some(tag) => match text::parse_tags(tag).first() {
+                Some(tag) if self.tags.iter().any(|t| t.starts_with(tag)) => IN_TAG,
+                _ => 0,
+            },
+            None if self.title.to_lowercase().contains(term) => IN_TITLE,
+            None if self.tags.iter().any(|t| t.contains(term)) => IN_TAG,
+            None if self.description.to_lowercase().contains(term) => IN_DESCRIPTION,
+            None if self.comments.iter().any(|c| c.body.to_lowercase().contains(term)) => IN_COMMENT,
+            None => 0,
         }
     }
+
+    /// The entry's last change: when it was created, commented (or a comment edited), moved, or its title, tags,
+    /// related entries or description changed.
+    pub fn last_change(&self) -> Timestamp {
+        let comments = self.comments.iter().map(|c| c.edited.map_or(c.created, |e| e.max(c.created)));
+        let moves = self.history.iter().map(|h| h.at);
+        let edits = self.activity.iter().map(|a| a.at);
+        comments.chain(moves).chain(edits).fold(self.created, Timestamp::max)
+    }
 }
+
+/// What a search term found in a title weighs, best first: results sort by the sum of their terms' weights.
+const IN_TITLE: u32 = 4;
+/// In a tag.
+const IN_TAG: u32 = 3;
+/// In the description.
+const IN_DESCRIPTION: u32 = 2;
+/// In a comment.
+const IN_COMMENT: u32 = 1;
 
 /// Time worked on any of `tasks` inside `[from, to)`: time two of them ran at once counts once (see
 /// [`covered`]), so agents' tasks running in parallel don't make a day longer than it was.
