@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Kanban app: a column can be minimized to a narrow strip (its color, count and name) with `−` in its header or `z`
+  on a card in it, so the columns in use get the room; in the list layout its section shows only its header. A
+  click on the strip, `▸`, or `Z` for every one shows it again; cards dropped on the strip still move there.
+  Which columns are minimized is remembered per user in the app's state folder (`kanbrain-app/collapsed-columns`).
+
 ## [0.7.4] - 2026-11-25
 
 ### Changed

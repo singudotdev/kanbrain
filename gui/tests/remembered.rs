@@ -33,3 +33,19 @@ fn tests_remember_nothing_unless_they_name_a_folder() {
     remember_in(tmp.path());
     assert_eq!(folder().as_deref(), Some(tmp.path()));
 }
+
+#[test]
+fn minimized_columns_remembered_are_read_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("state/kanbrain-app");
+    assert_eq!(collapsed_columns(&folder), [false; 4], "nothing remembered yet");
+    remember_collapsed_columns(&folder, [true, false, false, true]).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join("collapsed-columns")).unwrap(), "todo\ndone\n");
+    assert_eq!(collapsed_columns(&folder), [true, false, false, true]);
+    remember_collapsed_columns(&folder, [false; 4]).unwrap();
+    assert_eq!(collapsed_columns(&folder), [false; 4]);
+    let files: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(files, ["collapsed-columns"], "no temporary file is left");
+    std::fs::write(folder.join("collapsed-columns"), " parked \nwide\n\nparked\n").unwrap();
+    assert_eq!(collapsed_columns(&folder), [false, false, true, false], "a line naming no status is left out");
+}

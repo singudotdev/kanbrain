@@ -227,6 +227,8 @@ pub struct BrainView {
     remembered: Option<PathBuf>,
     /// The width last remembered there, so a drag back to it writes nothing; none once a write failed.
     remembered_width: Option<gpui::Pixels>,
+    /// The minimized columns last remembered there, so only a change writes; none once a write failed.
+    remembered_collapsed: Option<[bool; crate::state::COLUMNS.len()]>,
     /// The last write of the drawer's width, which the next waits for: writes run in order, the last width last.
     remembering: Option<gpui::Task<()>>,
     /// While the drawer's edge is dragged, how far left of the drawer the pointer grabbed it.
@@ -334,6 +336,11 @@ impl BrainView {
         let remembered = remembered::folder();
         let drawer_width = remembered.as_deref().and_then(remembered::drawer_width).map_or(drawer::WIDTH, gpui::px);
         let mut board = board;
+        if let Some(folder) = &remembered {
+            board.collapsed = remembered::collapsed_columns(folder);
+            board.keep_selection();
+        }
+        let remembered_collapsed = Some(board.collapsed);
         let executor = cx.background_executor().clone();
         board.clock = Clock::new(move || executor.now());
         if let Some(failed) = update::take_failure() {
@@ -353,6 +360,7 @@ impl BrainView {
             drawer_width,
             remembered,
             remembered_width: Some(drawer_width),
+            remembered_collapsed,
             remembering: None,
             resizing: None,
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -387,6 +395,29 @@ impl BrainView {
                 _ = this.update(cx, |this, cx| {
                     this.remembered_width = None;
                     this.board.notify(format!("Couldn't remember the details' width for next time: {e}"));
+                    cx.notify();
+                });
+            }
+        }));
+    }
+
+    /// Remembers which columns are minimized for the next session, off the window's thread, once they changed.
+    fn remember_collapsed(&mut self, cx: &mut Context<Self>) {
+        let collapsed = self.board.collapsed;
+        let Some(folder) = self.remembered.clone().filter(|_| Some(collapsed) != self.remembered_collapsed) else {
+            return;
+        };
+        self.remembered_collapsed = Some(collapsed);
+        let before = self.remembering.take();
+        self.remembering = Some(cx.spawn(async move |this, cx| {
+            if let Some(before) = before {
+                before.await;
+            }
+            let write = async move { remembered::remember_collapsed_columns(&folder, collapsed) };
+            if let Err(e) = cx.background_executor().spawn(write).await {
+                _ = this.update(cx, |this, cx| {
+                    this.remembered_collapsed = None;
+                    this.board.notify(format!("Couldn't remember the minimized columns for next time: {e}"));
                     cx.notify();
                 });
             }
@@ -583,6 +614,7 @@ impl BrainView {
         }
         self.share_selection(cx);
         self.restart_blink(cx);
+        self.remember_collapsed(cx);
         match self.board.request.take() {
             // "Open file" asked for an external editor: run it, and re-read the files when it exits since
             // anything may have changed.
