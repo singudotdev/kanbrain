@@ -64,6 +64,20 @@ fn a_minimized_column_hides_its_cards_from_the_keys_until_shown_again() {
     f.press(KeyCode::Char('t'));
     assert_eq!(f.status(3), Status::Todo, "a card moves into a minimized column all the same");
     assert_eq!(f.board.selected, None, "and the selection, with no card shown, is none");
+    // Only a task, and only on the board, is a card in a column: a note (in To do's status) or the calendar
+    // leaves it minimized.
+    let note = kanbrain_core::brain::NewEntry {
+        kind: kanbrain_core::model::Kind::Note,
+        title: "a note".into(),
+        ..kanbrain_core::brain::NewEntry::default()
+    };
+    let note = f.board.brain_mut(0).add(note).unwrap();
+    f.board.select(k(note));
+    assert!(f.board.is_collapsed(Status::Todo), "a note isn't in a column");
+    f.board.switch_tab(Tab::Calendar);
+    f.board.select(k(2));
+    assert!(f.board.is_collapsed(Status::Todo), "the calendar shows no column");
+    f.board.switch_tab(Tab::Board);
     f.board.select(k(2));
     assert!(!f.board.is_collapsed(Status::Todo), "going to a card in it shows it again");
     f.press(KeyCode::Char('z'));
