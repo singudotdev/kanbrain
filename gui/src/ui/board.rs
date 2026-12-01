@@ -156,7 +156,7 @@ fn collapse_button(board: &Board, status: Status, cx: &mut Context<BrainView>) -
 /// under another. A click shows the column again; cards dropped on it move there all the same.
 fn strip(board: &Board, status: Status, cx: &mut Context<BrainView>) -> Div {
     let name = theme::status_label(status);
-    let letters = name.chars().filter(|c| !c.is_whitespace()).map(|c| div().child(c.to_string()));
+    let letters = strip_letters(name).into_iter().map(|letter| div().child(letter));
     let shown = board.column_shown(status);
     let strip = div()
         .id(("strip", status as usize))
@@ -175,6 +175,11 @@ fn strip(board: &Board, status: Status, cx: &mut Context<BrainView>) -> Div {
         .child(dim_small(shown.to_string()))
         .child(div().flex().flex_col().items_center().text_size(px(12.)).text_color(rgb(DIM)).children(letters));
     drop_target(card().relative().flex_none().w(px(STRIP_WIDTH)), status, cx).child(strip)
+}
+
+/// A minimized column's name as the strip shows it, one letter under another: its letters, without the spaces.
+pub(super) fn strip_letters(name: &str) -> Vec<String> {
+    name.chars().filter(|c| !c.is_whitespace()).map(String::from).collect()
 }
 
 /// A column: its name and count, the quick-add field while adding there, and its cards; a strip while minimized.

@@ -129,6 +129,12 @@ fn dragging_a_card_onto_a_column_moves_it(cx: &mut gpui::TestAppContext) {
     assert_eq!(moved.status, Status::Done, "the move is saved");
 }
 
+#[test]
+fn a_strip_shows_its_columns_name_one_letter_under_another() {
+    assert_eq!(board::strip_letters("To do"), ["T", "o", "d", "o"], "without the space");
+    assert_eq!(board::strip_letters("Done"), ["D", "o", "n", "e"]);
+}
+
 #[gpui::test]
 fn a_minimized_column_is_a_strip_that_takes_cards_and_is_remembered(cx: &mut gpui::TestAppContext) {
     let state = tempfile::tempdir().unwrap();
