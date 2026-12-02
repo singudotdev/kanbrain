@@ -1,5 +1,6 @@
 use super::args::search_args;
 use super::project::project_text;
+use super::show::run_archive_rule;
 use super::wait::{Watch, minutes, read_for, settled};
 use super::*;
 use crate::api::ApiError;
@@ -84,6 +85,16 @@ fn ids_text_and_stdin() {
     // A word that isn't a link is said, not left out.
     let error = |args: &[&str]| parse(args).unwrap_err().to_string();
     assert!(error(&["link", "2", "abc", "3"]).contains("`abc` isn't an entry id"));
+    let link = |name: &str| parse(&[name, "4", "5,", "#6", "api#2"]).unwrap().command;
+    let (by, repo_by) = (vec![5, 6], vec![RepoLink { repo: "api".into(), id: 2 }]);
+    assert_eq!(link("block"), EntryCommand::Block(4, by.clone(), repo_by.clone()));
+    assert_eq!(link("unblock"), EntryCommand::Unblock(4, by, repo_by));
+    assert!(error(&["block", "2"]).contains("block needs the ids of the tasks that block it"));
+    assert!(error(&["unblock", "2"]).contains("unblock needs the ids"));
+    assert_eq!(parse(&["block", "4", "5"]).unwrap().command, EntryCommand::Block(4, vec![5], vec![]), "ids only");
+    let api = vec![RepoLink { repo: "api".into(), id: 2 }];
+    assert_eq!(parse(&["unblock", "4", "api#2"]).unwrap().command, EntryCommand::Unblock(4, vec![], api));
+    assert!(error(&["block", "2", "abc"]).contains("`abc` isn't an entry id"));
     assert!(error(&["add", "--link", "foo", "title"]).contains("`foo` isn't an entry id"));
 }
 
@@ -303,6 +314,7 @@ fn questions_proposals_and_verdicts() {
     };
     assert_eq!((decision.title.as_str(), decision.body), ("Use Redis", Some(Text::Stdin)));
     assert!(parse(&["propose", "4", "--note", "x"]).is_err(), "it's a decision");
+    assert!(parse(&["propose", "4", "--start", "x"]).unwrap_err().to_string().contains("leave out --note"));
     assert_eq!(parse(&["accept", "9"]).unwrap().command, EntryCommand::Resolve(9, DecisionState::Accepted, None));
     assert_eq!(
         parse(&["reject", "9", "too", "costly"]).unwrap().command,
@@ -527,4 +539,130 @@ fn the_agents_command_table_is_the_usage() {
     for row in rows.iter().filter(|&&row| row != "list notes decisions") {
         assert!(synopses.iter().any(|s| s == row), "`{row}`, in docs/agents.md's command table, isn't in the usage");
     }
+}
+
+#[test]
+fn await_takes_an_id_and_a_url_or_clear() {
+    let url = "https://github.com/o/r/pull/12";
+    let args = parse(&["await", "#4", url, "--json"]).unwrap();
+    assert!(args.json);
+    assert_eq!(args.command, EntryCommand::Await(4, Some(url.to_string())));
+    assert_eq!(parse(&["await", "4", "--clear"]).unwrap().command, EntryCommand::Await(4, None));
+    for bad in [
+        &["await"][..],
+        &["await", "4"],
+        &["await", "x", url],
+        &["await", "4", url, "--clear"],
+        &["await", "4", "a", "b"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(parse(&["await", "4", url]).unwrap().alone(), Some(4), "it writes one entry's file only");
+    assert_eq!(parse(&["await", "4", url, "--json"]).unwrap().alone(), None);
+}
+
+#[test]
+fn await_records_the_page_and_says_when_nothing_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let id = brain.add(NewEntry { title: "Ship it".into(), ..NewEntry::default() }).unwrap();
+    let url = "https://github.com/o/r/pull/12";
+    let run = |args: &[&str]| {
+        let brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+        parse(args).unwrap().run(brain)
+    };
+    run(&["await", &id.to_string(), url]).unwrap();
+    let read =
+        || Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap().entry(id).unwrap().waits_on.clone();
+    assert_eq!(read().as_deref(), Some(url));
+    assert!(run(&["await", &id.to_string(), "soon"]).is_err(), "not a URL");
+    assert_eq!(read().as_deref(), Some(url), "left as it was");
+    run(&["await", &id.to_string(), "--clear"]).unwrap();
+    assert_eq!(read(), None);
+}
+
+#[test]
+fn review_and_retire_take_an_id_and_retire_takes_why() {
+    assert_eq!(parse(&["review", "#4"]).unwrap().command, EntryCommand::Review(4));
+    assert!(parse(&["review"]).is_err(), "an id is needed");
+    assert!(parse(&["review", "4", "x"]).is_err(), "nothing else");
+    assert_eq!(parse(&["retire", "4"]).unwrap().command, EntryCommand::Retire(4, None));
+    assert_eq!(
+        parse(&["retire", "4", "no", "longer", "true"]).unwrap().command,
+        EntryCommand::Retire(4, Some(Text::Given("no longer true".into())))
+    );
+    assert_eq!(parse(&["retire", "4", "-"]).unwrap().command, EntryCommand::Retire(4, Some(Text::Stdin)));
+    let mut args = parse(&["retire", "4", "--json"]).unwrap();
+    assert!(args.json && args.alone().is_none(), "JSON names the entries linked to it");
+    args.json = false;
+    assert_eq!(args.alone(), Some(4), "it changes that entry alone");
+    assert_eq!(parse(&["review", "5"]).unwrap().alone(), Some(5));
+}
+
+#[test]
+fn add_replaces_a_note_by_id_and_only_for_a_note() {
+    let EntryCommand::Add(add) = parse(&["add", "--note", "--replaces", "#3", "New", "one"]).unwrap().command else {
+        panic!("an add")
+    };
+    assert_eq!((add.replaces, add.title.as_str()), (Some(3), "New one"));
+    let EntryCommand::Add(add) = parse(&["add", "--note", "x"]).unwrap().command else { panic!("an add") };
+    assert_eq!(add.replaces, None);
+    assert!(parse(&["add", "--replaces", "3", "x"]).is_err(), "a task doesn't replace a note");
+    assert!(parse(&["add", "--decision", "--replaces", "3", "x"]).is_err());
+    assert!(parse(&["add", "--note", "--replaces"]).is_err(), "it needs an id");
+    assert!(parse(&["add", "--note", "--replaces", "x", "y"]).is_err(), "an id");
+    assert!(parse(&["propose", "4", "--replaces", "3", "x"]).is_err(), "a proposal is a decision");
+}
+
+#[test]
+fn archive_takes_ids_or_its_rule() {
+    use jiff::SignedDuration;
+    let said = |args: &[&str]| parse(args).unwrap_err().to_string();
+    assert!(said(&["archive", "--after"]).contains("--after needs an age"));
+    assert!(said(&["archive", "--soon"]).contains("unknown archive option `--soon`"));
+    let days = |n: i64| SignedDuration::from_hours(n * 24);
+    assert_eq!(parse(&["archive", "3", "#4", "3"]).unwrap().command, EntryCommand::Archive(vec![3, 4]));
+    assert_eq!(parse(&["unarchive", "5"]).unwrap().command, EntryCommand::Unarchive(vec![5]));
+    assert_eq!(parse(&["archive"]).unwrap().command, EntryCommand::ArchiveRule(ArchiveRule::Show));
+    assert_eq!(
+        parse(&["archive", "--after", "30d"]).unwrap().command,
+        EntryCommand::ArchiveRule(ArchiveRule::After(days(30)))
+    );
+    assert_eq!(
+        parse(&["archive", "--after", "2w"]).unwrap().command,
+        EntryCommand::ArchiveRule(ArchiveRule::After(days(14)))
+    );
+    assert_eq!(parse(&["archive", "--after", "off"]).unwrap().command, EntryCommand::ArchiveRule(ArchiveRule::Off));
+    let bad: [&[&str]; 9] = [
+        &["archive", "--after"],
+        &["archive", "--after", "soon"],
+        &["archive", "--after", "0d"],
+        &["archive", "--after", "30d", "extra"],
+        &["archive", "--soon"],
+        &["archive", "x"],
+        &["archive", "3", "--after", "30d"],
+        &["unarchive"],
+        &["unarchive", "--after", "off"],
+    ];
+    for args in bad {
+        assert!(parse(args).is_err(), "{args:?}");
+    }
+}
+
+#[test]
+fn the_archive_rule_is_saved_and_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let saved = |dir: &std::path::Path| {
+        crate::store::Store::at(dir).unwrap().load_settings().unwrap().archive_after.map(crate::model::fmt_setting_age)
+    };
+    run_archive_rule(&mut brain, ArchiveRule::Show, false).unwrap();
+    assert_eq!(saved(dir.path()), None, "showing changes nothing");
+    run_archive_rule(&mut brain, ArchiveRule::After(SignedDuration::from_hours(30 * 24)), true).unwrap();
+    assert_eq!(saved(dir.path()).as_deref(), Some("30d"));
+    assert_eq!(brain.archive_after, Some(SignedDuration::from_hours(30 * 24)));
+    run_archive_rule(&mut brain, ArchiveRule::Off, false).unwrap();
+    assert_eq!(saved(dir.path()), None);
+    assert_eq!(brain.archive_after, None);
+    assert!(!dir.path().join("settings").exists(), "nothing set, no file");
 }

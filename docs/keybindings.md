@@ -36,6 +36,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `#` | **filter by tags**, on every tab: a dropdown of the tags of what the tab shows, with a search box; each pick adds or takes out `#tag` in the search box, and it stays open for several (`esc` closes) |
 | `esc` | close the details; with them closed, clear the search (words and tags) |
 | `f` | on the board, show every done task, or only the latest 20 |
+| `F` | on the board, show the **archived** done tasks (see [Archiving done tasks](agents.md#archiving-done-tasks)), or leave them out again |
 | `z` | on the board, **minimize** the selected card's column to a narrow strip (in the list, its section to its header); a click on the strip, or on `▸` in the header, shows it again. Cards dropped on it still move there. Remembered for next time, for you alone |
 | `Z` | show every minimized column again |
 | `1` `2` `3` `4` `5` / `tab` / `shift+tab` | Board, Notes, Decisions, Report, Calendar; `tab` the next, `shift+tab` the previous |

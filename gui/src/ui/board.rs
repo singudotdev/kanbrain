@@ -11,7 +11,7 @@ use gpui::{
     Axis, ClickEvent, Context, Div, ElementId, FontWeight, Pixels, ScrollHandle, SharedString, Stateful, Window, div,
     prelude::*, px, rgb,
 };
-use kanbrain_core::model::{Asked, Status, Task, counted, fmt_age, fmt_clock, fmt_dur, now};
+use kanbrain_core::model::{Asked, Status, Task, counted, fmt_age, fmt_clock, fmt_dur, now, wait_label};
 use std::path::PathBuf;
 
 /// Characters of a card's title, and of the question it waits on, shown before they're cut at a word's end: about
@@ -198,7 +198,7 @@ fn column(board: &Board, status: Status, rows: &Rows, follow: bool, cx: &mut Con
     let header = status_header(board, status, cards.len(), cx);
     let now = now();
     let empty = (cards.is_empty() && adding.is_none()).then(|| dim_small(empty_hint(board, status)).p_2());
-    let more = (status == Status::Done).then(|| show_all_done(board, cx)).flatten();
+    let more = (status == Status::Done).then(|| done_buttons(board, cx)).flatten();
     let other = |shown: bool| std::iter::repeat_n(None, usize::from(shown));
     let cards_keys = cards.iter().map(|&(key, _)| Some(key));
     let order = other(adding.is_some()).chain(cards_keys).chain(other(empty.is_some())).chain(other(more.is_some()));
@@ -281,6 +281,7 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
     let id = task.id;
     let selected = board.selected == Some(key);
     let running = task.running_for(now);
+    let blockers: Vec<String> = board.open_blockers(key).into_iter().map(|(_, name)| name).collect();
     let footer = div()
         .flex()
         .items_center()
@@ -288,6 +289,18 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
         .text_size(px(11.))
         .text_color(rgb(DIM))
         .child(meta(board, key, task, now))
+        .when(!blockers.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_color(rgb(theme::YELLOW))
+                    .debug_selector(move || format!("blocked {}/{id}", key.src))
+                    .child(widgets::lock(theme::YELLOW))
+                    .child(blockers.join(", ")),
+            )
+        })
         .children(running.map(|r| clock(r, theme::running_color(task))));
     let card = div()
         // Ids repeat across brains, so the element's id names the brain too: two cards with one id
@@ -342,6 +355,11 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
             )
         })
         .children(asked(task).map(|d| d.mt_1p5().debug_selector(move || format!("asked {}/{}", key.src, key.id))))
+        .children(task.waiting().map(|url| {
+            dim_small(format!("waiting on {}", wait_label(url)))
+                .mt_1p5()
+                .debug_selector(move || format!("waiting {}/{}", key.src, key.id))
+        }))
         .child(footer.mt_1p5())
 }
 
@@ -405,6 +423,34 @@ pub(super) fn quick_add(board: &Board, status: Status, cx: &mut Context<BrainVie
             .gap_1()
             .child(widgets::text_field(TextBox::QuickAdd, &add.title, true, "Title, then Enter", cx))
             .child(dim("Enter adds it and keeps typing · Esc stops").text_size(px(11.))),
+    )
+}
+
+/// The buttons under the Done column's cards: [`show_all_done`]'s, and [`show_archived`]'s, if either is offered.
+pub(super) fn done_buttons(board: &Board, cx: &mut Context<BrainView>) -> Option<Div> {
+    let buttons: Vec<_> = [show_all_done(board, cx), show_archived(board, cx)].into_iter().flatten().collect();
+    (!buttons.is_empty()).then(|| div().flex().flex_col().items_center().gap_1().children(buttons))
+}
+
+/// "Show N archived" when the brains in scope have archived tasks the board leaves out, and "Hide archived" to leave
+/// them out again.
+fn show_archived(board: &Board, cx: &mut Context<BrainView>) -> Option<Stateful<Div>> {
+    let archived = board.archived_total();
+    let label = match (board.show_archived, archived) {
+        (_, 0) => return None,
+        (false, n) => format!("Show {n} archived"),
+        (true, _) => "Hide archived".to_string(),
+    };
+    Some(
+        small(widgets::button("archived", label, Kind::Ghost))
+            .debug_selector(|| "archived".to_string())
+            .self_center()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.act(cx, |b| {
+                    b.show_archived = !b.show_archived;
+                    b.keep_selection();
+                });
+            })),
     )
 }
 

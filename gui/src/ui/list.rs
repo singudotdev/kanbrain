@@ -3,7 +3,7 @@
 //! Rows are dragged onto a section to change their status, as cards are onto a column.
 
 use super::board::{
-    clock, draggable, drop_target, empty_hint, meta, quick_add, show_all_done, status_header, title_color,
+    clock, done_buttons, draggable, drop_target, empty_hint, meta, quick_add, status_header, title_color,
 };
 use super::entries::LABEL_WIDTH;
 use super::offscreen::Rows;
@@ -47,7 +47,7 @@ pub fn draw(board: &Board, rows: &Rows, follow: bool, cx: &mut Context<BrainView
                 .push(Item::Other(hint.debug_selector(move || format!("hint {}", status.as_str())).into_any_element()));
         }
         if status == Status::Done
-            && let Some(more) = show_all_done(board, cx)
+            && let Some(more) = done_buttons(board, cx)
         {
             items.push(Item::Other(div().flex().py_2().child(more).into_any_element()));
         }

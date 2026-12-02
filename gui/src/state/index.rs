@@ -7,7 +7,7 @@ use super::{COLUMNS, Key};
 use kanbrain_core::brain::Brain;
 use kanbrain_core::model::{Kind, Status, Task};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 /// One brain's entries, as frames read them.
@@ -18,6 +18,8 @@ pub struct Index {
     /// The ids of each column's tasks, in [`COLUMNS`] order, most recently moved there first, as `Brain::column` has
     /// them.
     columns: [Vec<u32>; COLUMNS.len()],
+    /// The ids of the done tasks the brain archives (see `Brain::is_archived`), which are in `columns` all the same.
+    archived: HashSet<u32>,
     /// The ids of the notes, then of the decisions, newest first.
     entries: [Vec<u32>; 2],
     /// The entries related to each one, whichever side stores the link, in `Brain::related`'s order; none for an
@@ -45,6 +47,7 @@ impl Index {
                 index.tags.entry(tag.clone()).or_default()[task.kind.position()] += 1;
             }
         }
+        index.archived = tasks.iter().filter(|t| brain.is_archived(t)).map(|t| t.id).collect();
         for (column, &status) in index.columns.iter_mut().zip(&COLUMNS) {
             *column = brain.column(status).iter().map(|t| t.id).collect();
         }
@@ -117,8 +120,10 @@ pub struct Showing {
     /// Each column's tasks matching the search, in [`COLUMNS`] order, most recently moved there first: every done
     /// task, which the Done column cuts unless "Show all".
     pub columns: [Rc<[Key]>; COLUMNS.len()],
-    /// How many tasks each column has in scope, matching the search or not.
+    /// How many tasks each column has in scope, matching the search or not; the archived ones only when shown.
     pub totals: [usize; COLUMNS.len()],
+    /// How many archived tasks there are in scope, shown or not.
+    pub archived: usize,
     /// The notes, then the decisions, matching the search, newest first.
     pub entries: [Rc<[Key]>; 2],
     /// Every tag in use in scope, with how many tasks, notes and decisions carry it.
@@ -137,17 +142,19 @@ pub struct Showing {
 
 impl Showing {
     /// What the brains in `scoped` (each with its place in the board's list and its index) show of `search`: those
-    /// `shows` keeps.
+    /// `shows` keeps; the archived tasks too if `archived`, else they're left out.
     pub fn new<'a>(
         scoped: impl Iterator<Item = (usize, &'a Brain, &'a Index)> + Clone,
         shows: impl Fn(&Task) -> bool,
+        archived: bool,
     ) -> Self {
         let mut showing = Self::default();
         for (column, place) in showing.columns.iter_mut().zip(0..) {
             let mut keys: Vec<(Key, &Task)> = scoped
                 .clone()
                 .flat_map(|(src, brain, index)| {
-                    index.columns[place].iter().map(move |&id| (Key::new(src, id), &brain.tasks[index.at[&id]]))
+                    let kept = index.columns[place].iter().filter(move |id| archived || !index.archived.contains(id));
+                    kept.map(move |&id| (Key::new(src, id), &brain.tasks[index.at[&id]]))
                 })
                 .filter(|(_, t)| shows(t))
                 .collect();
@@ -169,8 +176,9 @@ impl Showing {
         let mut waiting = Vec::new();
         for (src, _, index) in scoped {
             for (total, column) in showing.totals.iter_mut().zip(&index.columns) {
-                *total += column.len();
+                *total += column.iter().filter(|id| archived || !index.archived.contains(id)).count();
             }
+            showing.archived += index.archived.len();
             for (tag, uses) in &index.tags {
                 let all = showing.tags.entry(tag.clone()).or_default();
                 all.iter_mut().zip(uses).for_each(|(all, n)| *all += n);

@@ -250,3 +250,101 @@ fn a_tag_or_relation_given_twice_in_one_change_is_said_once() {
     let once = Changed::Related { added: words(&["5"]), removed: words(&["9"]) };
     assert_eq!(task.activity, [Activity::new(t0, Author::Human, once)]);
 }
+
+/// A note created on `created`, local time, and reviewed on `reviewed`.
+fn note(created: &str, reviewed: Option<jiff::civil::Date>) -> Task {
+    let mut note = Task::new(1, "n".into(), parse_ts(&format!("{created} 12:00")).unwrap());
+    note.kind = Kind::Note;
+    note.reviewed = reviewed;
+    note
+}
+
+#[test]
+fn a_note_goes_stale_on_the_91st_day_after_it_was_created_or_reviewed() {
+    use jiff::civil::date;
+    let note = note("2026-09-24", None);
+    assert_eq!(STALE_AFTER_DAYS, 90);
+    assert_eq!(note.fresh_since(), date(2026, 9, 24));
+    assert_eq!(note.stale_since(date(2026, 9, 24)), None, "the day it was made");
+    assert_eq!(note.stale_since(date(2026, 12, 23)), None, "90 days on: still in the last 90 days");
+    assert_eq!(note.stale_since(date(2026, 12, 24)), Some(date(2026, 9, 24)), "91 days on");
+    assert_eq!(note.stale_since(date(2026, 9, 1)), None, "a clock behind isn't a stale note");
+}
+
+#[test]
+fn a_review_counts_from_its_day_unless_it_is_older_than_the_note() {
+    use jiff::civil::date;
+    let reviewed = note("2026-09-24", Some(date(2026, 10, 10)));
+    assert_eq!(reviewed.fresh_since(), date(2026, 10, 10));
+    assert_eq!(reviewed.stale_since(date(2027, 1, 8)), None, "90 days after the review");
+    assert_eq!(reviewed.stale_since(date(2027, 1, 9)), Some(date(2026, 10, 10)), "91 days after it");
+    // A review dated before the note, from a hand edit, doesn't make it older.
+    let odd = note("2026-09-24", Some(date(2026, 1, 1)));
+    assert_eq!(odd.fresh_since(), date(2026, 9, 24));
+}
+
+#[test]
+fn only_a_note_in_force_goes_stale_and_only_a_note_is_retired() {
+    use jiff::civil::date;
+    let (long_after, retired) = (date(2027, 6, 1), Some(date(2026, 10, 1)));
+    let mut entry = note("2026-09-24", None);
+    assert!(entry.stale_since(long_after).is_some() && !entry.is_retired());
+    entry.retired = retired;
+    assert!(entry.is_retired());
+    assert_eq!(entry.stale_since(long_after), None, "a retired note isn't stale, it's retired");
+    for kind in [Kind::Task, Kind::Decision] {
+        let mut other = note("2026-09-24", None);
+        other.kind = kind;
+        assert_eq!(other.stale_since(long_after), None, "{kind:?}");
+        other.retired = retired;
+        assert!(!other.is_retired(), "{kind:?}");
+    }
+}
+
+#[test]
+fn only_done_tasks_are_archived() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let day = SignedDuration::from_hours(24);
+    let mut task = Task::new(1, "x".into(), t0);
+    let later = t0 + day * 40;
+    assert!(!task.is_archived(Some(day), later), "a todo task is never archived, however old");
+    task.archived = Some(t0);
+    assert!(!task.is_archived(None, later), "nor by hand while it isn't done");
+    task.archived = None;
+    task.set_status(Status::Done, t0, Author::Human);
+    assert!(!task.is_archived(None, later), "no setting, not by hand: not archived");
+    let mut note = Task::new(2, "n".into(), t0);
+    note.kind = Kind::Note;
+    note.archived = Some(t0);
+    assert!(!note.is_archived(Some(day), later), "notes aren't tasks");
+    task.archived = Some(t0);
+    assert!(task.is_archived(None, t0), "by hand: at once, with no setting");
+}
+
+#[test]
+fn archived_by_age_means_older_than_the_setting() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let after = SignedDuration::from_hours(30 * 24);
+    let mut task = Task::new(1, "x".into(), t0);
+    task.set_status(Status::Done, t0, Author::Human);
+    assert!(!task.is_archived(Some(after), t0 + after), "exactly as old as the setting isn't older");
+    assert!(task.is_archived(Some(after), t0 + after + SignedDuration::from_secs(1)));
+    // Its last change counts, not when it was finished: a comment brings it back.
+    task.comments.push(Comment::new(t0 + after, "one more thing".into(), Author::Human));
+    assert!(!task.is_archived(Some(after), t0 + after + SignedDuration::from_secs(1)));
+    assert!(task.is_archived(Some(after), t0 + after * 2 + SignedDuration::from_secs(1)));
+}
+
+#[test]
+fn moving_a_task_clears_its_archiving() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let mut task = Task::new(1, "x".into(), t0);
+    task.set_status(Status::Done, t0, Author::Human);
+    task.archived = Some(t0);
+    assert!(!task.set_status(Status::Done, t0, Author::Human));
+    assert!(task.archived.is_some(), "nothing changed, so it stays archived");
+    task.set_status(Status::Todo, t0 + SignedDuration::from_hours(1), Author::Human);
+    assert_eq!(task.archived, None);
+    task.set_status(Status::Done, t0 + SignedDuration::from_hours(2), Author::Human);
+    assert!(!task.is_archived(None, t0 + SignedDuration::from_hours(3)), "done again, not archived again");
+}

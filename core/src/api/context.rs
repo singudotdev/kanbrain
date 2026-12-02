@@ -4,7 +4,9 @@
 
 use super::text::{head, state_note};
 use crate::brain::Brain;
-use crate::model::{Asked, Comment, DecisionState, Kind, Status, Task, fmt_age, fmt_clock, infallible, now};
+use crate::model::{
+    Asked, Comment, DecisionState, Kind, Status, Task, fmt_age, fmt_clock, infallible, now, today, wait_link,
+};
 use crate::projects::ProjectInfo;
 use std::fmt::Write;
 
@@ -36,16 +38,23 @@ impl Brain {
         // First, since the user answered them: the work to pick up before anything new.
         let answered = self.newest(|t| matches!(t.asked(), Some(Asked::Answered(_))));
         self.section(out, "Answered: pick these up first", &answered, SECTION_LIMIT)?;
+        let mut blocked = Vec::new();
         for status in [Status::Doing, Status::Parked, Status::Todo] {
-            let tasks =
+            let mut tasks =
                 self.newest(|t| t.is_task() && t.status == status && !matches!(t.asked(), Some(Asked::Answered(_))));
+            // Not offered as ready: what blocks them comes first.
+            if status == Status::Todo {
+                (blocked, tasks) = tasks.into_iter().partition(|t| !self.open_blockers(t).is_empty());
+            }
             self.section(out, &format!("Tasks: {}", status.as_str()), &tasks, SECTION_LIMIT)?;
         }
-        let mut done = self.newest(|t| t.is_task() && t.status == Status::Done);
+        self.section(out, "Tasks: blocked, not ready", &blocked, SECTION_LIMIT)?;
+        let mut done = self.newest(|t| t.is_task() && t.status == Status::Done && !self.is_archived(t));
         done.sort_by_key(|t| std::cmp::Reverse(t.status_since()));
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
         self.section(out, "Decisions", &self.newest(|t| t.kind == Kind::Decision), SECTION_LIMIT)?;
-        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note), SECTION_LIMIT)
+        // Retired notes are no longer true: left out, so an agent doesn't act on them.
+        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)
     }
 
     /// `  related: #12 title · #94 title · +2 more`: the notes and decisions in force linked to `task`, which is
@@ -54,7 +63,10 @@ impl Brain {
         let related: Vec<&Task> = self
             .related(task.id)
             .into_iter()
-            .filter(|t| t.kind == Kind::Note || (t.kind == Kind::Decision && t.decision == DecisionState::Accepted))
+            .filter(|t| {
+                (t.kind == Kind::Note && !t.is_retired())
+                    || (t.kind == Kind::Decision && t.decision == DecisionState::Accepted)
+            })
             .collect();
         if related.is_empty() {
             return Ok(());
@@ -68,6 +80,23 @@ impl Brain {
         }
         if let Some(more) = related.len().checked_sub(RELATED_LIMIT).filter(|&n| n > 0) {
             write!(out, " · +{more} more")?;
+        }
+        out.push('\n');
+        Ok(())
+    }
+
+    /// `  blocked by: #3 title (doing) · web#4 title (todo)`: what keeps `task` from being done, if anything.
+    fn write_blockers(&self, out: &mut String, task: &Task) -> std::fmt::Result {
+        let blockers = self.open_blockers(task);
+        if blockers.is_empty() {
+            return Ok(());
+        }
+        out.push_str("  blocked by: ");
+        for (i, blocker) in blockers.iter().enumerate() {
+            if i > 0 {
+                out.push_str(" · ");
+            }
+            write!(out, "{}", blocker.said())?;
         }
         out.push('\n');
         Ok(())
@@ -92,6 +121,7 @@ impl Brain {
         }
         writeln!(out, "## {title}\n")?;
         let now = now();
+        let today = today();
         for task in tasks.iter().take(limit) {
             out.push_str("- ");
             head(out, task)?;
@@ -101,7 +131,19 @@ impl Brain {
             if let Some(note) = state_note(task) {
                 write!(out, " · {note}")?;
             }
+            if let Some(since) = task.stale_since(today) {
+                write!(out, " · not reviewed since {since}")?;
+            }
             out.push('\n');
+            if let Some(url) = task.waiting() {
+                writeln!(
+                    out,
+                    "  waiting on {}: check it with whatever you have (`gh`, the forge's page); once it's merged, \
+                     `kb done {}`",
+                    wait_link(url),
+                    task.id
+                )?;
+            }
             match task.asked() {
                 Some(Asked::Waiting(question)) => excerpt(out, "question", question, now)?,
                 Some(Asked::Answered(answer)) => excerpt(out, "answer", answer, now)?,
@@ -112,6 +154,7 @@ impl Brain {
                 }
                 None => {}
             }
+            self.write_blockers(out, task)?;
             if task.is_task() && task.status == Status::Doing {
                 self.write_related(out, task)?;
             }

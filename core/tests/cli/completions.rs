@@ -80,3 +80,23 @@ fn fish_goes_by_the_command_word_and_offers_tag_the_id_then_signed_tags() {
         ]
     );
 }
+
+#[test]
+fn review_retire_and_replaces_are_completed_in_every_shell() {
+    let fish = script(Shell::Fish, "kb");
+    assert!(fish.contains("-l link -l replaces -x -a '(kb complete ids"), "{fish}");
+    assert!(
+        fish.contains(
+            "'__kb_using show start park done todo comment ask wait await propose accept reject review retire "
+        )
+    );
+    let powershell = script(Shell::Powershell, "kb");
+    assert!(powershell.contains("$prev -in '--link', '--replaces'"), "{powershell}");
+    assert!(powershell.contains("'reject', 'review', 'retire', 'describe'"), "{powershell}");
+    for shell in [Shell::Bash, Shell::Powershell] {
+        assert!(script(shell, "kb").contains("--replaces"), "{shell:?}");
+        assert!(script(shell, "kb").contains("retire"), "{shell:?}");
+    }
+    assert!(script(Shell::Bash, "kb").contains("--link|--replaces)"));
+    assert!(fish.contains("retire"));
+}

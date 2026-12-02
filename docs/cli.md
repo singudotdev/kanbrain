@@ -1,15 +1,16 @@
 # Command line
 
 ```
-  kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--json]
+  kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--archived] [--json]
                print tasks as markdown, one section per status, then notes and decisions
                (default: doing, todo, parked; several can be given; notes or decisions alone
-               list only those)
-  kb init [NAME] [--repo REPO]
+               list only those; done tasks that are archived are left out unless --archived)
+  kb init [NAME] [--repo REPO] [--agent codex]
                make this folder a project: its own .brain/, registered as NAME (default: the
                folder's name) with a card for the application, and a section telling its agents
                about it in CLAUDE.md / AGENTS.md (run again to update them); in a project with
-               several, the repository is named REPO (default: the folder's, made unique)
+               several, the repository is named REPO (default: the folder's, made unique);
+               with a .codex/ folder, or --agent codex, Codex's hooks too (.codex/hooks.json)
   kb init --all
                bring every registered project up to this version: migrate its data (after a
                backup), rename the projects and repositories older versions named as none can
@@ -18,18 +19,25 @@
                stop this folder (or --project NAME) being a project: unregister it, remove its
                section from CLAUDE.md / AGENTS.md, the other repositories' links to it and, with
                its last repository, the project's card; its .brain/ is kept unless --purge
-  kb hook prompt|stop|edit|tool
-               what the Claude Code hooks `init` adds run: they hold an agent to describing an
-               undescribed project first, to commenting on the tasks it started, and to `kb` for
-               the brain's files, and tell it of your comments on its task with its next tool
-               (they read the hook's JSON on stdin)
+  kb hook prompt|stop|edit|tool [--codex]
+               what the Claude Code hooks `init` adds run (with --codex, Codex's): they hold an
+               agent to describing an undescribed project first, to commenting on the tasks it
+               started, and to `kb` for the brain's files, and tell it of your comments on its
+               task with its next tool (they read the hook's JSON on stdin)
   kb status    print the running tasks, in whichever project, and how many wait for an answer
                (for status bars)
   kb report [hour|day|week|month] [--group task|tag] [--tag TAG] [--save]
                print the current period's tracked time as markdown
                (default: week, grouped by task); --save also writes it to reports/
-  kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] TITLE…
-               create a task (or note, decision) and print its id; `-` reads the body from stdin
+  kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
+               create a task (or note, decision) and print its id; `-` reads the body from stdin;
+               `--note --replaces ID` retires note ID, linked to the new one
+  kb archive|unarchive ID…
+               archive done tasks by hand (left out of list, context and the board, still found by
+               search and show, marked archived), or take it back
+  kb archive [--after AGE|off]
+               archive done tasks automatically once their last change is older than AGE (30d, 2w,
+               12h), saved in this brain's settings; off stops it; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
                find entries by title, tags, description or comments (#tag: tags only), best match
@@ -44,11 +52,18 @@
   kb wait ID [--timeout MINUTES]
                block until a person answers what task ID waits on (or decision ID is accepted or
                rejected), then print the answer; gives up after 8 minutes (0: never)
+  kb await ID URL|--clear
+               record that a task waits on a pull request (or issue) at URL, which `context` and `show`
+               name until it's done; kb checks nothing: whoever reads it looks at the page
   kb propose ID [--tag TAG]… [--link ID]… [--body TEXT|-] TITLE…
                propose a decision for a task: linked to it, which asks about it and is parked
   kb accept ID [TEXT…|-]
   kb reject ID TEXT…|-
                accept or reject a decision, with why (needed to reject); answers a question that names it (#ID)
+  kb review ID
+               mark a note as checked today: it still holds (`context` marks a note not reviewed in 90 days)
+  kb retire ID [WHY…|-]
+               retire a note that is no longer true, with why as a comment; `context` leaves it out
   kb describe ID TEXT…|-
                replace the description
   kb rename ID TITLE…
@@ -59,6 +74,9 @@
                rename a tag in every entry that has it
   kb link ID OTHER…
                link an entry to others: an id here, or REPO#ID in another repository of the project
+  kb block|unblock ID BY…
+               make a task wait for others (an id here, or REPO#ID in another repository of the project)
+               until they're done, or stop it waiting for them: context lists it apart while it waits
   kb project [describe|notes TEXT…|-]
                show the project's description (shared by its repositories) and this repository's role,
                or replace one
@@ -75,7 +93,7 @@
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, describe, rename, tag and link.
+reject, review, retire, describe, rename, tag, link, block, unblock, archive and unarchive.
 -- ends a text's options: every word after it is the text (`kb comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).
@@ -123,7 +141,10 @@ Makes the current folder a repository of project `NAME` (default: the folder's n
 - writes the "Project memory" section into `CLAUDE.md` / `AGENTS.md` and, with `CLAUDE.md`, Claude Code hooks into
   `.claude/settings.local.json`: the context at the start of each session, and `kb hook prompt|stop|edit|tool`, which
   hold an agent to describing an undescribed project first, to commenting on the tasks it started and to `kb` for the
-  brain's files, and tell it of your comments on its task (see [For coding agents](agents.md)).
+  brain's files, and tell it of your comments on its task (see [For coding agents](agents.md));
+- writes the same hooks for Codex into `.codex/hooks.json` when the repository has a `.codex/` folder, or `--agent
+  codex` asks for them (it creates the folder). Codex runs a project's hooks only once you trust them: open `/hooks`
+  in Codex after `init` (and after an update that changes them) and trust them.
 
 Running it again is safe: it updates the agent section and the hooks, and `init NAME` moves the repository to project
 `NAME`. In a repository whose `.brain/` a newer kanbrain wrote, it's refused before anything is written, saying to
@@ -162,7 +183,7 @@ version named as none can be now (such as one starting with `-`, or `central` in
 repository named after a folder its links can't hold (`My App`) unless another of its project is one a newer
 kanbrain wrote (said: their links to it would change), and a repository's `.brain/project.md` left on its project's
 old name is fixed. Last, its agent instructions: the section in each agent file that already has it, and the Claude
-Code hooks where `CLAUDE.md` has it. A repository whose section you took out by hand gets everything but the
+Code hooks where `CLAUDE.md` has it, and Codex's where the repository has a `.codex/` folder. A repository whose section you took out by hand gets everything but the
 section, and in one whose folder is gone nothing is written. It prints what it changed, one line per repository and
 file.
 
@@ -211,8 +232,9 @@ $ kb list
 | `doing` / `todo` / `parked` / `done` | only these statuses; give several to combine them | all but `done` |
 | `all` | every status, done included | |
 | `notes` / `decisions` | also list notes and/or decisions after the tasks, newest first; given alone, only those | |
-| `--json` | a JSON array of `{ id, kind, title, status, decision, asked, tags }` in the same order, on one line: `status` only on tasks, `decision` only on decisions, `asked` only on a task an agent asked about | markdown |
+| `--json` | a JSON array of `{ id, kind, title, status, decision, archived, asked, tags }` in the same order, on one line: `status` only on tasks, `decision` only on decisions, `archived` only on an archived task, `asked` only on a task an agent asked about | markdown |
 | `--tag TAG` | only entries with this tag (`prod` or `#prod`; one, `a,b` is refused): tasks, and the notes and decisions listed | all |
+| `--archived` | also list the done tasks that are [archived](agents.md#archiving-done-tasks), which are left out otherwise | left out |
 
 Examples:
 

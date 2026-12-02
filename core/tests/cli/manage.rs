@@ -38,12 +38,15 @@ fn renaming_a_repository_rewrites_its_siblings_links() {
     let mut web_brain = brain(central.path(), &web);
     let header = web_brain.add(NewEntry { title: "Show the total".into(), ..NewEntry::default() }).unwrap();
     web_brain.link(header, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
+    web_brain.block(header, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
 
     let done = rename_repo(central.path(), &api, "backend").unwrap();
     assert!(done.iter().any(|l| l.contains("rewrote the links to it in 1 entry of")), "{done:?}");
     assert_eq!(names(central.path()), ["shop/backend", "shop/web"]);
     let links = brain(central.path(), &web).entry(header).unwrap().repo_links.clone();
     assert_eq!(links, [RepoLink { repo: "backend".into(), id: target }]);
+    let blockers = brain(central.path(), &web).entry(header).unwrap().repo_blocked_by.clone();
+    assert_eq!(blockers, links, "blockers are renamed with the links");
     assert!(rename_repo(central.path(), &api, "web").is_err(), "the project has one");
     assert!(rename_repo(central.path(), &api, "two words").is_err());
     rename_repo(central.path(), &api, "api").unwrap();
@@ -77,6 +80,10 @@ fn moving_a_repository_drops_its_links_to_the_old_project() {
     let mut web_brain = brain(central.path(), &web);
     let header = web_brain.add(NewEntry { title: "Show the total".into(), ..NewEntry::default() }).unwrap();
     web_brain.link(header, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
+    // Task #2 here links api#1: a link left without its repository would read as #1, this repository's.
+    let other = web_brain.add(NewEntry { title: "Other".into(), ..NewEntry::default() }).unwrap();
+    web_brain.link(other, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
+    web_brain.block(other, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
 
     let card = projects::read_repo_card(&web).unwrap();
     projects::write_repo_card(&web, &RepoCard { notes: "The shop's front end.".into(), ..card }).unwrap();
@@ -84,9 +91,13 @@ fn moving_a_repository_drops_its_links_to_the_old_project() {
     assert!(done.iter().any(|l| l.contains("kept its role's notes")), "{done:?}");
     assert_eq!(done[0], "moved web from project `shop` to `storefront`", "said as a move");
     assert!(!done.iter().any(|l| l.ends_with(" already exists")), "not as the `init` it runs: {done:?}");
-    assert!(done.contains(&"dropped 1 link between it and project `shop`'s repositories".into()), "{done:?}");
+    assert!(done.contains(&"dropped 2 links between it and project `shop`'s repositories".into()), "{done:?}");
     assert_eq!(names(central.path()), ["shop", "storefront"]);
     assert!(brain(central.path(), &web).entry(header).unwrap().repo_links.is_empty(), "api is another project's");
+    let kept = brain(central.path(), &web);
+    let kept = kept.entry(other).unwrap();
+    let all = [kept.links.len(), kept.repo_links.len(), kept.blocked_by.len(), kept.repo_blocked_by.len()];
+    assert_eq!(all, [0; 4], "{kept:?}");
     assert_eq!(projects::read_repo_card(&web).unwrap().project, "storefront");
 
     // shop's last repository, named on its own, leaves: its name goes with it, shop's card stays behind no more.

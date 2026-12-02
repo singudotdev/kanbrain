@@ -21,6 +21,11 @@ pub fn local(at: Timestamp) -> ZonedDateTime {
     at.to_zoned_datetime(TimeZone::system())
 }
 
+/// Today's date on the local calendar: the day a note is reviewed or retired on.
+pub fn today() -> jiff::civil::Date {
+    local(now()).date()
+}
+
 /// The moment local time reads `civil`: in the hour a DST change repeats, the first of the two; in the hour it
 /// skips, as many minutes past the change as `civil` is past its start, so the change's own minute is the moment it
 /// happened. Never none for a time typed in a file by hand, which then reads.
@@ -109,6 +114,27 @@ fn rfc3339(s: &str) -> Option<Timestamp> {
     };
     let fraction = if fraction.is_empty() { String::new() } else { format!(".{fraction}") };
     format!("{date_time}{fraction}{offset}").parse().ok()
+}
+
+/// An age typed as hours, days or weeks: `12h`, `30d`, `2w`.
+pub fn parse_age(value: &str) -> Option<SignedDuration> {
+    let n = value.strip_suffix(['h', 'd', 'w'])?.parse::<u32>().ok()?;
+    let hours_each = match value.as_bytes().last() {
+        Some(b'h') => 1,
+        Some(b'd') => 24,
+        _ => 24 * 7,
+    };
+    Some(SignedDuration::from_hours(i64::from(n) * hours_each))
+}
+
+/// An age as [`parse_age`] reads it, in the largest unit it's a whole number of: `30d`, `2w`, `36h`.
+pub fn fmt_setting_age(age: SignedDuration) -> String {
+    let hours = age.as_hours();
+    match hours {
+        h if h % (24 * 7) == 0 => format!("{}w", h / (24 * 7)),
+        h if h % 24 == 0 => format!("{}d", h / 24),
+        h => format!("{h}h"),
+    }
 }
 
 /// How long ago, rounded down: `<1m`, `5m`, `3h`, `2d`, `6w`.

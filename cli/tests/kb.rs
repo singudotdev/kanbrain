@@ -75,6 +75,49 @@ fn an_agent_session_runs_through_the_binary() {
 }
 
 #[test]
+fn archived_tasks_leave_the_lists_and_stay_findable() {
+    let (central, repo) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(repo.path(), central.path(), args, "");
+    ok(&run(&["init", "demo"]));
+    ok(&run(&["add", "Shipped", "parser"]));
+    ok(&run(&["add", "Shipped", "lexer"]));
+    ok(&run(&["done", "1"]));
+    ok(&run(&["done", "2"]));
+    let failed = run(&["archive", "1", "3"]);
+    assert!(!failed.status.success() && String::from_utf8_lossy(&failed.stderr).contains("no entry #3"));
+    assert_eq!(ok(&run(&["archive", "1"])), "#1 Shipped parser (done, archived)\n");
+    assert_eq!(ok(&run(&["list", "done"])), "## done\n\n- #2 Shipped lexer\n");
+    assert!(ok(&run(&["list", "done", "--archived"])).contains("- #1 Shipped parser"));
+    assert!(!ok(&run(&["context"])).contains("Shipped parser"));
+    assert!(ok(&run(&["search", "parser"])).contains("- #1 Shipped parser (done, archived)"));
+    assert!(ok(&run(&["show", "1", "--json"])).contains("\"archived\":true"));
+    ok(&run(&["tag", "1", "+old"]));
+    assert!(ok(&run(&["tag", "old", "new", "--json"])).contains("\"archived\":true"));
+    let both = ok(&run(&["archive", "1", "2", "--json"]));
+    assert!(both.contains("\"id\":2") && both.matches("\"archived\":true").count() == 2, "{both}");
+    assert_eq!(ok(&run(&["unarchive", "1", "2", "1"])), "#1 Shipped parser (done) #new\n#2 Shipped lexer (done)\n");
+
+    assert!(ok(&run(&["archive"])).contains("by hand only"));
+    assert!(ok(&run(&["archive", "--after", "30d"])).contains("older than 30d"));
+    assert_eq!(std::fs::read_to_string(repo.path().join(".brain/settings")).unwrap(), "archive-after: 30d\n");
+    assert!(ok(&run(&["archive"])).contains("older than 30d"));
+    assert!(ok(&run(&["archive", "--after", "off", "--json"])).contains("\"archive_after\":null"));
+    assert!(!repo.path().join(".brain/settings").exists());
+}
+
+#[test]
+fn init_all_brings_every_registered_repository_up_to_date() {
+    let (central, repo) = (tempdir(), tempdir());
+    ok(&kb(repo.path(), central.path(), &["init", "demo"], ""));
+    let settings = repo.path().join(".claude/settings.local.json");
+    let full = std::fs::read_to_string(&settings).unwrap();
+    std::fs::write(&settings, full.replace("kb hook tool", "date")).unwrap();
+    let said = ok(&kb(repo.path(), central.path(), &["init", "--all"], ""));
+    assert!(!said.is_empty(), "it says what it changed");
+    assert!(std::fs::read_to_string(&settings).unwrap().contains("\"kb hook tool\""), "the hook is back");
+}
+
+#[test]
 fn context_brings_a_projects_hooks_up_to_date() {
     let (central, repo) = (tempdir(), tempdir());
     let run = |args: &[&str]| kb(repo.path(), central.path(), args, "");
@@ -199,6 +242,20 @@ fn an_empty_stdin_for_a_dash_is_refused_and_overwrites_nothing() {
 }
 
 #[test]
+fn await_says_on_stderr_when_nothing_changed() {
+    let (central, dir) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(dir.path(), central.path(), args, "");
+    ok(&run(&["add", "--start", "Fix login"]));
+    let url = "https://github.com/o/r/pull/1";
+    let first = run(&["await", "1", url]);
+    ok(&first);
+    assert!(first.stderr.is_empty(), "a change says nothing more");
+    let same = run(&["await", "1", url]);
+    ok(&same);
+    assert_eq!(String::from_utf8_lossy(&same.stderr), "#1 was already so: nothing changed\n");
+}
+
+#[test]
 fn tag_adds_and_removes_and_says_when_nothing_changed() {
     let (central, dir) = (tempdir(), tempdir());
     let run = |args: &[&str]| kb(dir.path(), central.path(), args, "");
@@ -284,6 +341,10 @@ fn bash_completes_tag_with_the_id_then_signed_tags() {
     assert_eq!(completes(&["kb", "tag", "1", "+ui", "-b"]), "-bug");
     assert_eq!(completes(&["kb", "show", ""]), "1");
     assert_eq!(completes(&["kb", "rename", ""]), "1");
+    assert_eq!(completes(&["kb", "review", ""]), "1");
+    assert_eq!(completes(&["kb", "retire", ""]), "1");
+    assert_eq!(completes(&["kb", "add", "--note", "--replaces", ""]), "1", "the id of the note it replaces");
+    assert!(completes(&["kb", "add", "--rep"]).contains("--replaces"));
 }
 
 /// What PowerShell's completion of `kb` offers for `line`, completed where its `|` is (its end without one), in `dir`:
@@ -763,4 +824,54 @@ fn perf_commands_over_ten_thousand_entries() {
         times.push(format!("{name} {:?}", start.elapsed()));
     }
     eprintln!("PERF kb at {}: {}", todo + done + notes, times.join(", "));
+}
+
+#[test]
+fn notes_are_reviewed_retired_and_replaced_through_the_binary() {
+    let (central, dir) = (tempdir(), tempdir());
+    let run = |args: &[&str], stdin: &str| kb(dir.path(), central.path(), args, stdin);
+    ok(&run(&["add", "--note", "Redis", "is", "on", "6379"], ""));
+    ok(&run(&["add", "A", "task"], ""));
+    ok(&run(&["add", "--note", "Other", "note"], ""));
+
+    assert_eq!(ok(&run(&["review", "#1"], "")), "#1 Redis is on 6379 (note)\n");
+    let again = run(&["review", "1"], "");
+    assert!(String::from_utf8_lossy(&again.stderr).contains("#1 was already reviewed today: nothing changed"));
+    assert!(ok(&run(&["show", "1"], "")).contains(" · reviewed 20"));
+    assert!(ok(&run(&["show", "1", "--json"], "")).contains("\"reviewed\":\"20"));
+    let task = run(&["review", "2"], "");
+    assert!(!task.status.success());
+    assert!(String::from_utf8_lossy(&task.stderr).contains("#2 is a task: only notes are reviewed"));
+
+    assert_eq!(ok(&run(&["retire", "3", "no", "longer", "true"], "")), "#3 Other note (note, retired)\n");
+    ok(&run(&["retire", "3"], ""));
+    let shown = ok(&run(&["show", "3"], ""));
+    assert!(shown.contains(" · retired 20") && shown.contains("no longer true"), "{shown}");
+    let context = ok(&run(&["context"], ""));
+    assert!(context.contains("Redis is on 6379") && !context.contains("Other note"), "{context}");
+    ok(&run(&["add", "--note", "--replaces", "1", "Redis", "is", "on", "6380"], ""));
+    let old = ok(&run(&["show", "1"], ""));
+    assert!(old.contains("replaced by #4") && old.contains("Replaced by #4.") && old.contains("- #4 "), "{old}");
+    assert!(!ok(&run(&["context"], "")).contains("6379"));
+    let wrong = run(&["add", "--replaces", "1", "A", "task"], "");
+    assert!(String::from_utf8_lossy(&wrong.stderr).contains("only a note replaces a note"));
+}
+
+#[test]
+fn init_asked_for_codex_writes_its_hooks_and_they_run_with_codexs_input() {
+    let (central, repo) = (tempdir(), tempdir());
+    let said = ok(&kb(repo.path(), central.path(), &["init", "demo", "--agent", "codex"], ""));
+    assert!(said.contains("added kanbrain's hooks to .codex/hooks.json") && said.contains("/hooks"), "{said}");
+    let hooks = std::fs::read_to_string(repo.path().join(".codex/hooks.json")).unwrap();
+    assert!(hooks.contains("kb hook stop --codex"), "{hooks}");
+    let cwd = format!("{:?}", repo.path().display().to_string());
+    let stop = format!("{{\"cwd\": {cwd}, \"stop_hook_active\": false}}");
+    let blocked = ok(&kb(repo.path(), central.path(), &["hook", "stop", "--codex"], &stop));
+    assert!(blocked.contains("\"decision\":\"block\""), "{blocked}");
+    let patch = "*** Add File: .brain/0001-plan.md\\n+x";
+    let edit = format!("{{\"cwd\": {cwd}, \"tool_input\": {{\"command\": \"{patch}\"}}}}");
+    let refused = ok(&kb(repo.path(), central.path(), &["hook", "edit", "--codex"], &edit));
+    assert!(refused.contains("\"permissionDecision\":\"deny\""), "{refused}");
+    let bad = kb(repo.path(), central.path(), &["init", "--agent", "gemini"], "");
+    assert!(!bad.status.success());
 }

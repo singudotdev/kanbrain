@@ -2,6 +2,10 @@ use super::*;
 use crate::projects;
 use jiff::SignedDuration;
 
+fn respond(event: HookEvent, input: &str, central: &Path, here: &Path) -> Option<String> {
+    respond_to(Agent::Claude, event, input, central, here)
+}
+
 /// What the hook says for `input`, run in a folder outside any project.
 fn hook(event: HookEvent, input: &str, central: &Path) -> Option<String> {
     let outside = tempfile::tempdir().unwrap();
@@ -277,4 +281,67 @@ fn a_pipe_in_the_central_brain_is_not_read() {
     let pipe = central.path().join("pipe.md");
     assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
     assert_eq!(edit(&root, &pipe, central.path()), None, "and the hook returns, though nothing writes to it");
+}
+
+/// What `kb hook EVENT --codex` says for `input`, run in a folder outside any project.
+fn codex(event: HookEvent, input: &Value, central: &Path) -> Option<String> {
+    let outside = tempfile::tempdir().unwrap();
+    respond_to(Agent::Codex, event, &input.to_string(), central, outside.path())
+}
+
+#[test]
+fn codex_is_reminded_at_the_end_of_its_turn_by_a_block_it_takes_once() {
+    let (central, _code, root) = project();
+    let stop = json!({ "hook_event_name": "Stop", "cwd": root, "stop_hook_active": false });
+    let out: Value = serde_json::from_str(&codex(HookEvent::Stop, &stop, central.path()).unwrap()).unwrap();
+    assert_eq!(out["decision"], "block", "Codex takes no context at Stop, only a block");
+    let reason = out["reason"].as_str().unwrap();
+    assert!(reason.contains("Before ending this turn") && reason.contains("`kb project describe -`"), "{reason}");
+    assert!(out.get("hookSpecificOutput").is_none(), "{out}");
+    let again = json!({ "hook_event_name": "Stop", "cwd": root, "stop_hook_active": true });
+    assert_eq!(codex(HookEvent::Stop, &again, central.path()), None, "once: no loop");
+    // The prompt's reminder is plain text, which Codex adds as context.
+    let prompt = json!({ "hook_event_name": "UserPromptSubmit", "cwd": root, "prompt": "hi" });
+    let said = codex(HookEvent::Prompt, &prompt, central.path()).unwrap();
+    assert!(said.starts_with("kanbrain: this project isn't described"), "{said}");
+}
+
+#[test]
+fn codex_patching_a_brains_file_is_sent_to_kb_and_other_files_are_its_own() {
+    let (central, _code, root) = project();
+    let refused = |text: &str| {
+        let input = json!({ "hook_event_name": "PreToolUse", "cwd": root, "tool_input": { "command": text } });
+        codex(HookEvent::Edit, &input, central.path())
+    };
+    let out: Value =
+        serde_json::from_str(&refused("*** Begin Patch\n*** Add File: .brain/0009-x.md\n+hi\n*** End Patch").unwrap())
+            .unwrap();
+    assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+    assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "deny");
+    assert!(out["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().contains("`kb --help`"));
+    // Any of the headers, and any file of the patch, not only the first.
+    for text in [
+        "*** Update File: .brain/0001-a.md\n@@\n-a\n+b",
+        "*** Delete File: .brain/0001-a.md",
+        "*** Update File: src/a.rs\n*** Move to: .brain/0001-a.md",
+        "*** Update File: src/a.rs\n@@\n-a\n+b\n*** Add File: .brain/0002-b.md\n+x",
+    ] {
+        assert!(refused(text).is_some(), "{text}");
+    }
+    let outside = central.path().join("tags.md");
+    assert!(refused(&format!("*** Add File: {}\n+x", outside.display())).is_some(), "an absolute path");
+    assert_eq!(refused("*** Update File: src/main.rs\n@@\n-a\n+b"), None, "the code is the agent's");
+    assert_eq!(refused("*** Update File: notes.md\n+*** Add File: .brain/x.md"), None, "only a header line");
+    let none = json!({ "hook_event_name": "PreToolUse", "cwd": root, "tool_input": {} });
+    assert_eq!(codex(HookEvent::Edit, &none, central.path()), None, "no patch, nothing refused");
+    // Claude Code's input isn't Codex's: `file_path` says nothing to it.
+    let claude = json!({ "cwd": root, "tool_input": { "file_path": root.join(".brain/0001-a.md") } });
+    assert_eq!(codex(HookEvent::Edit, &claude, central.path()), None);
+}
+
+#[test]
+fn patched_files_are_the_headers_of_a_patch() {
+    let patch = "*** Begin Patch\n*** Add File: a.txt\n+x\n*** Update File:  b.txt \n*** Move to: c.txt\n*** Delete File: d.txt\n*** End Patch";
+    assert_eq!(patched_files(patch).collect::<Vec<_>>(), ["a.txt", "b.txt", "c.txt", "d.txt"]);
+    assert_eq!(patched_files("+*** Add File: a.txt\n").count(), 0);
 }

@@ -2,7 +2,7 @@
 //! format and the JSON can evolve independently, and timestamps read the same as in the files.
 
 use crate::brain::Brain;
-use crate::model::{Activity, Asked, Author, Changed, Comment, Kind, Task, fmt_ts, now};
+use crate::model::{Activity, Asked, Author, Changed, Comment, Kind, Task, fmt_ts, now, today};
 use serde::Serialize;
 
 /// An entry with everything an agent needs to act on it.
@@ -21,17 +21,47 @@ pub struct Entry<'a> {
     /// Decisions only: `accepted`, `proposed` or `rejected`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<&'static str>,
+    /// Whether the done task is archived, by hand or by its age; only present when it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     /// A parked task's question: `waiting for an answer` or `answered`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<&'static str>,
+    /// Where a task not done waits: the URL of the pull request, as `waits_on`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits_on: Option<&'a str>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
+    /// Notes only: the day it was last reviewed, `2026-11-20`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<String>,
+    /// Notes only: the day it was retired, `2026-12-01`; `context` leaves such a note out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired: Option<String>,
+    /// Notes only: the id of the note that replaced it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<u32>,
+    /// Notes only: the day it was last created or reviewed, when that is over 90 days ago; only present then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale_since: Option<String>,
     /// Ids this entry links to. Empty fields are left out, as every token counts for an agent.
     #[serde(skip_serializing_if = "<[u32]>::is_empty")]
     pub links: &'a [u32],
     /// Entries of the project's other repositories this one links to, as `shop-api#3`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub repo_links: Vec<String>,
+    /// Ids of the tasks that block this one (it waits for them), as `links` is.
+    #[serde(skip_serializing_if = "<[u32]>::is_empty")]
+    pub blocked_by: &'a [u32],
+    /// Tasks of the project's other repositories that block this one, as `shop-api#3`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repo_blocked_by: Vec<String>,
+    /// Whether the task is blocked now: some of its blockers isn't done. Only present when it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
+    /// Ids of the tasks this one blocks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<u32>,
     /// Ids of entries linking to this one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub linked_from: Vec<u32>,
@@ -117,9 +147,15 @@ pub struct Summary<'a> {
     /// Decisions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<&'static str>,
+    /// Whether the done task is archived, as in [`Entry`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     /// A parked task's question, as in [`Entry`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<&'static str>,
+    /// A note's retirement day, as in [`Entry`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired: Option<String>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
 }
@@ -134,10 +170,20 @@ impl<'a> Entry<'a> {
             title: &task.title,
             status: task.is_task().then(|| task.status.as_str()),
             decision: decision(task),
+            archived: brain.is_archived(task),
             asked: asked(task),
+            waits_on: task.waiting(),
             tags: &task.tags,
+            reviewed: task.reviewed.map(|d| d.to_string()),
+            retired: task.retired.map(|d| d.to_string()),
+            replaced_by: task.replaced_by,
+            stale_since: task.stale_since(today()).map(|d| d.to_string()),
             links: &task.links,
             repo_links: task.repo_links.iter().map(ToString::to_string).collect(),
+            blocked_by: &task.blocked_by,
+            repo_blocked_by: task.repo_blocked_by.iter().map(ToString::to_string).collect(),
+            blocked: !brain.open_blockers(task).is_empty(),
+            blocks: brain.blocks(task.id).iter().map(|t| t.id).collect(),
             linked_from: brain.backlinks(task.id).iter().map(|t| t.id).collect(),
             created: fmt_ts(task.created),
             description: &task.description,
@@ -186,15 +232,17 @@ impl<'a> EntryChange<'a> {
 }
 
 impl<'a> Summary<'a> {
-    /// The short JSON shape of `task`.
-    pub fn new(task: &'a Task) -> Self {
+    /// The short JSON shape of `task`, which `archived` says is archived.
+    pub fn new(task: &'a Task, archived: bool) -> Self {
         Self {
             id: task.id,
             kind: task.kind.as_str(),
             title: &task.title,
             status: task.is_task().then(|| task.status.as_str()),
             decision: decision(task),
+            archived,
             asked: asked(task),
+            retired: task.retired.map(|d| d.to_string()),
             tags: &task.tags,
         }
     }

@@ -40,6 +40,26 @@ kb init        # creates .brain/ and tells the project's agents about it
    | `PreToolUse` (`Edit`, `Write`, `MultiEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, project cards and reports, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. A shell command's writes aren't seen |
    | `PreToolUse` (every tool) | `kb hook tool` | with each step (next to a tool's result) of an agent working on a task you commented on since its last comment there (from the app's **Save and tell**, or any comment), it's told to `kb show` the task and `kb comment` what it'll do about it, until it does. Context, never a block; a few milliseconds, as it only reads the brain. A hook of these you take out comes back with the next session (`kb context` brings them up to date): `kb deinit` takes them all out |
 
+   **Codex** gets the same hooks in `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)),
+   written only where the repository has a `.codex/` folder or `kb init --agent codex` asks for them, so repositories
+   of Claude Code users alone get no file they don't use. Codex reads `AGENTS.md` natively ([Codex:
+   AGENTS.md](https://developers.openai.com/codex/guides/agents-md)), where `init` writes the section if the file
+   exists (with none, it creates `CLAUDE.md`: make `AGENTS.md` first for Codex to read it). **Codex runs a project's hooks
+   only once you trust them**: open `/hooks` in Codex and trust them after `init`, and again after an update that
+   changes them (trust is tied to a hook's hash); until then they don't run. They run `kb context` for
+   `SessionStart` (`startup`, `resume`, `clear`, `compact`, `fork`: its plain output is added as context) and
+   `kb hook prompt|stop|edit|tool --codex` for the others, with these differences from Claude Code's:
+
+   | hook | in Codex |
+   | --- | --- |
+   | `Stop` | Codex takes no context at `Stop`, so the reminder is a `decision: "block"` whose reason Codex goes on with: the turn continues once (`stop_hook_active`) instead of ending with a note |
+   | `PreToolUse` (`apply_patch`) | Codex writes files with `apply_patch`, whose patch is `tool_input.command`; a patch that adds, updates, deletes or moves a brain's file is denied (`permissionDecision: "deny"`). The patch's `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` lines are `apply_patch`'s own format, which the hooks page doesn't describe. A shell command's writes aren't seen |
+   | `UserPromptSubmit`, `PreToolUse` (every tool) | as for Claude Code |
+
+   `kb init --all` and `kb update` refresh them where the repository has a `.codex/` folder; `kb context` doesn't, as
+   a changed hook must be trusted again. `kb deinit` takes them out. Gemini CLI has no hooks written (its docs say it
+   is being replaced by Antigravity CLI): it can read `AGENTS.md` if its `context.fileName` lists it.
+
    `kb context` brings the hooks up to date where kanbrain's are already there, so a release that adds one reaches
    every project with its next session; it never writes them where they aren't (`kb deinit` took them out, or the
    section went only in `AGENTS.md`).
@@ -90,7 +110,8 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Work that goes through a pull
-  request is finished once every check has passed and it's merged; until then its task stays in Doing. Nothing is
+  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
+  `await ID URL` naming the PR (the next session's `context` reminds you to check it and `done` it). Nothing is
   `done` without its evidence commented first: the tests or checks run and their result, or what shows it works (a
   CI run's link, the output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it,
   saying what's left and how.
@@ -111,7 +132,8 @@ The user follows them live on a kanban board: keep it showing what you're doing 
 - Notes: what you learned that neither the code nor the task says and the next session would otherwise rediscover
   (a cause you traced, a constraint, a trap, how something really behaves). Before you finish a task, if you
   learned one: `add --note --link ID --body - TITLE`, what it is and how you know. A problem someone has to fix is
-  a task instead, in the repository that has to change.
+  a task instead, in the repository that has to change. A note `context` marks `not reviewed since DATE`: `review ID`
+  if it still holds, `retire ID WHY` if it no longer does (`add --note --replaces ID` for its replacement).
 - Always base what you do and write on official documentation: that of the language, library, tool or API, at the
   version this repository pins (its manifest or lockfile), never on memory or posts elsewhere. Whatever you write
   that rests on it (a description, decision, note or comment) links the page it rests on with a markdown link,
@@ -125,8 +147,9 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   one's role too: `project notes -`. How to build, test and run this repository, and its code style, go in this
   file, outside this section: add them as you learn them.
 - Also: `show ID` (one entry in full), `describe ID TEXT`, `rename ID TITLE`, `tag ID +TAG -TAG` (add or remove
-  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project); `-` reads text from
-  stdin. Never edit the files in `.brain/` by hand: `kb` keeps them consistent.
+  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project), `block ID BY…` (the
+  task waits until they're done, and `context` lists it apart; `unblock` frees it); `-` reads text from stdin.
+  Never edit the files in `.brain/` by hand: `kb` keeps them consistent.
 ```
 
 It's read every session, so it's short, yet it's the whole CLI an agent needs; `context` gives the state. It's
@@ -241,27 +264,49 @@ Everything an agent reads costs tokens and context, so the outputs are made for 
 The files hold everything (every session, the whole history), so agents should read them only to fix something by
 hand.
 
+## Archiving done tasks
+
+Done keeps growing. An **archived** task is a done one that `kb list`, `kb context` and the kanban board leave out;
+its file stays where it is, and `kb search` and `kb show` still find it, marking it `archived` (`archived: true` in
+`--json`). Two ways, both opt-in:
+
+- **By hand:** `kb archive ID…` writes `- archived: TIME` in the done tasks' files; `kb unarchive ID…` removes it.
+  Moving a task out of done (or into it again) clears it.
+- **Automatically:** `kb archive --after 30d` saves the setting in the brain's `settings` file (`archive-after: 30d`),
+  which a repository commits with its `.brain/`, so everyone using it sees the same. Done tasks last changed (moved,
+  commented, edited: see `last_change`) more than that ago count as archived when read; no file is rewritten, and a
+  new comment brings one back. `kb archive --after off` stops it; `kb archive` alone says what it is. The default is
+  off.
+
+`kb list --archived` lists them too, and the board's Done column offers a "Show N archived" button (or `F`).
+
 ## Commands for agents and scripts
 
 | command | does |
 | --- | --- |
-| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done; decisions (an accepted one with what it decided, proposed and rejected ones marked); notes; outside a project, also how to use the commands |
-| `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] TITLE…` | creates an entry, prints `#id title (state)` |
+| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done (archived ones are left out); decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); outside a project, also how to use the commands |
+| `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
+| `archive\|unarchive ID…` | `archive` archives done tasks by hand (`- archived:` in their files, which stay where they are); all or none: a task that isn't done refuses them all. Prints each as a line. `unarchive` takes it back, refused for a task only the automatic setting archives. See [Archiving done tasks](#archiving-done-tasks) |
+| `archive [--after AGE\|off]` | the brain's automatic archiving: with `--after`, done tasks last changed more than `AGE` ago (`30d`, `2w`, `12h`) count as archived; `off` stops it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
-| `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
+| `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
 | `start\|park\|done\|todo ID` | changes a task's status; `start` runs its clock ([one per brain for a person, several for an agent](time-tracking.md#how-it-works)) |
 | `comment ID TEXT…\|-` | adds a timestamped comment |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |
 | `wait ID [--timeout MINUTES]` | blocks until task `ID` no longer waits for an answer (or decision `ID` is accepted or rejected), reading the files every second; prints the answer, or that the task waits on nothing (never asked, or picked up since). Fails after 8 minutes without one (`--timeout`, or `KANBRAIN_WAIT_TIMEOUT`, in minutes; 0: never). No `--json` |
+| `await ID URL\|--clear` | records that a task waits on a pull request (or issue) at `URL` (`- waits on:` in its file), or with `--clear` that it no longer does; nothing is fetched. `context` and `show` name it (`waiting on [PR #12](URL)`) until the task is done, and `context` tells the agent to check it with whatever it has and `kb done` the task once merged; `--json` has `waits_on` |
 | `propose ID [--tag TAG]… [--link ID]… [--body TEXT\|-] TITLE…` | creates a proposed decision linked to task `ID`, which asks about it and is parked; prints both |
 | `accept ID [TEXT…\|-]` | accepts a decision, with why if given, and answers a question that names it (`#ID`) |
 | `reject ID TEXT…\|-` | rejects a decision, with why (needed), and answers a question that names it (`#ID`) |
+| `review ID` | marks note `ID` as checked today: it still holds, so `context` stops marking it `· not reviewed since DATE` for another 90 days |
+| `retire ID [WHY…\|-]` | retires note `ID` as no longer true, with why as a comment: `context` leaves it out, and `show`, `search` and `--json` say it is retired |
 | `describe ID TEXT…\|-` | replaces the description |
 | `rename ID TITLE…` | replaces the title, and renames the entry's file after it |
 | `tag ID +TAG\|-TAG…` | adds tags to an entry (`+TAG`) or removes them (`-TAG`), in order; a word may name several (`+ui,bug`) |
 | `tag OLD NEW` | renames a tag in every entry that has it, and lists them; a tag named as an entry's id is written `#5` |
 | `link ID OTHER…` | links an entry to others: an id here, or `REPO#ID` in another repository of the project |
+| `block\|unblock ID BY…` | makes a task wait for others (an id here, or `REPO#ID` in another repository of the project) until they're done, or stops it waiting for them; `show` lists what blocks it and what it blocks, and `context` lists it under Tasks: blocked, not ready, with what blocks it |
 | `project [describe\|notes TEXT…\|-]` | shows the project's description (shared by its repositories) and this repository's role, or replaces one |
 | `project rename NAME… \| repo NAME \| move PROJECT… \| remove [--purge]` | renames the project or this repository, moves this repository to another project, or takes the project out (see [Managing a project](cli.md#managing-a-project)); only when the user asks |
 
@@ -275,8 +320,8 @@ task tagged `ui`, a `rename` to the same title) succeed and say so on stderr, su
 
 ## JSON
 
-For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `tag`, `link`, `ask`, `propose`,
-`accept` and `reject` print the entry as one line of JSON with `--json` (shown here spread out):
+For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `tag`, `link`, `block`, `unblock`, `ask`,
+`propose`, `accept`, `reject`, `review` and `retire` print the entry as one line of JSON with `--json` (shown here spread out):
 
 ```json
 {
@@ -296,12 +341,17 @@ For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `
 ```
 
 An entry links to `links` (ids) and to `repo_links` (entries of the project's other repositories, as `web#1`), and
-`linked_from` and `repo_linked_from` link to it. Fields without a value are left out: `status` for notes and
-decisions, the four links, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
+`linked_from` and `repo_linked_from` link to it. A task has `blocked_by` and `repo_blocked_by` (the tasks it waits for,
+as `links` and `repo_links` name entries), `"blocked": true` while any of them isn't done, and `blocks` (the ids of
+the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). Fields without a value are left out: `status` for notes and
+decisions, the links and blockers, `blocked`, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); a parked task with a
+`linked_from` and `repo_linked_from` link to it. Fields without a value are left out: `status` for notes and
+decisions, the four links, `archived` unless the done task is archived, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
+comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
 it and `"question": true` when it's one. A change in `activity` says what it `changed` (`title`, `tags`, `related` or
 `description`), with `from` and `to` for a title and what was `added` and `removed` for the others (related entries
 as `- links:` writes them, strings: `"5"`, `"web#1"`), and
 `"author": "agent"` when an agent made it. `search --json`, `list --json` and `tag OLD NEW --json` print every match (every entry renamed) as
-`{ id, kind, title, status, decision, asked, tags }`, all on one line.
+`{ id, kind, title, status, decision, archived, asked, retired, tags }`, all on one line.

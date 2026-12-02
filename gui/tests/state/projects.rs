@@ -990,3 +990,31 @@ fn the_add_project_dialog_goes_back_to_its_repository_after_a_reload() {
     let Mode::AddProject(add) = &board.mode else { panic!("still open: {:?}", board.mode) };
     assert_eq!(add.back, board.sources.iter().position(|s| s.brain().store.dir() == blog_dir));
 }
+
+#[test]
+fn a_task_is_blocked_by_tasks_of_its_brain_and_its_projects_other_repositories_until_they_are_done() {
+    use kanbrain_core::model::RepoLink;
+    let (central, _code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    let (api, web) = (Key::new(1, 1), Key::new(2, 1));
+    assert!(board.blockers(web).is_empty() && board.open_blockers(web).is_empty());
+    let local = board.sources[2]
+        .brain_mut()
+        .add(kanbrain_core::brain::NewEntry { title: "local".into(), ..Default::default() })
+        .unwrap();
+    board.sources[2].brain_mut().block(1, &[local], &[RepoLink { repo: "api".into(), id: 1 }]).unwrap();
+    let both = vec![(Key::new(2, local), format!("#{local}")), (api, "api#1".to_string())];
+    assert_eq!(board.blockers(web), both);
+    assert_eq!(board.open_blockers(web), both, "none is done");
+    assert!(board.blockers(api).is_empty(), "only the blocked task names them");
+
+    board.sources[1].brain_mut().set_status(1, Status::Done).unwrap();
+    assert_eq!(board.blockers(web), both, "the done one is still a blocker");
+    assert_eq!(board.open_blockers(web), both[..1], "but no longer blocks");
+    board.sources[2].brain_mut().set_status(local, Status::Done).unwrap();
+    assert!(board.open_blockers(web).is_empty(), "nothing left to wait for");
+    board.sources[2].brain_mut().set_status(local, Status::Todo).unwrap();
+    board.sources[2].brain_mut().set_status(1, Status::Done).unwrap();
+    assert!(board.open_blockers(web).is_empty(), "a done task isn't blocked");
+    assert_eq!(board.blockers(web).len(), 2);
+}

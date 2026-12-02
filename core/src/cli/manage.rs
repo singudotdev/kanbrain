@@ -343,21 +343,23 @@ fn rewrite_links(dir: &Path, change: impl Fn(&str) -> Option<String>) -> Result<
     Ok(changed)
 }
 
-/// Applies `change` to `task`'s links to other repositories; returns whether any changed.
+/// Applies `change` to `task`'s links to other repositories, and its blockers there; returns whether any changed.
 fn rewrite(task: &mut Task, change: impl Fn(&str) -> Option<String>) -> bool {
     let mut changed = false;
-    task.repo_links.retain_mut(|link| match change(&link.repo) {
-        Some(name) if name.is_empty() => {
-            changed = true;
-            false
-        }
-        Some(name) => {
-            changed |= name != link.repo;
-            link.repo = name;
-            true
-        }
-        None => true,
-    });
+    for links in [&mut task.repo_links, &mut task.repo_blocked_by] {
+        links.retain_mut(|link| match change(&link.repo) {
+            Some(name) if name.is_empty() => {
+                changed = true;
+                false
+            }
+            Some(name) => {
+                changed |= name != link.repo;
+                link.repo = name;
+                true
+            }
+            None => true,
+        });
+    }
     changed
 }
 
