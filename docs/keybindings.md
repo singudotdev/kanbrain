@@ -43,7 +43,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `E` | **edit the description** of the project shown, or with **All** or several shown of the selected card's project, shared by its repositories |
 | `N` | edit **the role** of the selected card's repository in its project, or of the repository shown (what it owns, exposes and consumes) |
 | `A` | **add a project**: pick its code folder, then a project from the list or a new name; see [Projects](tasks-and-tags.md#projects) |
-| `P` | filter by projects: a dropdown of All, Central, each project and each repository of a project with several; type to filter, `↑` `↓` move, `enter` shows the highlighted one too or no longer (All, every one), staying open for more; `esc` closes it |
+| `P` | filter by projects: a dropdown of All, Central, each project and, under it, each of its repositories (`shop/api`, also when it has one); type to filter, `↑` `↓` move, `enter` shows the highlighted one too or no longer (All, every one), staying open for more; `esc` closes it |
 | `u` | **undo** the last change the board made (a delete, a move, an edit…); pressed again, redo it. Refused if another program changed those files since |
 | `R` | reload the files (the board also reloads by itself when they change) |
 | `U` | **update** to the newer release the status bar offers (it asks first); not while an agent has a task in doing |

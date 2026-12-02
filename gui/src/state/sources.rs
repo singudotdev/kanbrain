@@ -235,7 +235,7 @@ impl Board {
     }
 
     /// The scopes there are, with their names, in the order the filter shows them: all, the central
-    /// brain, then each project followed by its repositories if it has several.
+    /// brain, then each project followed by its repositories, even if it has one.
     pub fn scopes(&self) -> Vec<(Scope, String)> {
         let mut scopes = vec![(Scope::All, "All".to_string()), (Scope::Central, CENTRAL.to_string())];
         let mut seen: Vec<&str> = Vec::new();
@@ -246,15 +246,22 @@ impl Board {
             }
             seen.push(project);
             scopes.push((Scope::Project(project.to_string()), project.to_string()));
-            let repos: Vec<usize> = self.repos_of(project).collect();
-            if repos.len() > 1 {
-                for src in repos {
-                    let label = self.sources[src].label.clone().unwrap_or_default();
-                    scopes.push((Scope::Repo(src), label));
-                }
+            for src in self.repos_of(project) {
+                scopes.push((Scope::Repo(src), self.repo_name(src)));
             }
         }
         scopes
+    }
+
+    /// The repository at `src` named under its project, `shop/api`, even when it's the project's only one (its label
+    /// is then just `shop`).
+    fn repo_name(&self, src: usize) -> String {
+        let source = &self.sources[src];
+        let label = source.label.clone().unwrap_or_default();
+        match (&source.project, source.brain().project.as_ref()) {
+            (Some(project), Some(info)) => format!("{project}/{}", info.repo),
+            _ => label,
+        }
     }
 
     /// Shows only what `scope` covers, keeping the selection if it's still shown.
