@@ -28,6 +28,9 @@ const END: &str = "<!-- kanbrain:end -->";
 /// UTF-8's byte order mark, which some Windows editors start a file with.
 const BOM: &str = "\u{FEFF}";
 
+/// Codex's folder in a repository: the hooks go in it when it's there.
+const CODEX_DIR: &str = ".codex";
+
 /// The section. Read at the start of every session, so it's short, yet the whole CLI an agent needs is
 /// here. It has to win over the agent's own habits: Claude Code, for one, has a built-in to-do list,
 /// and works through a plan without a word to the board unless told the board is watched live.
@@ -374,34 +377,19 @@ fn write_agent_files(root: &Path, targets: &[&str]) -> Result<Vec<(bool, String)
     let mut done = Vec::new();
     // Claude Code's hooks go with its file; agents that read only AGENTS.md have no use for them.
     if targets.contains(&"CLAUDE.md") {
-        match claude::add_hooks(root) {
-            Ok((change, edited)) => {
-                if change == claude::Change::Written {
-                    done.push((
-                        true,
-                        format!(
-                            "added kanbrain's hooks to {}: Claude Code reads `kb context` when a session starts and \
-                             after compaction, reminds an agent with every prompt and at the end of its turn to \
-                             describe the project while it isn't, sends it to `kb` when it would write the brain's \
-                             files itself, and tells it of your comments on a task it's working on with its next tool",
-                            claude::SETTINGS
-                        ),
-                    ));
-                } else if edited.is_empty() {
-                    done.push((false, format!("{} already has kanbrain's hooks", claude::SETTINGS)));
-                }
-                done.extend(edited.iter().map(|hook| {
-                    let todo = format!(
-                        "kanbrain added none beside it; if it's kanbrain's, replace it with `{0}` so kanbrain can \
-                         update and remove it, and if it isn't, add one running `{0}` for {1} beside it",
-                        hook.hook, hook.event
-                    );
-                    (false, looks_like_kanbrains(hook, &todo))
-                }));
-            }
-            // The section still works without them, so a settings file it can't read doesn't stop init.
-            Err(e) => done.push((false, format!("left out the Claude Code hooks: {e:#}"))),
-        }
+        done.extend(hook_lines(
+            root,
+            &claude::CLAUDE,
+            "Claude Code",
+            "Claude Code reads `kb context` when a session starts and after compaction, reminds an agent with every \
+             prompt and at the end of its turn to describe the project while it isn't, sends it to `kb` when it \
+             would write the brain's files itself, and tells it of your comments on a task it's working on with its \
+             next tool",
+        ));
+    }
+    // Codex's go with its `.codex/` folder, which `init --agent codex` creates.
+    if root.join(CODEX_DIR).is_dir() {
+        done.extend(codex_lines(root));
     }
     for &name in targets {
         let path = root.join(name);
@@ -432,9 +420,60 @@ fn write_agent_files(root: &Path, targets: &[&str]) -> Result<Vec<(bool, String)
     Ok(done)
 }
 
+/// Adds Codex's hooks to `root`, whether or not it has a `.codex/` folder yet: what `init --agent codex` runs.
+/// Returns what it did, one line each, as [`write_agent_files`] does.
+pub(crate) fn codex_lines(root: &Path) -> Vec<(bool, String)> {
+    let mut done = hook_lines(
+        root,
+        &claude::CODEX,
+        "Codex",
+        "Codex reads `kb context` when a session starts, reminds an agent with every prompt to describe the project \
+         while it isn't, asks it at the end of its turn to describe the project or comment on the tasks it started, \
+         sends it to `kb` when it would patch the brain's files itself, and tells it of your comments on a task it's \
+         working on with its next tool",
+    );
+    // Codex runs a project's hooks only once trusted, a changed one only once trusted again.
+    if done.iter().any(|(changed, _)| *changed) {
+        done.push((
+            true,
+            format!(
+                "Codex skips {} until you trust its hooks: open `/hooks` in Codex and trust them",
+                claude::CODEX_SETTINGS
+            ),
+        ));
+    }
+    done
+}
+
+/// Adds `target`'s hooks to `root`: one line, whether it changed anything and what it says, for the file written, one
+/// for each hook of the user's that looks like kanbrain's, or the reason it couldn't.
+fn hook_lines(root: &Path, target: &claude::Target, agent: &str, what: &str) -> Vec<(bool, String)> {
+    let mut done = Vec::new();
+    match claude::add_to(root, target) {
+        Ok((change, edited)) => {
+            if change == claude::Change::Written {
+                done.push((true, format!("added kanbrain's hooks to {}: {what}", target.settings)));
+            } else if edited.is_empty() {
+                done.push((false, format!("{} already has kanbrain's hooks", target.settings)));
+            }
+            done.extend(edited.iter().map(|hook| {
+                let todo = format!(
+                    "kanbrain added none beside it; if it's kanbrain's, replace it with `{0}` so kanbrain can \
+                     update and remove it, and if it isn't, add one running `{0}` for {1} beside it",
+                    hook.hook, hook.event
+                );
+                (false, looks_like_kanbrains(hook, target.settings, &todo))
+            }));
+        }
+        // The section still works without them, so a settings file it can't read doesn't stop init.
+        Err(e) => done.push((false, format!("left out the {agent} hooks: {e:#}"))),
+    }
+    done
+}
+
 /// What's said of a hook that looks like kanbrain's but isn't (see [`claude::Edited`]): what it runs, then `todo`,
 /// what kanbrain did with it and what's left to the user.
-fn looks_like_kanbrains(hook: &claude::Edited, todo: &str) -> String {
+fn looks_like_kanbrains(hook: &claude::Edited, settings: &str, todo: &str) -> String {
     // Its line breaks and other control characters escaped, so that it's said on one line.
     let shown: String = hook
         .command
@@ -443,9 +482,7 @@ fn looks_like_kanbrains(hook: &claude::Edited, todo: &str) -> String {
         .collect();
     format!(
         "{}: a hook for {} runs `{shown}`, which looks like kanbrain's `{}`: {todo}",
-        claude::SETTINGS,
-        hook.event,
-        hook.hook
+        settings, hook.event, hook.hook
     )
 }
 
@@ -478,21 +515,23 @@ pub fn deinit(dir: &Path, central: &Path) -> Result<Vec<Step>> {
         done.push(Step::other(format!("{} is gone, so there was nothing else to undo", repo.dir.display())));
         return Ok(done);
     };
-    match claude::remove_hooks(root) {
-        Ok((change, edited)) => {
-            match change {
-                claude::Change::Unchanged => {}
-                claude::Change::Written => {
-                    done.push(Step::other(format!("removed kanbrain's hooks from {}", claude::SETTINGS)));
+    for (target, agent) in [(&claude::CLAUDE, "Claude Code"), (&claude::CODEX, "Codex")] {
+        match claude::remove_from(root, target) {
+            Ok((change, edited)) => {
+                match change {
+                    claude::Change::Unchanged => {}
+                    claude::Change::Written => {
+                        done.push(Step::other(format!("removed kanbrain's hooks from {}", target.settings)));
+                    }
+                    claude::Change::Removed => {
+                        done.push(Step::other(format!("removed {}: it only held the hooks", target.settings)));
+                    }
                 }
-                claude::Change::Removed => {
-                    done.push(Step::other(format!("removed {}: it only held the hooks", claude::SETTINGS)));
-                }
+                let todo = "kanbrain left it in place; if it's kanbrain's, remove it yourself";
+                done.extend(edited.iter().map(|hook| Step::other(looks_like_kanbrains(hook, target.settings, todo))));
             }
-            let todo = "kanbrain left it in place; if it's kanbrain's, remove it yourself";
-            done.extend(edited.iter().map(|hook| Step::other(looks_like_kanbrains(hook, todo))));
+            Err(e) => done.push(Step::other(format!("left the {agent} hooks in place: {e:#}"))),
         }
-        Err(e) => done.push(Step::other(format!("left the Claude Code hooks in place: {e:#}"))),
     }
     for name in AGENT_FILES {
         let path = root.join(name);

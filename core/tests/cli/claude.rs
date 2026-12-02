@@ -1,5 +1,17 @@
 use super::*;
 
+fn add_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
+    add_to(root, &CLAUDE)
+}
+
+fn remove_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
+    remove_from(root, &CLAUDE)
+}
+
+fn update_hooks(root: &Path) -> Result<Change> {
+    update_to(root, &CLAUDE)
+}
+
 /// The commands each event's hooks run, in `path`'s settings.
 fn commands(path: &Path, event: &str) -> Vec<String> {
     let settings: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
@@ -558,4 +570,51 @@ fn a_group_the_user_left_empty_isnt_taken_out() {
     assert_eq!(remove_hooks(root.path()).unwrap(), (Change::Written, vec![]));
     let back: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(back, theirs);
+}
+
+#[test]
+fn codex_hooks_are_written_to_its_file_beside_what_else_it_holds_and_taken_out_cleanly() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join(CODEX_SETTINGS);
+    assert_eq!(path, root.path().join(".codex/hooks.json"));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mine = r#"{"description":"mine","hooks":{"Stop":[{"hooks":[{"type":"command","command":"date"}]}]}}"#;
+    fs::write(&path, mine).unwrap();
+    assert_eq!(add_to(root.path(), &CODEX).unwrap(), (Change::Written, vec![]));
+    assert_eq!(add_to(root.path(), &CODEX).unwrap(), (Change::Unchanged, vec![]), "only once");
+    assert_eq!(commands(&path, "SessionStart"), ["kb context"]);
+    assert_eq!(commands(&path, "UserPromptSubmit"), ["kb hook prompt --codex"]);
+    assert_eq!(commands(&path, "Stop"), ["date", "kb hook stop --codex"]);
+    assert_eq!(commands(&path, "PreToolUse"), ["kb hook edit --codex", "kb hook tool --codex"]);
+    let settings: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(settings["description"], "mine");
+    assert_eq!(settings["hooks"]["SessionStart"][0]["matcher"], "startup|resume|clear|compact|fork");
+    assert_eq!(settings["hooks"]["PreToolUse"][0]["matcher"], "apply_patch");
+    assert!(settings["hooks"]["PreToolUse"][1].get("matcher").is_none(), "every tool");
+    assert!(settings["hooks"]["Stop"][1].get("matcher").is_none());
+    assert!(!root.path().join(SETTINGS).exists(), "Claude Code's file is another's");
+
+    assert_eq!(remove_from(root.path(), &CODEX).unwrap(), (Change::Written, vec![]));
+    let back: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(back, serde_json::from_str::<Value>(mine).unwrap());
+    fs::remove_file(&path).unwrap();
+    assert_eq!(add_to(root.path(), &CODEX).unwrap().0, Change::Written);
+    assert_eq!(remove_from(root.path(), &CODEX).unwrap(), (Change::Removed, vec![]));
+    assert!(!root.path().join(".codex").exists(), "nor the folder it emptied");
+}
+
+#[test]
+fn codex_hooks_are_updated_only_where_kanbrains_are_and_never_from_claude_codes_file() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(update_to(root.path(), &CODEX).unwrap(), Change::Unchanged, "none written anew");
+    add_hooks(root.path()).unwrap();
+    assert_eq!(update_to(root.path(), &CODEX).unwrap(), Change::Unchanged, "Claude Code's don't count");
+    let path = root.path().join(CODEX_SETTINGS);
+    assert!(!path.exists());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"kb hook stop --codex"}]}]}}"#)
+        .unwrap();
+    assert_eq!(update_to(root.path(), &CODEX).unwrap(), Change::Written, "the rest added");
+    assert_eq!(commands(&path, "SessionStart"), ["kb context"]);
+    assert_eq!(update_to(root.path(), &CODEX).unwrap(), Change::Unchanged);
 }

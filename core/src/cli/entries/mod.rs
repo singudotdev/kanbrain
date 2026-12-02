@@ -430,7 +430,7 @@ impl EntryArgs {
                 // a session starts all the same without it.
                 let dir = brain.store.dir();
                 if let Some(root) = dir.parent().filter(|_| dir.file_name() == Some(store::PROJECT_DIR.as_ref())) {
-                    let _ = super::claude::update_hooks(root);
+                    let _ = super::claude::update_to(root, &super::claude::CLAUDE);
                 }
                 let usage = if brain.project.is_some() { "" } else { CONTEXT_USAGE };
                 println!("{}{usage}", brain.context_markdown());

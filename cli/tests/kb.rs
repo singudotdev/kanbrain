@@ -764,3 +764,22 @@ fn perf_commands_over_ten_thousand_entries() {
     }
     eprintln!("PERF kb at {}: {}", todo + done + notes, times.join(", "));
 }
+
+#[test]
+fn init_asked_for_codex_writes_its_hooks_and_they_run_with_codexs_input() {
+    let (central, repo) = (tempdir(), tempdir());
+    let said = ok(&kb(repo.path(), central.path(), &["init", "demo", "--agent", "codex"], ""));
+    assert!(said.contains("added kanbrain's hooks to .codex/hooks.json") && said.contains("/hooks"), "{said}");
+    let hooks = std::fs::read_to_string(repo.path().join(".codex/hooks.json")).unwrap();
+    assert!(hooks.contains("kb hook stop --codex"), "{hooks}");
+    let cwd = format!("{:?}", repo.path().display().to_string());
+    let stop = format!("{{\"cwd\": {cwd}, \"stop_hook_active\": false}}");
+    let blocked = ok(&kb(repo.path(), central.path(), &["hook", "stop", "--codex"], &stop));
+    assert!(blocked.contains("\"decision\":\"block\""), "{blocked}");
+    let patch = "*** Add File: .brain/0001-plan.md\\n+x";
+    let edit = format!("{{\"cwd\": {cwd}, \"tool_input\": {{\"command\": \"{patch}\"}}}}");
+    let refused = ok(&kb(repo.path(), central.path(), &["hook", "edit", "--codex"], &edit));
+    assert!(refused.contains("\"permissionDecision\":\"deny\""), "{refused}");
+    let bad = kb(repo.path(), central.path(), &["init", "--agent", "gemini"], "");
+    assert!(!bad.status.success());
+}

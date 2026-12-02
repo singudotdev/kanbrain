@@ -5,11 +5,12 @@
                print tasks as markdown, one section per status, then notes and decisions
                (default: doing, todo, parked; several can be given; notes or decisions alone
                list only those)
-  kb init [NAME] [--repo REPO]
+  kb init [NAME] [--repo REPO] [--agent codex]
                make this folder a project: its own .brain/, registered as NAME (default: the
                folder's name) with a card for the application, and a section telling its agents
                about it in CLAUDE.md / AGENTS.md (run again to update them); in a project with
-               several, the repository is named REPO (default: the folder's, made unique)
+               several, the repository is named REPO (default: the folder's, made unique);
+               with a .codex/ folder, or --agent codex, Codex's hooks too (.codex/hooks.json)
   kb init --all
                bring every registered project up to this version: migrate its data (after a
                backup), rename the projects and repositories older versions named as none can
@@ -18,11 +19,11 @@
                stop this folder (or --project NAME) being a project: unregister it, remove its
                section from CLAUDE.md / AGENTS.md, the other repositories' links to it and, with
                its last repository, the project's card; its .brain/ is kept unless --purge
-  kb hook prompt|stop|edit|tool
-               what the Claude Code hooks `init` adds run: they hold an agent to describing an
-               undescribed project first, to commenting on the tasks it started, and to `kb` for
-               the brain's files, and tell it of your comments on its task with its next tool
-               (they read the hook's JSON on stdin)
+  kb hook prompt|stop|edit|tool [--codex]
+               what the Claude Code hooks `init` adds run (with --codex, Codex's): they hold an
+               agent to describing an undescribed project first, to commenting on the tasks it
+               started, and to `kb` for the brain's files, and tell it of your comments on its
+               task with its next tool (they read the hook's JSON on stdin)
   kb status    print the running tasks, in whichever project, and how many wait for an answer
                (for status bars)
   kb report [hour|day|week|month] [--group task|tag] [--tag TAG] [--save]
@@ -123,7 +124,10 @@ Makes the current folder a repository of project `NAME` (default: the folder's n
 - writes the "Project memory" section into `CLAUDE.md` / `AGENTS.md` and, with `CLAUDE.md`, Claude Code hooks into
   `.claude/settings.local.json`: the context at the start of each session, and `kb hook prompt|stop|edit|tool`, which
   hold an agent to describing an undescribed project first, to commenting on the tasks it started and to `kb` for the
-  brain's files, and tell it of your comments on its task (see [For coding agents](agents.md)).
+  brain's files, and tell it of your comments on its task (see [For coding agents](agents.md));
+- writes the same hooks for Codex into `.codex/hooks.json` when the repository has a `.codex/` folder, or `--agent
+  codex` asks for them (it creates the folder). Codex runs a project's hooks only once you trust them: open `/hooks`
+  in Codex after `init` (and after an update that changes them) and trust them.
 
 Running it again is safe: it updates the agent section and the hooks, and `init NAME` moves the repository to project
 `NAME`. In a repository whose `.brain/` a newer kanbrain wrote, it's refused before anything is written, saying to
@@ -162,7 +166,7 @@ version named as none can be now (such as one starting with `-`, or `central` in
 repository named after a folder its links can't hold (`My App`) unless another of its project is one a newer
 kanbrain wrote (said: their links to it would change), and a repository's `.brain/project.md` left on its project's
 old name is fixed. Last, its agent instructions: the section in each agent file that already has it, and the Claude
-Code hooks where `CLAUDE.md` has it. A repository whose section you took out by hand gets everything but the
+Code hooks where `CLAUDE.md` has it, and Codex's where the repository has a `.codex/` folder. A repository whose section you took out by hand gets everything but the
 section, and in one whose folder is gone nothing is written. It prints what it changed, one line per repository and
 file.
 

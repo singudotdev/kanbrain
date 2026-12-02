@@ -40,6 +40,26 @@ kb init        # creates .brain/ and tells the project's agents about it
    | `PreToolUse` (`Edit`, `Write`, `MultiEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, project cards and reports, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. A shell command's writes aren't seen |
    | `PreToolUse` (every tool) | `kb hook tool` | with each step (next to a tool's result) of an agent working on a task you commented on since its last comment there (from the app's **Save and tell**, or any comment), it's told to `kb show` the task and `kb comment` what it'll do about it, until it does. Context, never a block; a few milliseconds, as it only reads the brain. A hook of these you take out comes back with the next session (`kb context` brings them up to date): `kb deinit` takes them all out |
 
+   **Codex** gets the same hooks in `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)),
+   written only where the repository has a `.codex/` folder or `kb init --agent codex` asks for them, so repositories
+   of Claude Code users alone get no file they don't use. Codex reads `AGENTS.md` natively ([Codex:
+   AGENTS.md](https://developers.openai.com/codex/guides/agents-md)), where `init` writes the section if the file
+   exists (with none, it creates `CLAUDE.md`: make `AGENTS.md` first for Codex to read it). **Codex runs a project's hooks
+   only once you trust them**: open `/hooks` in Codex and trust them after `init`, and again after an update that
+   changes them (trust is tied to a hook's hash); until then they don't run. They run `kb context` for
+   `SessionStart` (`startup`, `resume`, `clear`, `compact`, `fork`: its plain output is added as context) and
+   `kb hook prompt|stop|edit|tool --codex` for the others, with these differences from Claude Code's:
+
+   | hook | in Codex |
+   | --- | --- |
+   | `Stop` | Codex takes no context at `Stop`, so the reminder is a `decision: "block"` whose reason Codex goes on with: the turn continues once (`stop_hook_active`) instead of ending with a note |
+   | `PreToolUse` (`apply_patch`) | Codex writes files with `apply_patch`, whose patch is `tool_input.command`; a patch that adds, updates, deletes or moves a brain's file is denied (`permissionDecision: "deny"`). The patch's `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` lines are `apply_patch`'s own format, which the hooks page doesn't describe. A shell command's writes aren't seen |
+   | `UserPromptSubmit`, `PreToolUse` (every tool) | as for Claude Code |
+
+   `kb init --all` and `kb update` refresh them where the repository has a `.codex/` folder; `kb context` doesn't, as
+   a changed hook must be trusted again. `kb deinit` takes them out. Gemini CLI has no hooks written (its docs say it
+   is being replaced by Antigravity CLI): it can read `AGENTS.md` if its `context.fileName` lists it.
+
    `kb context` brings the hooks up to date where kanbrain's are already there, so a release that adds one reaches
    every project with its next session; it never writes them where they aren't (`kb deinit` took them out, or the
    section went only in `AGENTS.md`).

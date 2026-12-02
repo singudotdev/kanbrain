@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Codex hooks: `kb init` writes `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)) when
+  the repository has a `.codex/` folder, or with `kb init --agent codex`: `kb context` at the start of a session, and
+  `kb hook prompt|stop|edit|tool --codex`, which read Codex's input and answer as it takes (at `Stop` a block that
+  continues the turn once; an `apply_patch` of a brain's file is denied). Codex runs project hooks only once they're
+  trusted in its `/hooks`, which `init` says. `kb init --all`, `kb update` and `kb deinit` handle them too.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed

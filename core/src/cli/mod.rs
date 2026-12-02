@@ -2,7 +2,8 @@
 //!
 //! - [`entries`]: commands that read or change entries by id, for agents and scripts.
 //! - [`mod@init`]: a project's `.brain/`, and the section telling its agents about it; `deinit` undoes it.
-//! - [`claude`]: the Claude Code hooks `init` adds: the context at each session start, and [`hook`]'s checks.
+//! - [`claude`]: the Claude Code hooks `init` adds, and Codex's: the context at each session start, and [`hook`]'s
+//!   checks.
 //! - [`hook`]: `kb hook prompt|stop|edit|tool`, which hold an agent to describing an undescribed project first, to
 //!   commenting on the tasks it started, and to `kb` for the brain's files, and tell it of the user's comments.
 //! - [`completions`]: `kb completions SHELL`, tab completion, and the ids, projects and tags it offers.
@@ -146,11 +147,12 @@ usage:
   {pad}           print tasks as markdown, one section per status, then notes and decisions
   {pad}           (default: {default}; several can be given; notes or decisions alone
   {pad}           list only those)
-  {name} init [NAME] [--repo REPO]
+  {name} init [NAME] [--repo REPO] [--agent codex]
   {pad}           make this folder a project: its own .brain/, registered as NAME (default: the
   {pad}           folder's name) with a card for the application, and a section telling its agents
   {pad}           about it in CLAUDE.md / AGENTS.md (run again to update them); in a project with
-  {pad}           several, the repository is named REPO (default: the folder's, made unique)
+  {pad}           several, the repository is named REPO (default: the folder's, made unique);
+  {pad}           with a .codex/ folder, or --agent codex, Codex's hooks too (.codex/hooks.json)
   {name} init --all
   {pad}           bring every registered project up to this version: migrate its data (after a
   {pad}           backup), rename the projects and repositories older versions named as none can
@@ -159,11 +161,11 @@ usage:
   {pad}           stop this folder (or --project NAME) being a project: unregister it, remove its
   {pad}           section from CLAUDE.md / AGENTS.md, the other repositories' links to it and, with
   {pad}           its last repository, the project's card; its .brain/ is kept unless --purge
-  {name} hook prompt|stop|edit|tool
-  {pad}           what the Claude Code hooks `init` adds run: they hold an agent to describing an
-  {pad}           undescribed project first, to commenting on the tasks it started, and to `kb` for
-  {pad}           the brain's files, and tell it of your comments on its task with its next tool
-  {pad}           (they read the hook's JSON on stdin)
+  {name} hook prompt|stop|edit|tool [--codex]
+  {pad}           what the Claude Code hooks `init` adds run (with --codex, Codex's): they hold an
+  {pad}           agent to describing an undescribed project first, to commenting on the tasks it
+  {pad}           started, and to `kb` for the brain's files, and tell it of your comments on its
+  {pad}           task with its next tool (they read the hook's JSON on stdin)
   {name} status    print the running tasks, in whichever project, and how many wait for an answer
   {pad}           (for status bars)
   {name} report [{units}] [--group {groups}] [--tag TAG] [--save]
@@ -219,10 +221,10 @@ pub enum Command {
     /// `list`: print tasks as markdown.
     #[non_exhaustive]
     List(ListArgs),
-    /// `init [NAME] [--repo REPO]`: make the current directory a project, named `NAME` or after the folder,
-    /// and the repository `REPO` in it.
+    /// `init [NAME] [--repo REPO] [--agent codex]`: make the current directory a project, named `NAME` or after the
+    /// folder, and the repository `REPO` in it; the last field is whether Codex's hooks are asked for.
     #[non_exhaustive]
-    Init(Option<String>, Option<String>),
+    Init(Option<String>, Option<String>, bool),
     /// `init --all`: bring every registered brain up to this version: its data migrated (after a backup), the
     /// projects and repositories older versions named as none can be now renamed, each repository's card fixed,
     /// then its agent instructions updated.
@@ -232,9 +234,9 @@ pub enum Command {
     /// `true` also deletes its `.brain/`.
     #[non_exhaustive]
     Deinit(bool),
-    /// `hook prompt|stop|edit|tool`: what Claude Code's hooks run (see [`hook`]).
+    /// `hook prompt|stop|edit|tool [--codex]`: what Claude Code's, or Codex's, hooks run (see [`hook`]).
     #[non_exhaustive]
-    Hook(hook::HookEvent),
+    Hook(hook::HookEvent, hook::Agent),
     /// `status`: print the running tasks for status bars.
     #[non_exhaustive]
     Status,
@@ -314,10 +316,15 @@ impl Command {
             Some("hook") => {
                 let name =
                     args.next().with_context(|| format!("hook needs one of {}", hook::HookEvent::names(", ")))?;
-                Command::Hook(
-                    hook::HookEvent::parse(&name)
-                        .with_context(|| format!("unknown hook `{name}`: {}", hook::HookEvent::names(", ")))?,
-                )
+                let event = hook::HookEvent::parse(&name)
+                    .with_context(|| format!("unknown hook `{name}`: {}", hook::HookEvent::names(", ")))?;
+                // Codex's hooks say so, for its input and output differ from Claude Code's.
+                let agent = match args.next().as_deref() {
+                    None => hook::Agent::Claude,
+                    Some("--codex") => hook::Agent::Codex,
+                    Some(other) => bail!("unexpected argument `{other}`"),
+                };
+                Command::Hook(event, agent)
             }
             Some("status") => Command::Status,
             Some("report") => Command::Report(ReportArgs::parse(args.by_ref())?),
@@ -375,15 +382,19 @@ impl Command {
                 platform::ensure_not_root()?;
                 return update::update_program(&projects::central_dir()?, program);
             }
-            Command::Init(name, repo) => {
+            Command::Init(name, repo, codex) => {
                 platform::ensure_not_root()?;
                 if project.is_some() {
                     bail!("init works on the current directory; leave out --project");
                 }
                 let root = std::env::current_dir().context("reading the current directory")?;
-                init::init_steps(&root, name.as_deref(), repo.as_deref(), &projects::central_dir()?)?
-                    .iter()
-                    .for_each(|line| println!("{line}"));
+                let mut steps = init::init_steps(&root, name.as_deref(), repo.as_deref(), &projects::central_dir()?)?;
+                if codex {
+                    steps.extend(init::codex_lines(&root).into_iter().map(|(_, line)| manage::Step::other(line)));
+                }
+                for line in &steps {
+                    println!("{line}");
+                }
                 return Ok(());
             }
             Command::InitAll => {
@@ -391,14 +402,14 @@ impl Command {
                 init::init_all(&projects::central_dir()?)?.iter().for_each(|line| println!("{line}"));
                 return Ok(());
             }
-            Command::Hook(event) => {
+            Command::Hook(event, agent) => {
                 // Claude Code sends the event as JSON on stdin; typed at a terminal, there's none to wait for.
                 let mut input = String::new();
                 if !std::io::stdin().is_terminal() {
                     std::io::stdin().read_to_string(&mut input).context("reading the hook's input")?;
                 }
                 let here = std::env::current_dir().context("reading the current directory")?;
-                if let Some(out) = hook::respond(event, &input, &projects::central_dir()?, &here) {
+                if let Some(out) = hook::respond_to(agent, event, &input, &projects::central_dir()?, &here) {
                     println!("{out}");
                 }
                 return Ok(());
@@ -455,7 +466,7 @@ impl Command {
             | Command::Init(..)
             | Command::InitAll
             | Command::Deinit(_)
-            | Command::Hook(_) => Ok(()),
+            | Command::Hook(..) => Ok(()),
         }
     }
 }
@@ -538,16 +549,23 @@ const AGENT_VARIABLES: &[&str] =
 /// `init`'s arguments: an optional project name, and `--repo REPO` anywhere.
 fn init_args(words: Vec<String>) -> Result<Command> {
     let mut words = words.into_iter();
-    let (mut name, mut repo) = (None, None);
+    let (mut name, mut repo, mut codex) = (None, None, false);
     while let Some(word) = words.next() {
         match word.as_str() {
             "--repo" => repo = Some(words.next().context("--repo needs the repository's name")?),
+            "--agent" => match words.next().as_deref() {
+                Some("codex") => codex = true,
+                other => bail!(
+                    "--agent takes `codex` (Claude Code's hooks are written with CLAUDE.md), not `{}`",
+                    other.unwrap_or("")
+                ),
+            },
             other if other.starts_with("--") => bail!("unknown init option `{other}`"),
             _ if name.is_none() => name = Some(word),
             _ => bail!("unexpected argument `{word}`"),
         }
     }
-    Ok(Command::Init(name, repo))
+    Ok(Command::Init(name, repo, codex))
 }
 
 /// Who this command runs for, recorded on the comments and status changes it makes: `KANBRAIN_AUTHOR`
