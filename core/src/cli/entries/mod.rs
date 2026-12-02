@@ -14,7 +14,7 @@ use crate::brain::{Brain, NewEntry};
 use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_tags};
 use crate::store;
 use anyhow::{Context, Result, bail};
-use args::{first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
+use args::{block_args, first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
 use project::{project_args, run_project};
 use show::{print_entry, print_search};
 use std::io::Read;
@@ -28,7 +28,8 @@ const CONTEXT_USAGE: &str = "\
 Commands: `kb show ID` (everything about an entry), `search WORDS`, \
 `add [--note|--decision] [--tag T] [--link ID] [--body TEXT|-] TITLE`, \
 `comment ID TEXT|-`, `ask ID TEXT|-`, `wait ID`, `start|park|done|todo ID`, \
-`link ID OTHER…` (`REPO#ID` in another repository). Add `--json` for JSON.";
+`link ID OTHER…` (`REPO#ID` in another repository), `block ID BY…` (a task waits for others: `unblock` frees it). \
+Add `--json` for JSON.";
 
 /// Usage lines for these commands, appended to the main usage text.
 pub const USAGE: &str = "\
@@ -63,6 +64,9 @@ pub const USAGE: &str = "\
             rename a tag in every entry that has it
   link ID OTHER…
             link an entry to others: an id here, or REPO#ID in another repository of the project
+  block|unblock ID BY…
+            make a task wait for others (an id here, or REPO#ID in another repository of the project)
+            until they're done, or stop it waiting for them: context lists it apart while it waits
   project [describe|notes TEXT…|-]
             show the project's description (shared by its repositories) and this repository's role,
             or replace one
@@ -127,6 +131,12 @@ pub enum EntryCommand {
     /// `link ID OTHER…`: ids here, and `REPO#ID` in the project's other repositories.
     #[non_exhaustive]
     Link(u32, Vec<u32>, Vec<RepoLink>),
+    /// `block ID BY…`: ids here, and `REPO#ID` in the project's other repositories.
+    #[non_exhaustive]
+    Block(u32, Vec<u32>, Vec<RepoLink>),
+    /// `unblock ID BY…`.
+    #[non_exhaustive]
+    Unblock(u32, Vec<u32>, Vec<RepoLink>),
     /// `context`.
     #[non_exhaustive]
     Context,
@@ -230,6 +240,8 @@ impl EntryArgs {
             | EntryCommand::Tag(..)
             | EntryCommand::RenameTag(..)
             | EntryCommand::Link(..)
+            | EntryCommand::Block(..)
+            | EntryCommand::Unblock(..)
             | EntryCommand::Context
             | EntryCommand::Project(_) => None,
         };
@@ -332,6 +344,7 @@ impl EntryArgs {
                 }
                 EntryCommand::Link(id, others, repo_links)
             }
+            ("block" | "unblock", None) => block_args(name, std::mem::take(&mut rest))?,
             ("context", None) => EntryCommand::Context,
             ("project", None) => EntryCommand::Project(project_args(&mut rest)?),
             _ => return Ok(None),
@@ -420,6 +433,18 @@ impl EntryArgs {
             EntryCommand::RenameTag(old, new, hashed) => return rename_tag(&mut brain, &old, &new, hashed, json),
             EntryCommand::Link(id, others, repo_links) => {
                 brain.link(id, &others, &repo_links)?;
+                id
+            }
+            EntryCommand::Block(id, by, repo_by) => {
+                if !brain.block(id, &by, &repo_by)? {
+                    eprintln!("#{id} was already blocked by them: nothing changed");
+                }
+                id
+            }
+            EntryCommand::Unblock(id, by, repo_by) => {
+                if !brain.unblock(id, &by, &repo_by)? {
+                    eprintln!("#{id} wasn't blocked by them: nothing changed");
+                }
                 id
             }
             EntryCommand::Context if json => bail!("context is markdown only; use search or show with --json"),

@@ -755,3 +755,27 @@ fn a_brain_a_newer_kanbrain_wrote_is_refused_before_one_entry_is_read() {
     let opened = Brain::open_for(Store::at(fixture.dir.path()).unwrap(), central.path(), Some(1));
     assert!(opened.unwrap_err().is::<crate::migrate::TooNew>());
 }
+
+#[test]
+fn deleting_a_task_frees_the_tasks_it_blocked_and_moving_one_drops_its_blockers() {
+    let mut f = Fixture::with_titles(&["schema", "api", "ui"]);
+    f.brain.block(2, &[1], &[]).unwrap();
+    f.brain.block(3, &[1, 2], &[]).unwrap();
+    f.brain.delete(1).unwrap();
+    let blockers: Vec<_> = f.reloaded().iter().map(|t| (t.id, t.blocked_by.clone())).collect();
+    assert_eq!(blockers, [(2, vec![]), (3, vec![2])]);
+
+    let mut to = Fixture::with_titles(&["there"]);
+    f.brain.move_to(3, &mut to.brain).unwrap();
+    let moved = &to.reloaded()[1];
+    assert!(moved.blocked_by.is_empty() && moved.unknown.blocked_by.is_empty(), "named #2 here, nowhere there");
+}
+
+#[test]
+fn loading_drops_blockers_deleted_by_hand() {
+    let mut feature = Task::new(1, "feature".into(), now());
+    feature.blocked_by = vec![2, 7];
+    let f = Fixture::new(vec![feature, Task::new(2, "fix".into(), now())]);
+    assert_eq!(f.brain.task(1).unwrap().blocked_by, [2]);
+    assert_eq!(f.reloaded()[0].blocked_by, [2], "and the file is fixed");
+}

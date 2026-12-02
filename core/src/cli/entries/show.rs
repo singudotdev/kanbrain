@@ -18,6 +18,9 @@ struct Shown<'a> {
     /// Left out when empty, as `Entry`'s links are.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     repo_linked_from: Vec<String>,
+    /// The tasks of the project's other repositories this one blocks, as `web#1`; left out when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    repo_blocks: Vec<String>,
 }
 
 impl<'a> Shown<'a> {
@@ -30,7 +33,9 @@ impl<'a> Shown<'a> {
             .filter(|(_, other)| here.as_ref().is_some_and(|here| other.repo_links.contains(here)))
             .map(|(repo, other)| RepoLink { repo, id: other.id }.to_string())
             .collect();
-        Self { entry: Entry::new(brain, task), repo_linked_from }
+        let repo_blocks =
+            brain.repo_blocks(task.id).into_iter().map(|(repo, other)| RepoLink { repo, id: other.id }.to_string());
+        Self { entry: Entry::new(brain, task), repo_linked_from, repo_blocks: repo_blocks.collect() }
     }
 }
 

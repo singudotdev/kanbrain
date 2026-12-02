@@ -125,8 +125,9 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   one's role too: `project notes -`. How to build, test and run this repository, and its code style, go in this
   file, outside this section: add them as you learn them.
 - Also: `show ID` (one entry in full), `describe ID TEXT`, `rename ID TITLE`, `tag ID +TAG -TAG` (add or remove
-  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project); `-` reads text from
-  stdin. Never edit the files in `.brain/` by hand: `kb` keeps them consistent.
+  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project), `block ID BY…` (the
+  task waits until they're done, and `context` lists it apart; `unblock` frees it); `-` reads text from stdin.
+  Never edit the files in `.brain/` by hand: `kb` keeps them consistent.
 ```
 
 It's read every session, so it's short, yet it's the whole CLI an agent needs; `context` gives the state. It's
@@ -262,6 +263,7 @@ hand.
 | `tag ID +TAG\|-TAG…` | adds tags to an entry (`+TAG`) or removes them (`-TAG`), in order; a word may name several (`+ui,bug`) |
 | `tag OLD NEW` | renames a tag in every entry that has it, and lists them; a tag named as an entry's id is written `#5` |
 | `link ID OTHER…` | links an entry to others: an id here, or `REPO#ID` in another repository of the project |
+| `block\|unblock ID BY…` | makes a task wait for others (an id here, or `REPO#ID` in another repository of the project) until they're done, or stops it waiting for them; `show` lists what blocks it and what it blocks, and `context` lists it under Tasks: blocked, not ready, with what blocks it |
 | `project [describe\|notes TEXT…\|-]` | shows the project's description (shared by its repositories) and this repository's role, or replaces one |
 | `project rename NAME… \| repo NAME \| move PROJECT… \| remove [--purge]` | renames the project or this repository, moves this repository to another project, or takes the project out (see [Managing a project](cli.md#managing-a-project)); only when the user asks |
 
@@ -275,8 +277,8 @@ task tagged `ui`, a `rename` to the same title) succeed and say so on stderr, su
 
 ## JSON
 
-For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `tag`, `link`, `ask`, `propose`,
-`accept` and `reject` print the entry as one line of JSON with `--json` (shown here spread out):
+For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `tag`, `link`, `block`, `unblock`, `ask`,
+`propose`, `accept` and `reject` print the entry as one line of JSON with `--json` (shown here spread out):
 
 ```json
 {
@@ -296,8 +298,10 @@ For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `
 ```
 
 An entry links to `links` (ids) and to `repo_links` (entries of the project's other repositories, as `web#1`), and
-`linked_from` and `repo_linked_from` link to it. Fields without a value are left out: `status` for notes and
-decisions, the four links, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
+`linked_from` and `repo_linked_from` link to it. A task has `blocked_by` and `repo_blocked_by` (the tasks it waits for,
+as `links` and `repo_links` name entries), `"blocked": true` while any of them isn't done, and `blocks` (the ids of
+the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). Fields without a value are left out: `status` for notes and
+decisions, the links and blockers, `blocked`, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
 it and `"question": true` when it's one. A change in `activity` says what it `changed` (`title`, `tags`, `related` or

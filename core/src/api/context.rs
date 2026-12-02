@@ -36,11 +36,17 @@ impl Brain {
         // First, since the user answered them: the work to pick up before anything new.
         let answered = self.newest(|t| matches!(t.asked(), Some(Asked::Answered(_))));
         self.section(out, "Answered: pick these up first", &answered, SECTION_LIMIT)?;
+        let mut blocked = Vec::new();
         for status in [Status::Doing, Status::Parked, Status::Todo] {
-            let tasks =
+            let mut tasks =
                 self.newest(|t| t.is_task() && t.status == status && !matches!(t.asked(), Some(Asked::Answered(_))));
+            // Not offered as ready: what blocks them comes first.
+            if status == Status::Todo {
+                (blocked, tasks) = tasks.into_iter().partition(|t| !self.open_blockers(t).is_empty());
+            }
             self.section(out, &format!("Tasks: {}", status.as_str()), &tasks, SECTION_LIMIT)?;
         }
+        self.section(out, "Tasks: blocked, not ready", &blocked, SECTION_LIMIT)?;
         let mut done = self.newest(|t| t.is_task() && t.status == Status::Done);
         done.sort_by_key(|t| std::cmp::Reverse(t.status_since()));
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
@@ -68,6 +74,23 @@ impl Brain {
         }
         if let Some(more) = related.len().checked_sub(RELATED_LIMIT).filter(|&n| n > 0) {
             write!(out, " · +{more} more")?;
+        }
+        out.push('\n');
+        Ok(())
+    }
+
+    /// `  blocked by: #3 title (doing) · web#4 title (todo)`: what keeps `task` from being done, if anything.
+    fn write_blockers(&self, out: &mut String, task: &Task) -> std::fmt::Result {
+        let blockers = self.open_blockers(task);
+        if blockers.is_empty() {
+            return Ok(());
+        }
+        out.push_str("  blocked by: ");
+        for (i, blocker) in blockers.iter().enumerate() {
+            if i > 0 {
+                out.push_str(" · ");
+            }
+            write!(out, "{}", blocker.said())?;
         }
         out.push('\n');
         Ok(())
@@ -112,6 +135,7 @@ impl Brain {
                 }
                 None => {}
             }
+            self.write_blockers(out, task)?;
             if task.is_task() && task.status == Status::Doing {
                 self.write_related(out, task)?;
             }

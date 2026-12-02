@@ -59,6 +59,9 @@
                rename a tag in every entry that has it
   kb link ID OTHER…
                link an entry to others: an id here, or REPO#ID in another repository of the project
+  kb block|unblock ID BY…
+               make a task wait for others (an id here, or REPO#ID in another repository of the project)
+               until they're done, or stop it waiting for them: context lists it apart while it waits
   kb project [describe|notes TEXT…|-]
                show the project's description (shared by its repositories) and this repository's role,
                or replace one
@@ -75,7 +78,7 @@
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, describe, rename, tag and link.
+reject, describe, rename, tag, link, block and unblock.
 -- ends a text's options: every word after it is the text (`kb comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).

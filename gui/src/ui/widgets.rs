@@ -197,6 +197,17 @@ pub fn state_pill(task: &Task) -> Option<Div> {
     Some(pill(label, color))
 }
 
+/// A small padlock in `color`: a shackle over a body, drawn since GPUI has no emoji fallback to show one.
+pub fn lock(color: u32) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .flex_col()
+        .items_center()
+        .child(div().w(px(6.)).h(px(4.)).border_1().border_color(rgb(color)).rounded_t_sm().border_b_0())
+        .child(div().w(px(9.)).h(px(6.)).bg(rgb(color)).rounded_sm())
+}
+
 /// A task's status as a small colored label.
 pub fn status_pill(status: Status) -> Div {
     pill(theme::status_label(status), theme::status_color(status))

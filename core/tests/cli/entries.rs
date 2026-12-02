@@ -84,6 +84,13 @@ fn ids_text_and_stdin() {
     // A word that isn't a link is said, not left out.
     let error = |args: &[&str]| parse(args).unwrap_err().to_string();
     assert!(error(&["link", "2", "abc", "3"]).contains("`abc` isn't an entry id"));
+    let link = |name: &str| parse(&[name, "4", "5,", "#6", "api#2"]).unwrap().command;
+    let (by, repo_by) = (vec![5, 6], vec![RepoLink { repo: "api".into(), id: 2 }]);
+    assert_eq!(link("block"), EntryCommand::Block(4, by.clone(), repo_by.clone()));
+    assert_eq!(link("unblock"), EntryCommand::Unblock(4, by, repo_by));
+    assert!(error(&["block", "2"]).contains("block needs the ids of the tasks that block it"));
+    assert!(error(&["unblock", "2"]).contains("unblock needs the ids"));
+    assert!(error(&["block", "2", "abc"]).contains("`abc` isn't an entry id"));
     assert!(error(&["add", "--link", "foo", "title"]).contains("`foo` isn't an entry id"));
 }
 

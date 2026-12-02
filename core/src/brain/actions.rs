@@ -187,8 +187,9 @@ impl Brain {
     /// if a save fails, the entry is still there and nothing points nowhere.
     pub fn delete(&mut self, id: u32) -> Result<()> {
         let index = self.index_of(id)?;
-        for task in self.tasks.iter_mut().filter(|t| t.links.contains(&id)) {
+        for task in self.tasks.iter_mut().filter(|t| t.links.contains(&id) || t.blocked_by.contains(&id)) {
             task.links.retain(|&link| link != id);
+            task.blocked_by.retain(|&blocker| blocker != id);
             self.store.save(task)?;
         }
         self.store.delete(&self.tasks[index])?;
@@ -216,10 +217,13 @@ impl Brain {
             id: to.take_id()?,
             links: Vec::new(),
             repo_links: Vec::new(),
+            blocked_by: Vec::new(),
+            repo_blocked_by: Vec::new(),
             path: None,
             ..self.tasks[index].clone()
         };
         entry.unknown.links.clear();
+        entry.unknown.blocked_by.clear();
         to.store.save(&mut entry)?;
         let new_id = entry.id;
         to.tasks.push(entry);
@@ -230,8 +234,9 @@ impl Brain {
 
     /// Removes every link to `link`, an entry of another repository of the project that's gone.
     pub fn drop_repo_links_to(&mut self, link: &RepoLink) -> Result<()> {
-        for task in self.tasks.iter_mut().filter(|t| t.repo_links.contains(link)) {
+        for task in self.tasks.iter_mut().filter(|t| t.repo_links.contains(link) || t.repo_blocked_by.contains(link)) {
             task.repo_links.retain(|l| l != link);
+            task.repo_blocked_by.retain(|l| l != link);
             self.store.save(task)?;
         }
         Ok(())

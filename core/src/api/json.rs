@@ -32,6 +32,18 @@ pub struct Entry<'a> {
     /// Entries of the project's other repositories this one links to, as `shop-api#3`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub repo_links: Vec<String>,
+    /// Ids of the tasks that block this one (it waits for them), as `links` is.
+    #[serde(skip_serializing_if = "<[u32]>::is_empty")]
+    pub blocked_by: &'a [u32],
+    /// Tasks of the project's other repositories that block this one, as `shop-api#3`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repo_blocked_by: Vec<String>,
+    /// Whether the task is blocked now: some of its blockers isn't done. Only present when it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
+    /// Ids of the tasks this one blocks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<u32>,
     /// Ids of entries linking to this one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub linked_from: Vec<u32>,
@@ -138,6 +150,10 @@ impl<'a> Entry<'a> {
             tags: &task.tags,
             links: &task.links,
             repo_links: task.repo_links.iter().map(ToString::to_string).collect(),
+            blocked_by: &task.blocked_by,
+            repo_blocked_by: task.repo_blocked_by.iter().map(ToString::to_string).collect(),
+            blocked: !brain.open_blockers(task).is_empty(),
+            blocks: brain.blocks(task.id).iter().map(|t| t.id).collect(),
             linked_from: brain.backlinks(task.id).iter().map(|t| t.id).collect(),
             created: fmt_ts(task.created),
             description: &task.description,

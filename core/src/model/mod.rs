@@ -207,6 +207,11 @@ pub struct Task {
     /// Related entries in the project's other repositories, in the order they were added. Nothing checks
     /// them once written: the other repository may be elsewhere, or the entry deleted there since.
     pub repo_links: Vec<RepoLink>,
+    /// Ids of the tasks that block this one: it's blocked while any of them isn't done. Only the blocked task
+    /// says so; what a task blocks is derived. Deleting an entry removes it here.
+    pub blocked_by: Vec<u32>,
+    /// Tasks of the project's other repositories that block this one, as `blocked_by` does.
+    pub repo_blocked_by: Vec<RepoLink>,
     /// Where the task stands.
     pub status: Status,
     /// Decisions only: whether it's in force, proposed or rejected.
@@ -238,6 +243,8 @@ pub struct Unknown {
     pub meta: Vec<String>,
     /// Words of `- links:` that are neither an id nor `REPO#ID`.
     pub links: Vec<String>,
+    /// Words of `- blocked by:` that are neither an id nor `REPO#ID`.
+    pub blocked_by: Vec<String>,
     /// Other `##` sections, each from its heading line, in file order.
     pub sections: Vec<String>,
     /// `## Activity` items this version can't read (a newer version's kind of change), each with its lines.
@@ -387,6 +394,8 @@ impl Task {
             tags: Vec::new(),
             links: Vec::new(),
             repo_links: Vec::new(),
+            blocked_by: Vec::new(),
+            repo_blocked_by: Vec::new(),
             unknown: Unknown::default(),
             status: Status::Todo,
             decision: DecisionState::Accepted,
@@ -475,6 +484,11 @@ impl Task {
         self.history.push(StatusChange { at: now, from: self.status, to: status, by });
         self.status = status;
         true
+    }
+
+    /// What this entry names in other repositories: the entries it links to, then the tasks that block it.
+    pub fn repo_ties(&self) -> impl Iterator<Item = &RepoLink> {
+        self.repo_links.iter().chain(&self.repo_blocked_by)
     }
 
     /// Whether the last session is still open.

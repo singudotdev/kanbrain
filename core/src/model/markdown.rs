@@ -7,6 +7,7 @@
 //! - status: doing
 //! - tags: prod, support
 //! - links: 5, 9, shop-api#3
+//! - blocked by: 3, web#4
 //! - created: 2026-09-24T10:12:00+02:00
 //!
 //! ## Description
@@ -45,7 +46,7 @@
 //! `## Activity` and `## Sessions` are only written once there's something in them, so files stay short. Notes and
 //! decisions have `- kind: note` / `- kind: decision` instead of `- status:`, and no History or Sessions, and a
 //! decision that isn't in force has `- decision: proposed|rejected`. What a person wrote or did carries no mark; what
-//! an agent did says `agent`. `- links:` is only written when there are links. `shop-api#3` is entry 3 of the project's
+//! an agent did says `agent`. `- links:` and `- blocked by:` are only written when there are any. `shop-api#3` is entry 3 of the project's
 //! `shop-api` repository. Other `- key:` lines, link words and `##` sections are kept and written back (see
 //! [`Unknown`]).
 
@@ -85,6 +86,14 @@ impl Task {
                 .chain(self.unknown.links.iter().cloned())
                 .collect();
             writeln!(out, "- links: {}", links.join(", "))?;
+        }
+        if !self.blocked_by.is_empty() || !self.repo_blocked_by.is_empty() || !self.unknown.blocked_by.is_empty() {
+            let local = self.blocked_by.iter().map(u32::to_string);
+            let blockers: Vec<String> = local
+                .chain(self.repo_blocked_by.iter().map(RepoLink::to_string))
+                .chain(self.unknown.blocked_by.iter().cloned())
+                .collect();
+            writeln!(out, "- blocked by: {}", blockers.join(", "))?;
         }
         for line in &self.unknown.meta {
             writeln!(out, "{line}")?;
@@ -294,6 +303,10 @@ struct Parsed<'a> {
     links: Vec<u32>,
     /// From `- links:`, the entries of other repositories.
     repo_links: Vec<RepoLink>,
+    /// From `- blocked by:`, the ids in this brain.
+    blocked_by: Vec<u32>,
+    /// From `- blocked by:`, the tasks of other repositories.
+    repo_blocked_by: Vec<RepoLink>,
     /// From `- status:`; `todo` if missing.
     status: Option<Status>,
     /// From `- decision:`; accepted if missing.
@@ -355,6 +368,20 @@ impl<'a> Parsed<'a> {
                     }
                 }
                 self.unknown.links.extend(link_words(value).filter(|w| parse_link(w).is_none()).map(String::from));
+            }
+            "blocked by" => {
+                let (blockers, repo_blockers) = parse_links(value);
+                for blocker in blockers {
+                    if !self.blocked_by.contains(&blocker) {
+                        self.blocked_by.push(blocker);
+                    }
+                }
+                for blocker in repo_blockers {
+                    if !self.repo_blocked_by.contains(&blocker) {
+                        self.repo_blocked_by.push(blocker);
+                    }
+                }
+                self.unknown.blocked_by.extend(link_words(value).filter(|w| parse_link(w).is_none()).map(String::from));
             }
             "tags" => self.tags = parse_tags(value),
             "created" => self.created = parse_ts(value),
@@ -458,6 +485,8 @@ impl<'a> Parsed<'a> {
             kind: self.kind.unwrap_or_default(),
             links: self.links,
             repo_links: self.repo_links,
+            blocked_by: self.blocked_by,
+            repo_blocked_by: self.repo_blocked_by,
             title: self.title.unwrap_or_else(|| "untitled".into()),
             tags: self.tags,
             status,
