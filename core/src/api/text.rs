@@ -26,7 +26,7 @@ pub fn line(task: &Task) -> String {
     marked(task, task.archived.is_some() && task.status == Status::Done)
 }
 
-/// [`line`], saying `archived` too when `archived`: `#4 Fix login (done, archived)`.
+/// [`line()`], saying `archived` too when `archived`: `#4 Fix login (done, archived)`.
 fn marked(task: &Task, archived: bool) -> String {
     let mut state = if task.is_task() { task.status.as_str() } else { task.kind.as_str() }.to_string();
     if archived {
@@ -84,7 +84,7 @@ fn when(at: Timestamp) -> String {
 }
 
 impl Brain {
-    /// [`line`] of `task`, saying `archived` when this brain archives it, by hand or by its age.
+    /// [`line()`] of `task`, saying `archived` when this brain archives it, by hand or by its age.
     pub fn line_of(&self, task: &Task) -> String {
         marked(task, self.is_archived(task))
     }
