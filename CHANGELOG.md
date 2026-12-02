@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-02
+
 ### Added
 
 - `kb search` takes a filter: `--status STATUS` (again for more; tasks only), `--tag TAG` and `--since AGE|DATE`
@@ -817,7 +819,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...HEAD
+[0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/singudotdev/kanbrain/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/singudotdev/kanbrain/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/singudotdev/kanbrain/compare/v0.7.1...v0.7.2
