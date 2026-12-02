@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-02
+
+### Changed
+
+- Kanban app: the project filter lists each project's repositories under it also when it has only one (`kanbrain`,
+  then `kanbrain/core`), so a repository can be picked by name; cards and the other lists still say just `kanbrain`.
+
 ## [0.7.5] - 2026-12-02
 
 ### Added
@@ -819,7 +826,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...HEAD
+[0.7.6]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/singudotdev/kanbrain/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/singudotdev/kanbrain/compare/v0.7.2...v0.7.3
