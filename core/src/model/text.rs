@@ -78,6 +78,38 @@ fn demote(text: &str, prefixes: &[&str], to: &str) -> (String, bool) {
     (lines.join("\n").trim().to_string(), changed)
 }
 
+/// A readable name for the page a task waits on, from its URL: `PR #12` for a pull request (`/pull/12`, `/pulls/12`,
+/// `/pull-requests/12`), `MR !12` for a GitLab merge request, `issue #12` for an issue; any other URL as it is.
+pub fn wait_label(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let mut parts = path.trim_end_matches('/').rsplit('/');
+    let (Some(number), Some(kind)) = (parts.next(), parts.next()) else { return url.to_string() };
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return url.to_string();
+    }
+    match kind {
+        "pull" | "pulls" | "pull-requests" => format!("PR #{number}"),
+        "merge_requests" => format!("MR !{number}"),
+        "issues" => format!("issue #{number}"),
+        _ => url.to_string(),
+    }
+}
+
+/// `[PR #12](URL)`: what a task waits on, as a markdown link.
+pub fn wait_link(url: &str) -> String {
+    format!("[{}]({url})", wait_label(url))
+}
+
+/// Checks that `url` can be what a task waits on: an `http(s)` address with no whitespace or parentheses, which
+/// would break the markdown link it's shown as.
+pub fn check_wait_url(url: &str) -> Result<(), String> {
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"));
+    if rest.is_none_or(str::is_empty) || url.contains(|c: char| c.is_whitespace() || c == '(' || c == ')') {
+        return Err(format!("`{url}` isn't an http(s) URL without spaces or parentheses"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "../../tests/model/text.rs"]
 mod tests;

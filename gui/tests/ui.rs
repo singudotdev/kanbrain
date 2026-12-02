@@ -3080,3 +3080,22 @@ fn a_word_named_on_a_button_is_capitalized() {
     assert_eq!(report::capitalized("état"), "État", "by its first character, not byte");
     assert_eq!(report::capitalized(""), "");
 }
+
+#[gpui::test]
+fn a_card_and_its_drawer_name_the_pull_request_a_task_waits_on(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["Ship it"]);
+    assert!(cx.debug_bounds("waiting 0/1").is_none(), "nothing awaited yet");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).set_waits_on(1, Some("https://github.com/o/r/pull/12")).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("waiting 0/1").is_some(), "it's on its card");
+    assert!(cx.debug_bounds("drawer waiting 0/1").is_none(), "the drawer is closed");
+    view.update(cx, |view, cx| {
+        view.board.open_entry(crate::state::Key::new(0, 1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("drawer waiting 0/1").is_some(), "and in its drawer");
+}

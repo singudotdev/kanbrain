@@ -534,3 +534,52 @@ fn search_says_how_many_more_matched_than_it_lists() {
     assert_eq!(capped.lines().count(), SEARCH_LIMIT + 1, "{capped}");
     assert!(capped.ends_with("- … 2 more: add words or a filter to narrow it down\n"), "{capped}");
 }
+
+#[test]
+fn a_task_waiting_on_a_pull_request_is_named_in_context_show_and_json() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Ship it") }).unwrap();
+    let other = brain.add(new(Kind::Task, "Other")).unwrap();
+    let url = "https://github.com/o/r/pull/12";
+    assert!(
+        !brain.context_markdown().contains("waiting on") && !brain.entry_text(task).unwrap().contains("waiting on")
+    );
+    assert!(brain.set_waits_on(task, Some(url)).unwrap());
+    assert!(!brain.set_waits_on(task, Some(url)).unwrap(), "already so");
+    let link = format!("[PR #12]({url})");
+    let context = brain.context_markdown();
+    let reminder = format!(
+        "  waiting on {link}: check it with whatever you have (`gh`, the forge's page); once it's merged, \
+         `kb done {task}`\n"
+    );
+    assert!(context.contains(&reminder), "{context}");
+    assert_eq!(context.matches("waiting on").count(), 1, "only the task that waits: {context}");
+    assert!(brain.entry_text(task).unwrap().contains(&format!("\nwaiting on {link}\n")));
+    assert!(!brain.entry_text(other).unwrap().contains("waiting on"));
+    let json = |brain: &Brain, id| serde_json::to_value(json::Entry::new(brain, brain.entry(id).unwrap())).unwrap();
+    assert_eq!(json(&brain, task)["waits_on"], url);
+    assert!(json(&brain, other).get("waits_on").is_none());
+    let reloaded = Brain::open(Store::at(brain.store.dir()).unwrap()).unwrap();
+    assert_eq!(reloaded.entry(task).unwrap().waits_on.as_deref(), Some(url), "it's saved");
+
+    brain.set_status(task, Status::Done).unwrap();
+    assert!(!brain.context_markdown().contains("waiting on"), "done, it waits for nothing");
+    assert!(json(&brain, task).get("waits_on").is_none());
+    brain.set_status(task, Status::Doing).unwrap();
+    assert!(brain.set_waits_on(task, None).unwrap());
+    assert!(!brain.set_waits_on(task, None).unwrap(), "already so");
+    assert!(!brain.context_markdown().contains("waiting on"));
+    let reloaded = Brain::open(Store::at(brain.store.dir()).unwrap()).unwrap();
+    assert_eq!(reloaded.entry(task).unwrap().waits_on, None, "and cleared on disk");
+}
+
+#[test]
+fn only_a_task_can_wait_and_only_on_a_url() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(new(Kind::Task, "Ship it")).unwrap();
+    let note = brain.add(new(Kind::Note, "Fact")).unwrap();
+    assert!(brain.set_waits_on(note, Some("https://x.io/pull/1")).is_err());
+    assert!(brain.set_waits_on(task, Some("PR 12")).is_err());
+    assert!(brain.set_waits_on(99, None).is_err());
+    assert_eq!(brain.entry(task).unwrap().waits_on, None);
+}

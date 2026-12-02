@@ -528,3 +528,43 @@ fn the_agents_command_table_is_the_usage() {
         assert!(synopses.iter().any(|s| s == row), "`{row}`, in docs/agents.md's command table, isn't in the usage");
     }
 }
+
+#[test]
+fn await_takes_an_id_and_a_url_or_clear() {
+    let url = "https://github.com/o/r/pull/12";
+    let args = parse(&["await", "#4", url, "--json"]).unwrap();
+    assert!(args.json);
+    assert_eq!(args.command, EntryCommand::Await(4, Some(url.to_string())));
+    assert_eq!(parse(&["await", "4", "--clear"]).unwrap().command, EntryCommand::Await(4, None));
+    for bad in [
+        &["await"][..],
+        &["await", "4"],
+        &["await", "x", url],
+        &["await", "4", url, "--clear"],
+        &["await", "4", "a", "b"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(parse(&["await", "4", url]).unwrap().alone(), Some(4), "it writes one entry's file only");
+    assert_eq!(parse(&["await", "4", url, "--json"]).unwrap().alone(), None);
+}
+
+#[test]
+fn await_records_the_page_and_says_when_nothing_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let id = brain.add(NewEntry { title: "Ship it".into(), ..NewEntry::default() }).unwrap();
+    let url = "https://github.com/o/r/pull/12";
+    let run = |args: &[&str]| {
+        let brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+        parse(args).unwrap().run(brain)
+    };
+    run(&["await", &id.to_string(), url]).unwrap();
+    let read =
+        || Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap().entry(id).unwrap().waits_on.clone();
+    assert_eq!(read().as_deref(), Some(url));
+    assert!(run(&["await", &id.to_string(), "soon"]).is_err(), "not a URL");
+    assert_eq!(read().as_deref(), Some(url), "left as it was");
+    run(&["await", &id.to_string(), "--clear"]).unwrap();
+    assert_eq!(read(), None);
+}

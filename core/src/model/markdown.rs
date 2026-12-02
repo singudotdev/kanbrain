@@ -7,6 +7,7 @@
 //! - status: doing
 //! - tags: prod, support
 //! - links: 5, 9, shop-api#3
+//! - waits on: https://github.com/you/shop/pull/12
 //! - created: 2026-09-24T10:12:00+02:00
 //!
 //! ## Description
@@ -45,11 +46,12 @@
 //! `## Activity` and `## Sessions` are only written once there's something in them, so files stay short. Notes and
 //! decisions have `- kind: note` / `- kind: decision` instead of `- status:`, and no History or Sessions, and a
 //! decision that isn't in force has `- decision: proposed|rejected`. What a person wrote or did carries no mark; what
-//! an agent did says `agent`. `- links:` is only written when there are links. `shop-api#3` is entry 3 of the project's
+//! an agent did says `agent`. `- links:` and `- waits on:` are only written when there is something. `shop-api#3`
+//! is entry 3 of the project's
 //! `shop-api` repository. Other `- key:` lines, link words and `##` sections are kept and written back (see
 //! [`Unknown`]).
 
-use super::text::{infallible, one_line, parse_tags};
+use super::text::{check_wait_url, infallible, one_line, parse_tags};
 use super::time::{fmt_dur, fmt_ts, now, parse_ts};
 use super::{
     Activity, Author, Changed, Comment, DecisionState, Kind, RepoLink, Session, Status, StatusChange, Task, Unknown,
@@ -85,6 +87,9 @@ impl Task {
                 .chain(self.unknown.links.iter().cloned())
                 .collect();
             writeln!(out, "- links: {}", links.join(", "))?;
+        }
+        if let Some(url) = &self.waits_on {
+            writeln!(out, "- waits on: {url}")?;
         }
         for line in &self.unknown.meta {
             writeln!(out, "{line}")?;
@@ -294,6 +299,8 @@ struct Parsed<'a> {
     links: Vec<u32>,
     /// From `- links:`, the entries of other repositories.
     repo_links: Vec<RepoLink>,
+    /// From `- waits on:`.
+    waits_on: Option<String>,
     /// From `- status:`; `todo` if missing.
     status: Option<Status>,
     /// From `- decision:`; accepted if missing.
@@ -356,6 +363,11 @@ impl<'a> Parsed<'a> {
                 }
                 self.unknown.links.extend(link_words(value).filter(|w| parse_link(w).is_none()).map(String::from));
             }
+            // Anything but a URL (a newer version's form) is kept as written, like an unknown key.
+            "waits on" => match value.trim() {
+                url if check_wait_url(url).is_ok() => self.waits_on = Some(url.to_string()),
+                _ => self.unknown.meta.push(line.trim().to_string()),
+            },
             "tags" => self.tags = parse_tags(value),
             "created" => self.created = parse_ts(value),
             _ => self.unknown.meta.push(line.trim().to_string()),
@@ -458,6 +470,7 @@ impl<'a> Parsed<'a> {
             kind: self.kind.unwrap_or_default(),
             links: self.links,
             repo_links: self.repo_links,
+            waits_on: self.waits_on,
             title: self.title.unwrap_or_else(|| "untitled".into()),
             tags: self.tags,
             status,

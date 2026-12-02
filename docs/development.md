@@ -176,7 +176,7 @@ core/src/            kanbrain-core: shared by both programs
 │   ├── mod.rs       Program (the binary's name), Command parsing, `--project`, `list`, `status`, `report`, `path`, usage
 │   ├── claude.rs    the Claude Code hooks `init` merges into .claude/settings.local.json (and `deinit` takes out)
 │   ├── hook.rs      `kb hook prompt|stop|edit|tool`: the hooks' checks that hold an agent to describing the project first, and to `kb` for the brain's files, and tell it of the user's comments
-│   ├── entries/     agent commands by id: `add`, `show`, `search`, status changes, `comment`, `ask`, `wait`, `propose`, `accept`/`reject`, `describe`, `rename`, `tag`, `link`, `project`, `context`
+│   ├── entries/     agent commands by id: `add`, `show`, `search`, status changes, `comment`, `ask`, `wait`, `await`, `propose`, `accept`/`reject`, `describe`, `rename`, `tag`, `link`, `project`, `context`
 │   │   ├── mod.rs   their arguments (EntryArgs, EntryCommand, AddArgs, Text), parsing and running them
 │   │   ├── args.rs  ids, text words (`-` for stdin, `--`), titles and links
 │   │   ├── tags.rs  `tag`: changes to an entry's tags, or renaming a tag everywhere

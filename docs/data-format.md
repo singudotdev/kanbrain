@@ -130,6 +130,7 @@ Raised to 30s, monitoring.
 | `- kind:` | `note` or `decision`; tasks have no `kind` line. Notes and decisions have no `status`, `History` or `Sessions` |
 | `- decision:` | decisions only: `proposed` (waiting for a person to accept or reject it) or `rejected`. Without it a decision is accepted, in force |
 | `- tags:` | comma or space separated, may be empty |
+| `- waits on:` | tasks only: the URL of the pull request (or issue) the task waits on, set by `kb await`; only written while it waits. Shown as `waiting on [PR #12](URL)` until the task is done; nothing checks it |
 | `- links:` | ids of related entries, e.g. `3, 12`; only written when there are links. Ids are shared by tasks, notes and decisions. `shop-api#3` is entry 3 of the project's `shop-api` repository |
 | `- created:` | creation time |
 | `## Description` | free text about the task, kept as is. Edit it with `m` in the kanban app |

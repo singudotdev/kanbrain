@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `kb await ID URL` records the pull request a task waits on (`kb await ID --clear` removes it): a `- waits on:` line in
+  the task's file, which `kb` never checks (no network, no `gh`). `kb context` and `kb show` name it, `waiting on
+  [PR #12](URL)`, until the task is done, and `context` (which the session hook runs) tells the agent to check it with
+  whatever it has and `kb done` the task once merged. `--json` has `waits_on`. Older versions keep the line as it is.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed

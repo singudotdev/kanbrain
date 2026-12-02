@@ -11,7 +11,10 @@ mod time;
 pub(crate) use markdown::{MISSING_ID, ParseError};
 pub use markdown::{not_a_link, parse_links};
 pub(crate) use text::infallible;
-pub use text::{counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify};
+pub use text::{
+    check_wait_url, counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify, wait_label,
+    wait_link,
+};
 pub(crate) use time::parse_ts;
 pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_ts, local, local_moment, now};
 
@@ -207,6 +210,8 @@ pub struct Task {
     /// Related entries in the project's other repositories, in the order they were added. Nothing checks
     /// them once written: the other repository may be elsewhere, or the entry deleted there since.
     pub repo_links: Vec<RepoLink>,
+    /// The pull request (or issue, or any page) the task waits on, as a URL; see [`Task::waiting`].
+    pub waits_on: Option<String>,
     /// Where the task stands.
     pub status: Status,
     /// Decisions only: whether it's in force, proposed or rejected.
@@ -387,6 +392,7 @@ impl Task {
             tags: Vec::new(),
             links: Vec::new(),
             repo_links: Vec::new(),
+            waits_on: None,
             unknown: Unknown::default(),
             status: Status::Todo,
             decision: DecisionState::Accepted,
@@ -454,6 +460,12 @@ impl Task {
         self.description = description;
         self.log(at, by, Changed::Description);
         true
+    }
+
+    /// What the task waits on, a URL, while it's a task not done: a done task waits for nothing, whatever the file
+    /// still says.
+    pub fn waiting(&self) -> Option<&str> {
+        self.waits_on.as_deref().filter(|_| self.is_task() && self.status != Status::Done)
     }
 
     /// Logs that the entry was related to the entries `added` names and unrelated from those `removed` names (see

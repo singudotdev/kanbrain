@@ -465,3 +465,40 @@ fn text_a_person_wrote_in_an_activity_section_is_kept() {
     assert!(again.contains(&format!("## Activity\n\n{prose}\n- not a change\n")), "{again}");
     assert_eq!(Task::from_markdown(&again).unwrap().unknown.activity, task.unknown.activity, "and kept again");
 }
+
+#[test]
+fn a_task_waiting_on_a_pull_request_keeps_it_and_older_versions_keep_the_line() {
+    let url = "https://github.com/o/r/pull/12";
+    let mut task = Task::new(3, "Ship it".into(), now());
+    assert!(!task.to_markdown().contains("waits on"), "nothing to write");
+    task.waits_on = Some(url.into());
+    let md = task.to_markdown();
+    assert!(md.contains(&format!("- tags: \n- waits on: {url}\n- created: ")), "{md}");
+    let back = Task::from_markdown(&md).unwrap();
+    assert_eq!((back.waits_on.as_deref(), back.waiting()), (Some(url), Some(url)));
+    assert_eq!(back.unknown.meta, Vec::<String>::new());
+    // A version without the field reads the line as an unknown one and writes it back, so this one reads it again.
+    let kept = md.replace("- waits on: ", "- waits too: ");
+    let older = Task::from_markdown(&kept).unwrap();
+    assert_eq!((older.waits_on.clone(), older.unknown.meta.clone()), (None, vec![format!("- waits too: {url}")]));
+    // A value that isn't a URL is kept as written, not read.
+    let odd = Task::from_markdown(&md.replace(url, "soon")).unwrap();
+    assert_eq!((odd.waits_on.clone(), odd.unknown.meta.clone()), (None, vec!["- waits on: soon".to_string()]));
+    assert!(odd.to_markdown().contains("- waits on: soon\n"));
+}
+
+#[test]
+fn only_a_task_not_done_waits() {
+    let mut task = Task::new(3, "Ship it".into(), now());
+    assert_eq!(task.waiting(), None);
+    task.waits_on = Some("https://x.io/pull/1".into());
+    assert_eq!(task.waiting(), Some("https://x.io/pull/1"));
+    task.set_status(Status::Doing, now(), Author::Human);
+    assert!(task.waiting().is_some());
+    task.set_status(Status::Done, now(), Author::Human);
+    assert_eq!(task.waiting(), None, "a done task waits for nothing");
+    assert!(task.to_markdown().contains("- waits on: https://x.io/pull/1\n"), "though the file keeps it");
+    task.set_status(Status::Todo, now(), Author::Human);
+    task.kind = Kind::Note;
+    assert_eq!(task.waiting(), None, "notes don't wait");
+}

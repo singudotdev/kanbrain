@@ -4,7 +4,7 @@
 
 use super::text::{head, state_note};
 use crate::brain::Brain;
-use crate::model::{Asked, Comment, DecisionState, Kind, Status, Task, fmt_age, fmt_clock, infallible, now};
+use crate::model::{Asked, Comment, DecisionState, Kind, Status, Task, fmt_age, fmt_clock, infallible, now, wait_link};
 use crate::projects::ProjectInfo;
 use std::fmt::Write;
 
@@ -102,6 +102,15 @@ impl Brain {
                 write!(out, " · {note}")?;
             }
             out.push('\n');
+            if let Some(url) = task.waiting() {
+                writeln!(
+                    out,
+                    "  waiting on {}: check it with whatever you have (`gh`, the forge's page); once it's merged, \
+                     `kb done {}`",
+                    wait_link(url),
+                    task.id
+                )?;
+            }
             match task.asked() {
                 Some(Asked::Waiting(question)) => excerpt(out, "question", question, now)?,
                 Some(Asked::Answered(answer)) => excerpt(out, "answer", answer, now)?,

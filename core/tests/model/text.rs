@@ -19,3 +19,43 @@ fn headings_are_demoted() {
     assert_eq!(sanitize_comment("## a\n### b\n#### c"), ("#### a\n#### b\n#### c".into(), true));
     assert_eq!(sanitize_comment("plain"), ("plain".into(), false));
 }
+
+#[test]
+fn a_wait_is_named_after_its_page() {
+    for (url, label) in [
+        ("https://github.com/o/r/pull/12", "PR #12"),
+        ("https://github.com/o/r/pull/12/?diff=split#files", "PR #12"),
+        ("https://git.example.com/o/r/pulls/7", "PR #7"),
+        ("https://bitbucket.org/o/r/pull-requests/3", "PR #3"),
+        ("https://gitlab.com/o/r/-/merge_requests/5", "MR !5"),
+        ("https://github.com/o/r/issues/9", "issue #9"),
+        ("https://github.com/o/r/pull/new", "https://github.com/o/r/pull/new"),
+        ("https://github.com/o/r/pull/", "https://github.com/o/r/pull/"),
+        ("https://github.com/o/r/tree/12", "https://github.com/o/r/tree/12"),
+        ("https://ci.example.com/run/12", "https://ci.example.com/run/12"),
+        ("12", "12"),
+    ] {
+        assert_eq!(wait_label(url), label, "{url}");
+    }
+    assert_eq!(wait_link("https://github.com/o/r/pull/12"), "[PR #12](https://github.com/o/r/pull/12)");
+}
+
+#[test]
+fn a_wait_needs_a_plain_http_url() {
+    for url in ["https://github.com/o/r/pull/12", "http://forge.local/pr/1"] {
+        assert!(check_wait_url(url).is_ok(), "{url}");
+    }
+    let bad = [
+        "",
+        "https://",
+        "http://",
+        "ftp://x/y",
+        "github.com/o/r/pull/1",
+        "https://a b",
+        "https://a/(b)",
+        "https://a/b)",
+    ];
+    for url in bad {
+        assert!(check_wait_url(url).is_err(), "{url}");
+    }
+}

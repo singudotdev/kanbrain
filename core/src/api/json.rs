@@ -24,6 +24,9 @@ pub struct Entry<'a> {
     /// A parked task's question: `waiting for an answer` or `answered`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<&'static str>,
+    /// Where a task not done waits: the URL of the pull request, as `waits_on`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits_on: Option<&'a str>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
     /// Ids this entry links to. Empty fields are left out, as every token counts for an agent.
@@ -135,6 +138,7 @@ impl<'a> Entry<'a> {
             status: task.is_task().then(|| task.status.as_str()),
             decision: decision(task),
             asked: asked(task),
+            waits_on: task.waiting(),
             tags: &task.tags,
             links: &task.links,
             repo_links: task.repo_links.iter().map(ToString::to_string).collect(),
