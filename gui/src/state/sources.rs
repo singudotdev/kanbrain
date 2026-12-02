@@ -259,7 +259,7 @@ impl Board {
         let source = &self.sources[src];
         let label = source.label.clone().unwrap_or_default();
         match (&source.project, source.brain().project.as_ref()) {
-            (Some(project), Some(info)) if !label.contains('/') => format!("{project}/{}", info.repo),
+            (Some(project), Some(info)) => format!("{project}/{}", info.repo),
             _ => label,
         }
     }
