@@ -284,6 +284,10 @@ fn bash_completes_tag_with_the_id_then_signed_tags() {
     assert_eq!(completes(&["kb", "tag", "1", "+ui", "-b"]), "-bug");
     assert_eq!(completes(&["kb", "show", ""]), "1");
     assert_eq!(completes(&["kb", "rename", ""]), "1");
+    assert_eq!(completes(&["kb", "review", ""]), "1");
+    assert_eq!(completes(&["kb", "retire", ""]), "1");
+    assert_eq!(completes(&["kb", "add", "--note", "--replaces", ""]), "1", "the id of the note it replaces");
+    assert!(completes(&["kb", "add", "--rep"]).contains("--replaces"));
 }
 
 /// What PowerShell's completion of `kb` offers for `line`, completed where its `|` is (its end without one), in `dir`:
@@ -763,4 +767,35 @@ fn perf_commands_over_ten_thousand_entries() {
         times.push(format!("{name} {:?}", start.elapsed()));
     }
     eprintln!("PERF kb at {}: {}", todo + done + notes, times.join(", "));
+}
+
+#[test]
+fn notes_are_reviewed_retired_and_replaced_through_the_binary() {
+    let (central, dir) = (tempdir(), tempdir());
+    let run = |args: &[&str], stdin: &str| kb(dir.path(), central.path(), args, stdin);
+    ok(&run(&["add", "--note", "Redis", "is", "on", "6379"], ""));
+    ok(&run(&["add", "A", "task"], ""));
+    ok(&run(&["add", "--note", "Other", "note"], ""));
+
+    assert_eq!(ok(&run(&["review", "#1"], "")), "#1 Redis is on 6379 (note)\n");
+    let again = run(&["review", "1"], "");
+    assert!(String::from_utf8_lossy(&again.stderr).contains("#1 was already reviewed today: nothing changed"));
+    assert!(ok(&run(&["show", "1"], "")).contains(" · reviewed 20"));
+    assert!(ok(&run(&["show", "1", "--json"], "")).contains("\"reviewed\":\"20"));
+    let task = run(&["review", "2"], "");
+    assert!(!task.status.success());
+    assert!(String::from_utf8_lossy(&task.stderr).contains("#2 is a task: only notes are reviewed"));
+
+    assert_eq!(ok(&run(&["retire", "3", "no", "longer", "true"], "")), "#3 Other note (note, retired)\n");
+    ok(&run(&["retire", "3"], ""));
+    let shown = ok(&run(&["show", "3"], ""));
+    assert!(shown.contains(" · retired 20") && shown.contains("no longer true"), "{shown}");
+    let context = ok(&run(&["context"], ""));
+    assert!(context.contains("Redis is on 6379") && !context.contains("Other note"), "{context}");
+    ok(&run(&["add", "--note", "--replaces", "1", "Redis", "is", "on", "6380"], ""));
+    let old = ok(&run(&["show", "1"], ""));
+    assert!(old.contains("replaced by #4") && old.contains("Replaced by #4.") && old.contains("- #4 "), "{old}");
+    assert!(!ok(&run(&["context"], "")).contains("6379"));
+    let wrong = run(&["add", "--replaces", "1", "A", "task"], "");
+    assert!(String::from_utf8_lossy(&wrong.stderr).contains("only a note replaces a note"));
 }

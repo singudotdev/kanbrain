@@ -91,6 +91,8 @@ fn entry_row(board: &Board, row: usize, key: Key, entry: &Task, cx: &mut Context
         .border_b_1()
         .border_color(rgb(theme::BG))
         .cursor_pointer()
+        // A retired note is no longer true: greyed, so it reads as past.
+        .when(entry.is_retired(), |d| d.opacity(0.5))
         .when(selected, |d| d.bg(rgb(theme::SELECTED)))
         .when(!selected, |d| d.hover(|s| s.bg(rgb(theme::HOVER))))
         .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {

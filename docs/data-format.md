@@ -129,6 +129,9 @@ Raised to 30s, monitoring.
 | `- status:` | `todo`, `doing`, `parked` or `done` |
 | `- kind:` | `note` or `decision`; tasks have no `kind` line. Notes and decisions have no `status`, `History` or `Sessions` |
 | `- decision:` | decisions only: `proposed` (waiting for a person to accept or reject it) or `rejected`. Without it a decision is accepted, in force |
+| `- reviewed:` | notes only: the day someone last checked the note still holds, `2026-11-20` (`kb review`). A note neither created nor reviewed in the last 90 days is marked stale. Only written once set |
+| `- retired:` | notes only: the day the note stopped being true, `2026-12-01` (`kb retire`). `kb context` leaves it out. Only written once set |
+| `- replaced by:` | notes only: the id of the note that took its place (`kb add --note --replaces`). Only written once set |
 | `- tags:` | comma or space separated, may be empty |
 | `- links:` | ids of related entries, e.g. `3, 12`; only written when there are links. Ids are shared by tasks, notes and decisions. `shop-api#3` is entry 3 of the project's `shop-api` repository |
 | `- created:` | creation time |

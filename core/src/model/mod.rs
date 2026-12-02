@@ -13,11 +13,15 @@ pub use markdown::{not_a_link, parse_links};
 pub(crate) use text::infallible;
 pub use text::{counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify};
 pub(crate) use time::parse_ts;
-pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_ts, local, local_moment, now};
+pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_ts, local, local_moment, now, today};
 
 use crate::enums::named_enum;
+use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
 use std::path::PathBuf;
+
+/// How many days a note may go without being reviewed before it counts as stale: `context` marks it, the board too.
+pub const STALE_AFTER_DAYS: i32 = 90;
 
 named_enum! {
     /// Where a task stands. Declared in the order the task list shows them, so
@@ -211,6 +215,12 @@ pub struct Task {
     pub status: Status,
     /// Decisions only: whether it's in force, proposed or rejected.
     pub decision: DecisionState,
+    /// Notes only: the day someone last checked it still holds (`kb review`).
+    pub reviewed: Option<Date>,
+    /// Notes only: the day it stopped being true (`kb retire`); `context` leaves it out.
+    pub retired: Option<Date>,
+    /// Notes only: the note that took its place (`kb add --note --replaces`).
+    pub replaced_by: Option<u32>,
     /// When the task was created.
     pub created: Timestamp,
     /// Free text describing the task.
@@ -390,6 +400,9 @@ impl Task {
             unknown: Unknown::default(),
             status: Status::Todo,
             decision: DecisionState::Accepted,
+            reviewed: None,
+            retired: None,
+            replaced_by: None,
             created: now,
             description: String::new(),
             comments: Vec::new(),
@@ -567,6 +580,25 @@ impl Task {
         }
         thread.extend(changes.map(ThreadItem::Change));
         thread
+    }
+
+    /// Whether this is a note that was retired.
+    pub fn is_retired(&self) -> bool {
+        self.kind == Kind::Note && self.retired.is_some()
+    }
+
+    /// The day a note was last known to hold: when it was reviewed, or created if that's later (or it never was).
+    pub fn fresh_since(&self) -> Date {
+        let created = local(self.created).date();
+        self.reviewed.map_or(created, |reviewed| reviewed.max(created))
+    }
+
+    /// The day a note was last known to hold, if it's stale on `today`: a note not retired, neither created nor
+    /// reviewed in the last [`STALE_AFTER_DAYS`] days (on the 90th day it still holds; on the 91st it doesn't).
+    pub fn stale_since(&self, today: Date) -> Option<Date> {
+        let fresh = self.fresh_since();
+        let stale = self.kind == Kind::Note && self.retired.is_none() && (today - fresh).get_days() > STALE_AFTER_DAYS;
+        stale.then_some(fresh)
     }
 
     /// Whether this entry has a status, history and sessions (only tasks do).

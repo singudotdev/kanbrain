@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Notes can go stale. `kb review ID` marks a note as checked today (`- reviewed: DATE`), `kb retire ID [WHY]` retires
+  one that is no longer true (`- retired: DATE`, and why as a comment), and `kb add --note --replaces ID` makes the
+  note that takes its place: the old one is retired (`- replaced by: ID`) and linked to it. `kb context` leaves retired
+  notes out and marks a note neither created nor reviewed in the last 90 days `· not reviewed since DATE`; `kb show`
+  and `--json` carry the fields, and the kanban app greys retired notes and marks the stale ones. Older versions keep
+  the new lines in the file as they are.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed

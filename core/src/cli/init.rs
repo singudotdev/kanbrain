@@ -73,7 +73,8 @@ The user follows them live on a kanban board: keep it showing what you're doing 
 - Notes: what you learned that neither the code nor the task says and the next session would otherwise rediscover
   (a cause you traced, a constraint, a trap, how something really behaves). Before you finish a task, if you
   learned one: `add --note --link ID --body - TITLE`, what it is and how you know. A problem someone has to fix is
-  a task instead, in the repository that has to change.
+  a task instead, in the repository that has to change. A note `context` marks `not reviewed since DATE`: `review ID`
+  if it still holds, `retire ID WHY` if it no longer does (`add --note --replaces ID` for its replacement).
 - Always base what you do and write on official documentation: that of the language, library, tool or API, at the
   version this repository pins (its manifest or lockfile), never on memory or posts elsewhere. Whatever you write
   that rests on it (a description, decision, note or comment) links the page it rests on with a markdown link,

@@ -1,6 +1,6 @@
 //! Commands that read or change entries by id, for agents and scripts: `add`, `show`, `search`,
-//! `start`/`park`/`done`/`todo`, `comment`, `ask`, `wait`, `propose`, `accept`/`reject`, `describe`, `rename`,
-//! `tag`, `link` and `context`. Each prints a short confirmation, or with `--json`, the entry (or entries) as JSON.
+//! `start`/`park`/`done`/`todo`, `comment`, `ask`, `wait`, `propose`, `accept`/`reject`, `review`, `retire`,
+//! `describe`, `rename`, `tag`, `link` and `context`. Each prints a short confirmation, or with `--json`, the entry (or entries) as JSON.
 
 mod args;
 mod project;
@@ -14,7 +14,9 @@ use crate::brain::{Brain, NewEntry};
 use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_tags};
 use crate::store;
 use anyhow::{Context, Result, bail};
-use args::{first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
+use args::{
+    first_id, id_and_text, new_title, propose_args, replaced_id, rest_as_text, retire_args, search_args, typed_links,
+};
 use project::{project_args, run_project};
 use show::{print_entry, print_search};
 use std::io::Read;
@@ -28,12 +30,13 @@ const CONTEXT_USAGE: &str = "\
 Commands: `kb show ID` (everything about an entry), `search WORDS`, \
 `add [--note|--decision] [--tag T] [--link ID] [--body TEXT|-] TITLE`, \
 `comment ID TEXT|-`, `ask ID TEXT|-`, `wait ID`, `start|park|done|todo ID`, \
-`link ID OTHER…` (`REPO#ID` in another repository). Add `--json` for JSON.";
+`review ID`, `retire ID [WHY]`, `link ID OTHER…` (`REPO#ID` in another repository). Add `--json` for JSON.";
 
 /// Usage lines for these commands, appended to the main usage text.
 pub const USAGE: &str = "\
-  add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] TITLE…
-            create a task (or note, decision) and print its id; `-` reads the body from stdin
+  add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
+            create a task (or note, decision) and print its id; `-` reads the body from stdin;
+            `--note --replaces ID` retires note ID, linked to the new one
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
             find entries by title, tags, description or comments (#tag: tags only), best match
@@ -53,6 +56,10 @@ pub const USAGE: &str = "\
   accept ID [TEXT…|-]
   reject ID TEXT…|-
             accept or reject a decision, with why (needed to reject); answers a question that names it (#ID)
+  review ID
+            mark a note as checked today: it still holds (`context` marks a note not reviewed in 90 days)
+  retire ID [WHY…|-]
+            retire a note that is no longer true, with why as a comment; `context` leaves it out
   describe ID TEXT…|-
             replace the description
   rename ID TITLE…
@@ -112,6 +119,12 @@ pub enum EntryCommand {
     /// `accept ID [TEXT…|-]` / `reject ID TEXT…|-`: a decision accepted or rejected, and why.
     #[non_exhaustive]
     Resolve(u32, DecisionState, Option<Text>),
+    /// `review ID`: a note checked today.
+    #[non_exhaustive]
+    Review(u32),
+    /// `retire ID [WHY…|-]`: a note no longer true, and why.
+    #[non_exhaustive]
+    Retire(u32, Option<Text>),
     /// `describe ID TEXT…|-`.
     #[non_exhaustive]
     Describe(u32, Text),
@@ -210,6 +223,8 @@ pub struct AddArgs {
     pub body: Option<Text>,
     /// `--start`.
     pub start: bool,
+    /// `--replaces`: the note the new one replaces, which is retired.
+    pub replaces: Option<u32>,
 }
 
 impl EntryArgs {
@@ -221,8 +236,9 @@ impl EntryArgs {
             | EntryCommand::Ask(_, text)
             | EntryCommand::Describe(_, text)
             | EntryCommand::Project(Some(ProjectChange::Text(_, text))) => Some(text),
-            EntryCommand::Resolve(_, _, reason) => reason.as_mut(),
+            EntryCommand::Resolve(_, _, reason) | EntryCommand::Retire(_, reason) => reason.as_mut(),
             EntryCommand::Show(_)
+            | EntryCommand::Review(_)
             | EntryCommand::Search(..)
             | EntryCommand::SetStatus(..)
             | EntryCommand::Wait(..)
@@ -282,14 +298,7 @@ impl EntryArgs {
                 let id = first_id(&mut rest)?;
                 EntryCommand::Wait(id, wait_timeout(&mut rest)?)
             }
-            ("propose", None) => {
-                let id = first_id(&mut rest)?;
-                let decision = AddArgs::parse(rest.drain(..), "propose needs the decision's title")?;
-                if decision.kind != Kind::Task || decision.start {
-                    bail!("propose makes a decision: leave out --note, --decision and --start");
-                }
-                EntryCommand::Propose(id, decision)
-            }
+            ("propose", None) => propose_args(&mut rest)?,
             ("accept", None) => {
                 let id = first_id(&mut rest)?;
                 let reason =
@@ -301,6 +310,8 @@ impl EntryArgs {
                 let reason = rest_as_text(&mut rest, "reject needs why")?;
                 EntryCommand::Resolve(id, DecisionState::Rejected, Some(reason))
             }
+            ("review", None) => EntryCommand::Review(first_id(&mut rest)?),
+            ("retire", None) => retire_args(&mut rest)?,
             ("describe", None) => {
                 let (id, text) = id_and_text(&mut rest, "describe needs the description")?;
                 EntryCommand::Describe(id, text)
@@ -352,6 +363,8 @@ impl EntryArgs {
             EntryCommand::Comment(id, _)
             | EntryCommand::Ask(id, _)
             | EntryCommand::Describe(id, _)
+            | EntryCommand::Review(id)
+            | EntryCommand::Retire(id, _)
             | EntryCommand::Wait(id, _) => Some(id),
             EntryCommand::SetStatus(id, status) if status != Status::Doing => Some(id),
             _ => None,
@@ -363,7 +376,10 @@ impl EntryArgs {
         let json = self.json;
         let show = matches!(self.command, EntryCommand::Show(_));
         let id = match self.command {
-            EntryCommand::Add(args) => brain.add(args.into_new_entry()?)?,
+            EntryCommand::Add(args) => match args.replaces {
+                Some(old) => brain.replace(old, args.into_new_entry()?)?,
+                None => brain.add(args.into_new_entry()?)?,
+            },
             EntryCommand::Show(id) => {
                 brain.entry(id)?;
                 id
@@ -398,6 +414,22 @@ impl EntryArgs {
                 let reason = reason.map(Text::read).transpose()?.unwrap_or_default();
                 if !brain.resolve(id, state, &reason)? {
                     eprintln!("#{id} was already {}: nothing changed", state.as_str());
+                }
+                id
+            }
+            EntryCommand::Review(id) => {
+                if !brain.review(id)? {
+                    eprintln!("#{id} was already reviewed today: nothing changed");
+                }
+                id
+            }
+            EntryCommand::Retire(id, why) => {
+                let why = why.map(Text::read).transpose()?;
+                if !brain.retire(id, None)? {
+                    eprintln!("#{id} was already retired: nothing changed");
+                }
+                if let Some(why) = why {
+                    brain.add_comment(id, &why)?;
                 }
                 id
             }
@@ -451,6 +483,7 @@ impl AddArgs {
                 "--note" => add.kind = Kind::Note,
                 "--decision" => add.kind = Kind::Decision,
                 "--start" => add.start = true,
+                "--replaces" => add.replaces = Some(replaced_id(args.next())?),
                 "--tag" => add.tags.extend(parse_tags(&args.next().context("--tag needs a value")?)),
                 "--link" => {
                     let (links, repo_links) = typed_links(&args.next().context("--link needs an id")?)?;
@@ -473,6 +506,9 @@ impl AddArgs {
         }
         if add.start && add.kind != Kind::Task {
             bail!("only tasks can be started");
+        }
+        if add.replaces.is_some() && add.kind != Kind::Note {
+            bail!("only a note replaces a note: add --note");
         }
         Ok(add)
     }

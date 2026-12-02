@@ -1,8 +1,8 @@
 //! The arguments of the entry commands: ids, text words, titles and links.
 
-use super::Text;
+use super::{AddArgs, EntryCommand, Text};
 use crate::api::SearchFilter;
-use crate::model::{RepoLink, Status, not_a_link, parse_links, parse_ts};
+use crate::model::{Kind, RepoLink, Status, not_a_link, parse_links, parse_ts};
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::{SignedDuration, Timestamp};
 
@@ -113,4 +113,26 @@ pub(super) fn rest_as_text(args: &mut Vec<String>, needs: &str) -> Result<Text> 
         [dash] if dash == "-" => Ok(Text::Stdin),
         _ => Ok(Text::Given(words.join(" "))),
     }
+}
+
+/// `retire`'s arguments after its name: the note's id, then why, if given.
+pub(super) fn retire_args(args: &mut Vec<String>) -> Result<EntryCommand> {
+    let id = first_id(args)?;
+    let why = if args.is_empty() { None } else { Some(rest_as_text(args, "retire needs why")?) };
+    Ok(EntryCommand::Retire(id, why))
+}
+
+/// The id `--replaces` takes, if one was typed after it.
+pub(super) fn replaced_id(word: Option<String>) -> Result<u32> {
+    first_id(&mut vec![word.context("--replaces needs the id of the note it replaces")?])
+}
+
+/// `propose`'s arguments after its name: the task's id, then the decision's options and title.
+pub(super) fn propose_args(args: &mut Vec<String>) -> Result<EntryCommand> {
+    let id = first_id(args)?;
+    let decision = AddArgs::parse(args.drain(..), "propose needs the decision's title")?;
+    if decision.kind != Kind::Task || decision.start || decision.replaces.is_some() {
+        bail!("propose makes a decision: leave out --note, --decision, --start and --replaces");
+    }
+    Ok(EntryCommand::Propose(id, decision))
 }

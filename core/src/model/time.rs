@@ -21,6 +21,11 @@ pub fn local(at: Timestamp) -> ZonedDateTime {
     at.to_zoned_datetime(TimeZone::system())
 }
 
+/// Today's date on the local calendar: the day a note is reviewed or retired on.
+pub fn today() -> jiff::civil::Date {
+    local(now()).date()
+}
+
 /// The moment local time reads `civil`: in the hour a DST change repeats, the first of the two; in the hour it
 /// skips, as many minutes past the change as `civil` is past its start, so the change's own minute is the moment it
 /// happened. Never none for a time typed in a file by hand, which then reads.

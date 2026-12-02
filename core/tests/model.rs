@@ -250,3 +250,53 @@ fn a_tag_or_relation_given_twice_in_one_change_is_said_once() {
     let once = Changed::Related { added: words(&["5"]), removed: words(&["9"]) };
     assert_eq!(task.activity, [Activity::new(t0, Author::Human, once)]);
 }
+
+/// A note created on `created`, local time, and reviewed on `reviewed`.
+fn note(created: &str, reviewed: Option<jiff::civil::Date>) -> Task {
+    let mut note = Task::new(1, "n".into(), parse_ts(&format!("{created} 12:00")).unwrap());
+    note.kind = Kind::Note;
+    note.reviewed = reviewed;
+    note
+}
+
+#[test]
+fn a_note_goes_stale_on_the_91st_day_after_it_was_created_or_reviewed() {
+    use jiff::civil::date;
+    let note = note("2026-09-24", None);
+    assert_eq!(STALE_AFTER_DAYS, 90);
+    assert_eq!(note.fresh_since(), date(2026, 9, 24));
+    assert_eq!(note.stale_since(date(2026, 9, 24)), None, "the day it was made");
+    assert_eq!(note.stale_since(date(2026, 12, 23)), None, "90 days on: still in the last 90 days");
+    assert_eq!(note.stale_since(date(2026, 12, 24)), Some(date(2026, 9, 24)), "91 days on");
+    assert_eq!(note.stale_since(date(2026, 9, 1)), None, "a clock behind isn't a stale note");
+}
+
+#[test]
+fn a_review_counts_from_its_day_unless_it_is_older_than_the_note() {
+    use jiff::civil::date;
+    let reviewed = note("2026-09-24", Some(date(2026, 10, 10)));
+    assert_eq!(reviewed.fresh_since(), date(2026, 10, 10));
+    assert_eq!(reviewed.stale_since(date(2027, 1, 8)), None, "90 days after the review");
+    assert_eq!(reviewed.stale_since(date(2027, 1, 9)), Some(date(2026, 10, 10)), "91 days after it");
+    // A review dated before the note, from a hand edit, doesn't make it older.
+    let odd = note("2026-09-24", Some(date(2026, 1, 1)));
+    assert_eq!(odd.fresh_since(), date(2026, 9, 24));
+}
+
+#[test]
+fn only_a_note_in_force_goes_stale_and_only_a_note_is_retired() {
+    use jiff::civil::date;
+    let (long_after, retired) = (date(2027, 6, 1), Some(date(2026, 10, 1)));
+    let mut entry = note("2026-09-24", None);
+    assert!(entry.stale_since(long_after).is_some() && !entry.is_retired());
+    entry.retired = retired;
+    assert!(entry.is_retired());
+    assert_eq!(entry.stale_since(long_after), None, "a retired note isn't stale, it's retired");
+    for kind in [Kind::Task, Kind::Decision] {
+        let mut other = note("2026-09-24", None);
+        other.kind = kind;
+        assert_eq!(other.stale_since(long_after), None, "{kind:?}");
+        other.retired = retired;
+        assert!(!other.is_retired(), "{kind:?}");
+    }
+}

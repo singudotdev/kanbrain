@@ -534,3 +534,95 @@ fn search_says_how_many_more_matched_than_it_lists() {
     assert_eq!(capped.lines().count(), SEARCH_LIMIT + 1, "{capped}");
     assert!(capped.ends_with("- … 2 more: add words or a filter to narrow it down\n"), "{capped}");
 }
+
+/// A note made `days` ago.
+fn old_note(brain: &mut Brain, title: &str, days: i64) -> u32 {
+    let id = brain.add(new(Kind::Note, title)).unwrap();
+    let task = brain.tasks.iter_mut().find(|t| t.id == id).unwrap();
+    // At noon, whole days back on the calendar, whatever the clock changes in between.
+    let day = crate::model::today().checked_sub(jiff::Span::new().days(days)).unwrap();
+    task.created = crate::model::local_moment(day.at(12, 0, 0, 0)).unwrap();
+    id
+}
+
+#[test]
+fn context_leaves_retired_notes_out_and_marks_the_ones_not_reviewed_for_90_days() {
+    let (mut brain, _dir) = brain();
+    let today = crate::model::today();
+    // Made at the same moment as now, so the days are whole: 90 days is the last one a note holds.
+    let fresh = old_note(&mut brain, "Fresh", 90);
+    let stale = old_note(&mut brain, "Stale", 91);
+    let reviewed = old_note(&mut brain, "Reviewed", 200);
+    brain.tasks.iter_mut().find(|t| t.id == reviewed).unwrap().reviewed =
+        today.checked_sub(jiff::Span::new().days(3)).ok();
+    let retired = old_note(&mut brain, "Retired", 0);
+    brain.retire(retired, None).unwrap();
+    let context = brain.context_markdown();
+    let notes = context.split("## Notes\n\n").nth(1).unwrap();
+    let since = brain.entry(stale).unwrap().fresh_since();
+    assert!(notes.contains(&format!("- #{stale} Stale · not reviewed since {since}\n")), "{notes}");
+    assert!(notes.contains(&format!("- #{fresh} Fresh\n")), "{notes}");
+    assert!(notes.contains(&format!("- #{reviewed} Reviewed\n")), "{notes}");
+    assert!(!notes.contains("Retired"), "{notes}");
+    assert_eq!(notes.matches("not reviewed").count(), 1, "{notes}");
+}
+
+#[test]
+fn context_lists_no_retired_note_under_a_task_in_progress() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Fix login") }).unwrap();
+    let kept = brain.add(NewEntry { links: vec![task], ..new(Kind::Note, "kept") }).unwrap();
+    let gone = brain.add(NewEntry { links: vec![task], ..new(Kind::Note, "gone") }).unwrap();
+    brain.retire(gone, None).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains(&format!("  related: #{kept} kept\n")), "{context}");
+    assert!(!context.contains("gone"), "{context}");
+}
+
+#[test]
+fn show_and_search_say_what_review_and_retirement_made_of_a_note() {
+    let (mut brain, _dir) = brain();
+    let note = old_note(&mut brain, "Redis port", 100);
+    let since = brain.entry(note).unwrap().fresh_since();
+    let text = brain.entry_text(note).unwrap();
+    assert!(text.contains(&format!(" · not reviewed since {since}\n")), "{text}");
+    assert!(!text.contains("reviewed 20") && !text.contains("retired 20"), "{text}");
+    brain.review(note).unwrap();
+    let today = crate::model::today();
+    let text = brain.entry_text(note).unwrap();
+    assert!(text.contains(&format!(" · reviewed {today}\n")) && !text.contains("not reviewed"), "{text}");
+    assert_eq!(line(brain.entry(note).unwrap()), format!("#{note} Redis port (note)"));
+    brain.replace(note, new(Kind::Note, "Redis port 6380")).unwrap();
+    let text = brain.entry_text(note).unwrap();
+    assert!(text.contains(&format!(" · retired {today} · replaced by #2\n")), "{text}");
+    assert_eq!(line(brain.entry(note).unwrap()), format!("#{note} Redis port (note, retired)"));
+    assert!(brain.search_text("redis").contains(&format!("- #{note} Redis port (note, retired)\n")));
+}
+
+#[test]
+fn json_carries_review_retirement_replacement_and_staleness() {
+    let (mut brain, _dir) = brain();
+    let note = old_note(&mut brain, "Redis port", 100);
+    let json = |brain: &Brain, id| serde_json::to_value(json::Entry::new(brain, brain.entry(id).unwrap())).unwrap();
+    let before = json(&brain, note);
+    let since = brain.entry(note).unwrap().fresh_since().to_string();
+    assert_eq!(before["stale_since"], since.as_str());
+    for key in ["reviewed", "retired", "replaced_by"] {
+        assert!(before.get(key).is_none(), "{key} is left out when empty");
+    }
+    brain.review(note).unwrap();
+    let today = crate::model::today().to_string();
+    let reviewed = json(&brain, note);
+    assert_eq!(reviewed["reviewed"], today.as_str());
+    assert!(reviewed.get("stale_since").is_none());
+    let new = brain.replace(note, new(Kind::Note, "Redis port 6380")).unwrap();
+    let retired = json(&brain, note);
+    assert_eq!(
+        (retired["retired"].as_str(), retired["replaced_by"].as_u64()),
+        (Some(today.as_str()), Some(new.into()))
+    );
+    let summary = serde_json::to_value(json::Summary::new(brain.entry(note).unwrap())).unwrap();
+    assert_eq!(summary["retired"], today.as_str());
+    let summary = serde_json::to_value(json::Summary::new(brain.entry(new).unwrap())).unwrap();
+    assert!(summary.get("retired").is_none());
+}

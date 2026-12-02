@@ -141,6 +141,7 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |
 | `kb propose ID [--body TEXT\|-] TITLE` | propose a decision for a task, for the user to accept or reject |
 | `kb accept ID [TEXT]` / `kb reject ID TEXT` | accept or reject a decision, which answers the tasks waiting on it |
+| `kb review ID` / `kb retire ID [WHY]` | mark a note as still true, or retire one that no longer is (`kb add --note --replaces ID` replaces it); `context` marks notes not reviewed in 90 days and leaves retired ones out |
 | `kb describe ID TEXT` | replace the description |
 | `kb rename ID TITLE` | replace the title |
 | `kb tag ID +TAG\|-TAG…` | add tags to an entry, or remove them |

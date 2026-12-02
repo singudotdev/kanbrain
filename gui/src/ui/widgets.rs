@@ -10,7 +10,8 @@ use gpui::{
     AnyView, App as GpuiApp, Context, Div, ElementId, FontWeight, Global, ScrollHandle, SharedString, Stateful, Window,
     div, point, prelude::*, px, rgb, rgba, transparent_black,
 };
-use kanbrain_core::model::{Asked, DecisionState, Status, Task};
+use jiff::civil::Date;
+use kanbrain_core::model::{Asked, DecisionState, Status, Task, today};
 use std::collections::HashMap;
 
 /// How a button looks.
@@ -185,17 +186,31 @@ pub fn entry_pill(task: &Task) -> Div {
 }
 
 /// What an entry's status or kind doesn't say, as a small colored label: a parked task waiting for the
-/// user's answer, or answered; a decision proposed or rejected.
+/// user's answer, or answered; a decision proposed or rejected; a note retired, or not reviewed for long.
 pub fn state_pill(task: &Task) -> Option<Div> {
-    let (label, color) = match (task.asked(), task.decision) {
+    state_label(task, today()).map(|(label, color)| pill(label, color))
+}
+
+/// The words and color of [`state_pill`] on `today`.
+fn state_label(task: &Task, today: Date) -> Option<(&'static str, u32)> {
+    if task.is_retired() {
+        return Some(("Retired", theme::DIM));
+    }
+    if task.stale_since(today).is_some() {
+        return Some(("Not reviewed", theme::YELLOW));
+    }
+    Some(match (task.asked(), task.decision) {
         (Some(Asked::Waiting(_)), _) => ("Waiting for you", ACCENT),
         (Some(Asked::Answered(_)), _) => ("Answered", theme::GREEN),
         (None, DecisionState::Proposed) => ("Proposed", theme::YELLOW),
         (None, DecisionState::Rejected) => ("Rejected", theme::RED),
         (None, DecisionState::Accepted) => return None,
-    };
-    Some(pill(label, color))
+    })
 }
+
+#[cfg(test)]
+#[path = "../../tests/widgets.rs"]
+mod tests;
 
 /// A task's status as a small colored label.
 pub fn status_pill(status: Status) -> Div {

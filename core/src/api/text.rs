@@ -5,7 +5,9 @@
 
 use super::{ApiError, SearchFilter};
 use crate::brain::Brain;
-use crate::model::{Author, Comment, DecisionState, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now};
+use crate::model::{
+    Author, Comment, DecisionState, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now, today,
+};
 use jiff::Timestamp;
 use std::fmt::Write;
 
@@ -17,12 +19,15 @@ const CHANGES_LIMIT: usize = 10;
 pub const SEARCH_LIMIT: usize = 20;
 
 /// One line naming an entry: `#4 Fix login (doing) #auth`, with the kind instead of a status for
-/// notes and decisions. A question it waits on, and a decision not in force, are said too:
-/// `(parked, waiting for an answer)`, `(decision, proposed)`.
+/// notes and decisions. A question it waits on, a decision not in force and a retired note are said too:
+/// `(parked, waiting for an answer)`, `(decision, proposed)`, `(note, retired)`.
 pub fn line(task: &Task) -> String {
     let mut state = if task.is_task() { task.status.as_str() } else { task.kind.as_str() }.to_string();
     if let Some(also) = state_note(task) {
         infallible(write!(state, ", {also}"));
+    }
+    if task.is_retired() {
+        state.push_str(", retired");
     }
     let mut line = format!("#{} {} ({state})", task.id, task.title);
     for tag in &task.tags {
@@ -112,6 +117,18 @@ impl Brain {
             let running = task.running_for(now).map_or_default(|r| format!(", running for {}", fmt_dur(r)));
             let sessions = counted(task.sessions.len(), "session", "sessions");
             facts.push(format!("tracked {} in {sessions}{running}", fmt_dur(task.total(now))));
+        }
+        if let Some(reviewed) = task.reviewed {
+            facts.push(format!("reviewed {reviewed}"));
+        }
+        if let Some(retired) = task.retired {
+            facts.push(format!("retired {retired}"));
+        }
+        if let Some(replaced_by) = task.replaced_by {
+            facts.push(format!("replaced by #{replaced_by}"));
+        }
+        if let Some(since) = task.stale_since(today()) {
+            facts.push(format!("not reviewed since {since}"));
         }
         writeln!(out, "{}", facts.join(" · "))?;
         if let Some(path) = &task.path {
