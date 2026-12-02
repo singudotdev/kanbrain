@@ -50,6 +50,9 @@
 //! an agent did says `agent`. `- links:`, `- blocked by:` and `- waits on:` are only written when there is something.
 //! `shop-api#3` is entry 3 of the project's
 //! `shop-api` repository. Other `- key:` lines, link words and `##` sections are kept and written back (see
+//! an agent did says `agent`. `- links:` is only written when there are links. `shop-api#3` is entry 3 of the project's
+//! `shop-api` repository. A note may also have `- reviewed: 2026-11-20`, `- retired: 2026-12-01` and
+//! `- replaced by: 12` (dates, and an id), after the links. Other `- key:` lines, link words and `##` sections are kept and written back (see
 //! [`Unknown`]).
 
 use super::text::{check_wait_url, infallible, one_line, parse_tags};
@@ -58,6 +61,7 @@ use super::{
     Activity, Author, Changed, Comment, DecisionState, Kind, RepoLink, Session, Status, StatusChange, Task, Unknown,
 };
 use jiff::Timestamp;
+use jiff::civil::Date;
 use std::fmt::Write;
 
 impl Task {
@@ -99,6 +103,16 @@ impl Task {
         }
         if let Some(url) = &self.waits_on {
             writeln!(out, "- waits on: {url}")?;
+        }
+
+        if let Some(reviewed) = self.reviewed {
+            writeln!(out, "- reviewed: {reviewed}")?;
+        }
+        if let Some(retired) = self.retired {
+            writeln!(out, "- retired: {retired}")?;
+        }
+        if let Some(replaced_by) = self.replaced_by {
+            writeln!(out, "- replaced by: {replaced_by}")?;
         }
         for line in &self.unknown.meta {
             writeln!(out, "{line}")?;
@@ -318,6 +332,12 @@ struct Parsed<'a> {
     status: Option<Status>,
     /// From `- decision:`; accepted if missing.
     decision: DecisionState,
+    /// From `- reviewed:`.
+    reviewed: Option<Date>,
+    /// From `- retired:`.
+    retired: Option<Date>,
+    /// From `- replaced by:`.
+    replaced_by: Option<u32>,
     /// From `- tags:`.
     tags: Vec<String>,
     /// From `- created:`.
@@ -395,9 +415,24 @@ impl<'a> Parsed<'a> {
                 url if check_wait_url(url).is_ok() => self.waits_on = Some(url.to_string()),
                 _ => self.unknown.meta.push(line.trim().to_string()),
             },
+            "reviewed" => Self::read_into(&mut self.reviewed, value.trim().parse().ok(), &mut self.unknown, line),
+            "retired" => Self::read_into(&mut self.retired, value.trim().parse().ok(), &mut self.unknown, line),
+            "replaced by" => {
+                let id = value.trim().trim_start_matches('#').parse().ok();
+                Self::read_into(&mut self.replaced_by, id, &mut self.unknown, line);
+            }
             "tags" => self.tags = parse_tags(value),
             "created" => self.created = parse_ts(value),
             _ => self.unknown.meta.push(line.trim().to_string()),
+        }
+    }
+
+    /// Sets `field` to `value`; a line that doesn't read as one is kept as it was, like any other this version doesn't
+    /// know.
+    fn read_into<T>(field: &mut Option<T>, value: Option<T>, unknown: &mut Unknown, line: &str) {
+        match value {
+            Some(value) => *field = Some(value),
+            None => unknown.meta.push(line.trim().to_string()),
         }
     }
 
@@ -504,6 +539,9 @@ impl<'a> Parsed<'a> {
             tags: self.tags,
             status,
             decision: self.decision,
+            reviewed: self.reviewed,
+            retired: self.retired,
+            replaced_by: self.replaced_by,
             created: self.created.or_else(|| self.history.first().map(|c| c.at)).unwrap_or_else(now),
             description: without_blank_ends(&self.description),
             comments: self

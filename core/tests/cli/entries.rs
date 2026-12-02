@@ -575,3 +575,36 @@ fn await_records_the_page_and_says_when_nothing_changed() {
     run(&["await", &id.to_string(), "--clear"]).unwrap();
     assert_eq!(read(), None);
 }
+
+#[test]
+fn review_and_retire_take_an_id_and_retire_takes_why() {
+    assert_eq!(parse(&["review", "#4"]).unwrap().command, EntryCommand::Review(4));
+    assert!(parse(&["review"]).is_err(), "an id is needed");
+    assert!(parse(&["review", "4", "x"]).is_err(), "nothing else");
+    assert_eq!(parse(&["retire", "4"]).unwrap().command, EntryCommand::Retire(4, None));
+    assert_eq!(
+        parse(&["retire", "4", "no", "longer", "true"]).unwrap().command,
+        EntryCommand::Retire(4, Some(Text::Given("no longer true".into())))
+    );
+    assert_eq!(parse(&["retire", "4", "-"]).unwrap().command, EntryCommand::Retire(4, Some(Text::Stdin)));
+    let mut args = parse(&["retire", "4", "--json"]).unwrap();
+    assert!(args.json && args.alone().is_none(), "JSON names the entries linked to it");
+    args.json = false;
+    assert_eq!(args.alone(), Some(4), "it changes that entry alone");
+    assert_eq!(parse(&["review", "5"]).unwrap().alone(), Some(5));
+}
+
+#[test]
+fn add_replaces_a_note_by_id_and_only_for_a_note() {
+    let EntryCommand::Add(add) = parse(&["add", "--note", "--replaces", "#3", "New", "one"]).unwrap().command else {
+        panic!("an add")
+    };
+    assert_eq!((add.replaces, add.title.as_str()), (Some(3), "New one"));
+    let EntryCommand::Add(add) = parse(&["add", "--note", "x"]).unwrap().command else { panic!("an add") };
+    assert_eq!(add.replaces, None);
+    assert!(parse(&["add", "--replaces", "3", "x"]).is_err(), "a task doesn't replace a note");
+    assert!(parse(&["add", "--decision", "--replaces", "3", "x"]).is_err());
+    assert!(parse(&["add", "--note", "--replaces"]).is_err(), "it needs an id");
+    assert!(parse(&["add", "--note", "--replaces", "x", "y"]).is_err(), "an id");
+    assert!(parse(&["propose", "4", "--replaces", "3", "x"]).is_err(), "a proposal is a decision");
+}

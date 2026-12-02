@@ -26,6 +26,8 @@ pub enum ApiError {
     NotATask(u32, Kind),
     /// Only decisions are accepted or rejected; this entry is a task or note.
     NotADecision(u32, Kind),
+    /// Only notes are reviewed, retired or replaced; this entry is a task or decision.
+    NotANote(u32, Kind),
     /// A title, comment or description that is empty once trimmed.
     Empty(&'static str),
     /// A link from an entry to itself.
@@ -53,6 +55,9 @@ impl fmt::Display for ApiError {
             ApiError::NotATask(id, kind) => write!(f, "#{id} is a {}: only tasks have a status", kind.as_str()),
             ApiError::NotADecision(id, kind) => {
                 write!(f, "#{id} is a {}: only decisions are accepted or rejected", kind.as_str())
+            }
+            ApiError::NotANote(id, kind) => {
+                write!(f, "#{id} is a {}: only notes are reviewed, retired or replaced", kind.as_str())
             }
             ApiError::Empty(what) => write!(f, "the {what} is empty"),
             ApiError::SelfLink(id) => write!(f, "#{id} can't link to itself"),

@@ -530,3 +530,39 @@ fn only_a_task_not_done_waits() {
     task.kind = Kind::Note;
     assert_eq!(task.waiting(), None, "notes don't wait");
 }
+
+#[test]
+fn a_notes_review_retirement_and_replacement_are_kept() {
+    use jiff::civil::date;
+    let mut note = Task::new(7, "Redis is on 6379".into(), parse_ts("2026-09-24 09:00").unwrap());
+    note.kind = Kind::Note;
+    note.links = vec![3];
+    let plain = note.to_markdown();
+    for key in ["reviewed", "retired", "replaced by"] {
+        assert!(!plain.contains(key), "nothing written until there's something to say: {plain}");
+    }
+    note.reviewed = Some(date(2026, 11, 20));
+    note.retired = Some(date(2026, 12, 1));
+    note.replaced_by = Some(12);
+    let text = note.to_markdown();
+    assert!(
+        text.contains("- links: 3\n- reviewed: 2026-11-20\n- retired: 2026-12-01\n- replaced by: 12\n- created: "),
+        "{text}"
+    );
+    let back = Task::from_markdown(&text).unwrap();
+    assert_eq!((back.reviewed, back.retired, back.replaced_by), (note.reviewed, note.retired, Some(12)));
+    assert!(back.unknown.meta.is_empty(), "read, not kept as unknown: {:?}", back.unknown.meta);
+    assert_eq!(back.to_markdown(), text);
+    let hand = Task::from_markdown("# n\n\n- id: 1\n- kind: note\n- replaced by: #5\n").unwrap();
+    assert_eq!(hand.replaced_by, Some(5), "as a link is typed");
+}
+
+#[test]
+fn a_review_that_isnt_a_date_is_kept_as_written() {
+    let text = "# n\n\n- id: 1\n- kind: note\n- reviewed: last week\n- retired: soon\n- replaced by: the other\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!((task.reviewed, task.retired, task.replaced_by), (None, None, None));
+    assert_eq!(task.unknown.meta, ["- reviewed: last week", "- retired: soon", "- replaced by: the other"]);
+    let again = task.to_markdown();
+    assert!(again.contains("- reviewed: last week\n- retired: soon\n- replaced by: the other\n"), "{again}");
+}

@@ -26,6 +26,8 @@ const COMMANDS: &[&str] = &[
     "propose",
     "accept",
     "reject",
+    "review",
+    "retire",
     "describe",
     "rename",
     "tag",
@@ -46,8 +48,7 @@ const COMMANDS: &[&str] = &[
 
 /// The commands whose first argument is an entry's id; `link`, `block` and `unblock` take more after it. `tag` is
 /// apart: the id, then signed tags.
-const BY_ID: &str =
-    "show start park done todo comment ask wait await propose accept reject describe rename link block unblock";
+const BY_ID: &str = "show start park done todo comment ask wait await propose accept reject review retire describe rename link block unblock";
 
 named_enum! {
     /// A shell `completions` writes a script for.
@@ -128,7 +129,7 @@ pub fn script(shell: Shell, program: &str) -> String {
         --group) reply="{groups}" ;;
         --status) reply="{statuses}" ;;
         --since) reply="" ;;
-        --link) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
+        --link|--replaces) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
         *)
             case $cmd in
                 "") reply="{commands} --project" ;;
@@ -149,7 +150,7 @@ pub fn script(shell: Shell, program: &str) -> String {
                     fi
                     ;;
                 {by_id}) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
-                add) reply="--note --decision --tag --link --body --start --json" ;;
+                add) reply="--note --decision --tag --link --replaces --body --start --json" ;;
                 list) reply="{statuses} all notes decisions --tag --json" ;;
                 search) reply="--status --tag --since --json" ;;
                 report) reply="{units} --group --tag --save" ;;
@@ -178,7 +179,7 @@ complete -c {program} -l json
 complete -c {program} -n '_{function}_using {BY_ID}' -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -gt 1' -a '({program} complete tags (commandline -opc)[2..] | sed "s/^/+/; p; s/^+/-/")'
-complete -c {program} -n '_{function}_using add' -l link -x -a '({program} complete ids (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using add' -l link -l replaces -x -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using add' -l note -l decision -l start -l body
 complete -c {program} -n '_{function}_using list' -a '{statuses} all notes decisions'
 complete -c {program} -n '_{function}_using search' -l status -x -a '{statuses}'
@@ -229,7 +230,7 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     elseif ($prev -eq '--group') {{ '{groups}' -split ' ' }}
     elseif ($prev -eq '--status') {{ '{statuses}' -split ' ' }}
     elseif ($prev -eq '--since') {{ }}
-    elseif ($prev -eq '--link') {{ & {program} complete ids @words 2>$null }}
+    elseif ($prev -in '--link', '--replaces') {{ & {program} complete ids @words 2>$null }}
     elseif ($cmd -eq '') {{ '{commands} --project' -split ' ' }}
     elseif ($cmd -eq 'tag') {{
         # The id first, then +TAG and -TAG; options don't count as either.
@@ -242,7 +243,7 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
         else {{ & {program} complete tags @words 2>$null | ForEach-Object {{ "+$_"; "-$_" }} }}
     }}
     elseif ($cmd -in '{by_id}') {{ & {program} complete ids @words 2>$null }}
-    elseif ($cmd -eq 'add') {{ '--note --decision --tag --link --body --start --json' -split ' ' }}
+    elseif ($cmd -eq 'add') {{ '--note --decision --tag --link --replaces --body --start --json' -split ' ' }}
     elseif ($cmd -eq 'list') {{ '{statuses} all notes decisions --tag --json' -split ' ' }}
     elseif ($cmd -eq 'search') {{ '--status --tag --since --json' -split ' ' }}
     elseif ($cmd -eq 'report') {{ '{units} --group --tag --save' -split ' ' }}

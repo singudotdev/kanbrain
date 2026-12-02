@@ -2,7 +2,7 @@
 //! format and the JSON can evolve independently, and timestamps read the same as in the files.
 
 use crate::brain::Brain;
-use crate::model::{Activity, Asked, Author, Changed, Comment, Kind, Task, fmt_ts, now};
+use crate::model::{Activity, Asked, Author, Changed, Comment, Kind, Task, fmt_ts, now, today};
 use serde::Serialize;
 
 /// An entry with everything an agent needs to act on it.
@@ -29,6 +29,18 @@ pub struct Entry<'a> {
     pub waits_on: Option<&'a str>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
+    /// Notes only: the day it was last reviewed, `2026-11-20`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<String>,
+    /// Notes only: the day it was retired, `2026-12-01`; `context` leaves such a note out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired: Option<String>,
+    /// Notes only: the id of the note that replaced it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<u32>,
+    /// Notes only: the day it was last created or reviewed, when that is over 90 days ago; only present then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale_since: Option<String>,
     /// Ids this entry links to. Empty fields are left out, as every token counts for an agent.
     #[serde(skip_serializing_if = "<[u32]>::is_empty")]
     pub links: &'a [u32],
@@ -135,6 +147,9 @@ pub struct Summary<'a> {
     /// A parked task's question, as in [`Entry`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<&'static str>,
+    /// A note's retirement day, as in [`Entry`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired: Option<String>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
 }
@@ -152,6 +167,10 @@ impl<'a> Entry<'a> {
             asked: asked(task),
             waits_on: task.waiting(),
             tags: &task.tags,
+            reviewed: task.reviewed.map(|d| d.to_string()),
+            retired: task.retired.map(|d| d.to_string()),
+            replaced_by: task.replaced_by,
+            stale_since: task.stale_since(today()).map(|d| d.to_string()),
             links: &task.links,
             repo_links: task.repo_links.iter().map(ToString::to_string).collect(),
             blocked_by: &task.blocked_by,
@@ -215,6 +234,7 @@ impl<'a> Summary<'a> {
             status: task.is_task().then(|| task.status.as_str()),
             decision: decision(task),
             asked: asked(task),
+            retired: task.retired.map(|d| d.to_string()),
             tags: &task.tags,
         }
     }

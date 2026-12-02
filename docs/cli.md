@@ -28,8 +28,9 @@
   kb report [hour|day|week|month] [--group task|tag] [--tag TAG] [--save]
                print the current period's tracked time as markdown
                (default: week, grouped by task); --save also writes it to reports/
-  kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] TITLE…
-               create a task (or note, decision) and print its id; `-` reads the body from stdin
+  kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
+               create a task (or note, decision) and print its id; `-` reads the body from stdin;
+               `--note --replaces ID` retires note ID, linked to the new one
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
                find entries by title, tags, description or comments (#tag: tags only), best match
@@ -52,6 +53,10 @@
   kb accept ID [TEXT…|-]
   kb reject ID TEXT…|-
                accept or reject a decision, with why (needed to reject); answers a question that names it (#ID)
+  kb review ID
+               mark a note as checked today: it still holds (`context` marks a note not reviewed in 90 days)
+  kb retire ID [WHY…|-]
+               retire a note that is no longer true, with why as a comment; `context` leaves it out
   kb describe ID TEXT…|-
                replace the description
   kb rename ID TITLE…
@@ -81,7 +86,7 @@
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, describe, rename, tag, link, block and unblock.
+reject, review, retire, describe, rename, tag, link, block and unblock.
 -- ends a text's options: every word after it is the text (`kb comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).

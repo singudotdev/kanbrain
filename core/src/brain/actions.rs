@@ -5,7 +5,7 @@ use crate::api::ApiError;
 use crate::export;
 use crate::model::{
     Asked, Author, Comment, DecisionState, Kind, RepoLink, Status, Task, now, one_line, sanitize_comment,
-    sanitize_description,
+    sanitize_description, today,
 };
 use crate::projects;
 use anyhow::Result;
@@ -43,6 +43,63 @@ impl Brain {
             Kind::Task => Ok(index),
             kind => Err(ApiError::NotATask(id, kind)),
         }
+    }
+
+    /// The index of the note with this id; tasks and decisions are refused, since only notes go stale.
+    fn note_index(&self, id: u32) -> Result<usize, ApiError> {
+        let index = self.index_of(id)?;
+        match self.tasks[index].kind {
+            Kind::Note => Ok(index),
+            kind => Err(ApiError::NotANote(id, kind)),
+        }
+    }
+
+    /// Marks note `id` as checked today: it still holds, so it isn't stale for another
+    /// [`STALE_AFTER_DAYS`](crate::model::STALE_AFTER_DAYS) days. Returns whether anything changed (it wasn't already
+    /// reviewed today).
+    pub fn review(&mut self, id: u32) -> Result<bool> {
+        let index = self.note_index(id)?;
+        let today = today();
+        let task = &mut self.tasks[index];
+        if task.reviewed == Some(today) {
+            return Ok(false);
+        }
+        task.reviewed = Some(today);
+        self.store.save(task)?;
+        Ok(true)
+    }
+
+    /// Retires note `id` as of today, as no longer true, so `context` leaves it out; `replaced_by` names the note that
+    /// took its place. Retiring a note again keeps its first day. Returns whether anything changed.
+    pub fn retire(&mut self, id: u32, replaced_by: Option<u32>) -> Result<bool> {
+        let index = self.note_index(id)?;
+        let task = &mut self.tasks[index];
+        let mut changed = task.retired.is_none();
+        task.retired.get_or_insert_with(today);
+        if replaced_by.is_some() && task.replaced_by != replaced_by {
+            task.replaced_by = replaced_by;
+            changed = true;
+        }
+        if changed {
+            self.store.save(task)?;
+        }
+        Ok(changed)
+    }
+
+    /// Creates `new`, a note, as the replacement of note `old`: `old` is retired, says by which note, and is linked to
+    /// it. Returns the new note's id. Nothing is written when `old` or `new` can't be.
+    pub fn replace(&mut self, old: u32, mut new: NewEntry) -> Result<u32> {
+        self.note_index(old)?;
+        if new.kind != Kind::Note {
+            anyhow::bail!("a note's replacement is a note");
+        }
+        if !new.links.contains(&old) {
+            new.links.push(old);
+        }
+        let id = self.add(new)?;
+        self.retire(old, Some(id))?;
+        self.push_comment(old, &format!("Replaced by #{id}."), Said::Comment)?;
+        Ok(id)
     }
 
     /// Moves a task to `status`, recording when. `doing` starts its clock; for a person, it's refused while
@@ -224,6 +281,8 @@ impl Brain {
         };
         entry.unknown.links.clear();
         entry.unknown.blocked_by.clear();
+        // Its ids are this brain's: the note that replaced it stays here.
+        entry.replaced_by = None;
         to.store.save(&mut entry)?;
         let new_id = entry.id;
         to.tasks.push(entry);

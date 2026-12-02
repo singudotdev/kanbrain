@@ -4,7 +4,9 @@
 
 use super::text::{head, state_note};
 use crate::brain::Brain;
-use crate::model::{Asked, Comment, DecisionState, Kind, Status, Task, fmt_age, fmt_clock, infallible, now, wait_link};
+use crate::model::{
+    Asked, Comment, DecisionState, Kind, Status, Task, fmt_age, fmt_clock, infallible, now, today, wait_link,
+};
 use crate::projects::ProjectInfo;
 use std::fmt::Write;
 
@@ -51,7 +53,8 @@ impl Brain {
         done.sort_by_key(|t| std::cmp::Reverse(t.status_since()));
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
         self.section(out, "Decisions", &self.newest(|t| t.kind == Kind::Decision), SECTION_LIMIT)?;
-        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note), SECTION_LIMIT)
+        // Retired notes are no longer true: left out, so an agent doesn't act on them.
+        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)
     }
 
     /// `  related: #12 title · #94 title · +2 more`: the notes and decisions in force linked to `task`, which is
@@ -60,7 +63,10 @@ impl Brain {
         let related: Vec<&Task> = self
             .related(task.id)
             .into_iter()
-            .filter(|t| t.kind == Kind::Note || (t.kind == Kind::Decision && t.decision == DecisionState::Accepted))
+            .filter(|t| {
+                (t.kind == Kind::Note && !t.is_retired())
+                    || (t.kind == Kind::Decision && t.decision == DecisionState::Accepted)
+            })
             .collect();
         if related.is_empty() {
             return Ok(());
@@ -115,6 +121,7 @@ impl Brain {
         }
         writeln!(out, "## {title}\n")?;
         let now = now();
+        let today = today();
         for task in tasks.iter().take(limit) {
             out.push_str("- ");
             head(out, task)?;
@@ -123,6 +130,9 @@ impl Brain {
             }
             if let Some(note) = state_note(task) {
                 write!(out, " · {note}")?;
+            }
+            if let Some(since) = task.stale_since(today) {
+                write!(out, " · not reviewed since {since}")?;
             }
             out.push('\n');
             if let Some(url) = task.waiting() {

@@ -779,3 +779,87 @@ fn loading_drops_blockers_deleted_by_hand() {
     assert_eq!(f.brain.task(1).unwrap().blocked_by, [2]);
     assert_eq!(f.reloaded()[0].blocked_by, [2], "and the file is fixed");
 }
+
+/// A note, and a task and a decision beside it.
+fn note_fixture() -> Fixture {
+    let mut note = Task::new(1, "Redis is on 6379".into(), now());
+    note.kind = Kind::Note;
+    let mut decision = Task::new(3, "Use Redis".into(), now());
+    decision.kind = Kind::Decision;
+    Fixture::new(vec![note, Task::new(2, "A task".into(), now()), decision])
+}
+
+#[test]
+fn a_note_is_reviewed_today_once() {
+    let mut fixture = note_fixture();
+    assert!(fixture.brain.review(1).unwrap());
+    let today = crate::model::today();
+    assert_eq!(fixture.reloaded()[0].reviewed, Some(today));
+    assert!(!fixture.brain.review(1).unwrap(), "nothing changed the second time");
+    // A review of another day is moved to today.
+    fixture.brain.tasks.iter_mut().find(|t| t.id == 1).unwrap().reviewed = today.yesterday().ok();
+    assert!(fixture.brain.review(1).unwrap());
+    assert_eq!(fixture.brain.entry(1).unwrap().reviewed, Some(today));
+    for id in [2, 3] {
+        assert!(matches!(error(fixture.brain.review(id)), ApiError::NotANote(i, _) if i == id));
+        assert!(matches!(error(fixture.brain.retire(id, None)), ApiError::NotANote(i, _) if i == id));
+    }
+    assert!(matches!(error(fixture.brain.review(9)), ApiError::NotFound(9)));
+    assert_eq!(fixture.reloaded()[1].reviewed, None, "the task is as it was");
+}
+
+#[test]
+fn a_note_is_retired_on_its_first_day_and_says_what_replaced_it() {
+    let mut fixture = note_fixture();
+    assert!(fixture.brain.retire(1, None).unwrap());
+    let today = crate::model::today();
+    let note = &fixture.reloaded()[0];
+    assert_eq!((note.retired, note.replaced_by), (Some(today), None));
+    assert!(!fixture.brain.retire(1, None).unwrap(), "already retired: nothing changed");
+    fixture.brain.tasks.iter_mut().find(|t| t.id == 1).unwrap().retired = today.yesterday().ok();
+    assert!(fixture.brain.retire(1, Some(4)).unwrap(), "now it's replaced by one");
+    let note = &fixture.reloaded()[0];
+    assert_eq!((note.retired, note.replaced_by), (today.yesterday().ok(), Some(4)), "its first day kept");
+    assert!(!fixture.brain.retire(1, Some(4)).unwrap());
+}
+
+#[test]
+fn a_replacement_retires_the_note_and_links_both() {
+    let mut fixture = note_fixture();
+    let new = NewEntry { kind: Kind::Note, title: "Redis is on 6380".into(), ..NewEntry::default() };
+    let id = fixture.brain.replace(1, new).unwrap();
+    assert_eq!(id, 4);
+    let tasks = fixture.reloaded();
+    let (old, new) = (&tasks[0], &tasks[3]);
+    assert_eq!((old.retired, old.replaced_by), (Some(crate::model::today()), Some(4)));
+    assert_eq!(old.comments.len(), 1);
+    assert_eq!(old.comments[0].body, "Replaced by #4.");
+    assert_eq!((new.retired, new.replaced_by), (None, None));
+    assert!(fixture.brain.are_related(1, 4));
+    // Linked once even when asked to link it too.
+    let again = NewEntry { kind: Kind::Note, title: "Redis again".into(), links: vec![1], ..NewEntry::default() };
+    let id = fixture.brain.replace(1, again).unwrap();
+    assert_eq!(fixture.brain.entry(id).unwrap().links, [1]);
+}
+
+#[test]
+fn a_replacement_is_a_note_for_a_note_and_nothing_is_written_otherwise() {
+    let mut fixture = note_fixture();
+    let new = |kind| NewEntry { kind, title: "x".into(), ..NewEntry::default() };
+    assert!(matches!(error(fixture.brain.replace(2, new(Kind::Note))), ApiError::NotANote(2, _)));
+    assert!(matches!(error(fixture.brain.replace(9, new(Kind::Note))), ApiError::NotFound(9)));
+    let refused = fixture.brain.replace(1, new(Kind::Decision)).unwrap_err().to_string();
+    assert_eq!(refused, "a note's replacement is a note");
+    assert_eq!(fixture.reloaded().len(), 3, "no entry was added");
+    assert_eq!(fixture.reloaded()[0].retired, None);
+}
+
+#[test]
+fn a_note_moved_to_another_brain_loses_the_id_of_its_replacement() {
+    let mut from = note_fixture();
+    let mut to = Fixture::with_titles(&[]);
+    from.brain.retire(1, Some(2)).unwrap();
+    let id = from.brain.move_to(1, &mut to.brain).unwrap();
+    let moved = to.brain.entry(id).unwrap();
+    assert_eq!((moved.replaced_by, moved.retired), (None, Some(crate::model::today())));
+}

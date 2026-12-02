@@ -112,7 +112,8 @@ The user follows them live on a kanban board: keep it showing what you're doing 
 - Notes: what you learned that neither the code nor the task says and the next session would otherwise rediscover
   (a cause you traced, a constraint, a trap, how something really behaves). Before you finish a task, if you
   learned one: `add --note --link ID --body - TITLE`, what it is and how you know. A problem someone has to fix is
-  a task instead, in the repository that has to change.
+  a task instead, in the repository that has to change. A note `context` marks `not reviewed since DATE`: `review ID`
+  if it still holds, `retire ID WHY` if it no longer does (`add --note --replaces ID` for its replacement).
 - Always base what you do and write on official documentation: that of the language, library, tool or API, at the
   version this repository pins (its manifest or lockfile), never on memory or posts elsewhere. Whatever you write
   that rests on it (a description, decision, note or comment) links the page it rests on with a markdown link,
@@ -247,8 +248,8 @@ hand.
 
 | command | does |
 | --- | --- |
-| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done; decisions (an accepted one with what it decided, proposed and rejected ones marked); notes; outside a project, also how to use the commands |
-| `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] TITLE…` | creates an entry, prints `#id title (state)` |
+| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done; decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); outside a project, also how to use the commands |
+| `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
 | `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
@@ -260,6 +261,8 @@ hand.
 | `propose ID [--tag TAG]… [--link ID]… [--body TEXT\|-] TITLE…` | creates a proposed decision linked to task `ID`, which asks about it and is parked; prints both |
 | `accept ID [TEXT…\|-]` | accepts a decision, with why if given, and answers a question that names it (`#ID`) |
 | `reject ID TEXT…\|-` | rejects a decision, with why (needed), and answers a question that names it (`#ID`) |
+| `review ID` | marks note `ID` as checked today: it still holds, so `context` stops marking it `· not reviewed since DATE` for another 90 days |
+| `retire ID [WHY…\|-]` | retires note `ID` as no longer true, with why as a comment: `context` leaves it out, and `show`, `search` and `--json` say it is retired |
 | `describe ID TEXT…\|-` | replaces the description |
 | `rename ID TITLE…` | replaces the title, and renames the entry's file after it |
 | `tag ID +TAG\|-TAG…` | adds tags to an entry (`+TAG`) or removes them (`-TAG`), in order; a word may name several (`+ui,bug`) |
@@ -280,7 +283,7 @@ task tagged `ui`, a `rename` to the same title) succeed and say so on stderr, su
 ## JSON
 
 For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `tag`, `link`, `block`, `unblock`, `ask`,
-`propose`, `accept` and `reject` print the entry as one line of JSON with `--json` (shown here spread out):
+`propose`, `accept`, `reject`, `review` and `retire` print the entry as one line of JSON with `--json` (shown here spread out):
 
 ```json
 {
@@ -305,9 +308,12 @@ as `links` and `repo_links` name entries), `"blocked": true` while any of them i
 the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). Fields without a value are left out: `status` for notes and
 decisions, the links and blockers, `blocked`, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); a parked task with a
+`linked_from` and `repo_linked_from` link to it. Fields without a value are left out: `status` for notes and
+decisions, the four links, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
+comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
 it and `"question": true` when it's one. A change in `activity` says what it `changed` (`title`, `tags`, `related` or
 `description`), with `from` and `to` for a title and what was `added` and `removed` for the others (related entries
 as `- links:` writes them, strings: `"5"`, `"web#1"`), and
 `"author": "agent"` when an agent made it. `search --json`, `list --json` and `tag OLD NEW --json` print every match (every entry renamed) as
-`{ id, kind, title, status, decision, asked, tags }`, all on one line.
+`{ id, kind, title, status, decision, asked, retired, tags }`, all on one line.
