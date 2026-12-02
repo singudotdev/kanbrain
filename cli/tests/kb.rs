@@ -106,6 +106,18 @@ fn archived_tasks_leave_the_lists_and_stay_findable() {
 }
 
 #[test]
+fn init_all_brings_every_registered_repository_up_to_date() {
+    let (central, repo) = (tempdir(), tempdir());
+    ok(&kb(repo.path(), central.path(), &["init", "demo"], ""));
+    let settings = repo.path().join(".claude/settings.local.json");
+    let full = std::fs::read_to_string(&settings).unwrap();
+    std::fs::write(&settings, full.replace("kb hook tool", "date")).unwrap();
+    let said = ok(&kb(repo.path(), central.path(), &["init", "--all"], ""));
+    assert!(!said.is_empty(), "it says what it changed");
+    assert!(std::fs::read_to_string(&settings).unwrap().contains("\"kb hook tool\""), "the hook is back");
+}
+
+#[test]
 fn context_brings_a_projects_hooks_up_to_date() {
     let (central, repo) = (tempdir(), tempdir());
     let run = |args: &[&str]| kb(repo.path(), central.path(), args, "");
@@ -227,6 +239,20 @@ fn an_empty_stdin_for_a_dash_is_refused_and_overwrites_nothing() {
     }
     assert!(ok(&run(&["show", "1"], "")).contains("keep me"));
     assert!(ok(&run(&["project"], "")).contains("An online shop."));
+}
+
+#[test]
+fn await_says_on_stderr_when_nothing_changed() {
+    let (central, dir) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(dir.path(), central.path(), args, "");
+    ok(&run(&["add", "--start", "Fix login"]));
+    let url = "https://github.com/o/r/pull/1";
+    let first = run(&["await", "1", url]);
+    ok(&first);
+    assert!(first.stderr.is_empty(), "a change says nothing more");
+    let same = run(&["await", "1", url]);
+    ok(&same);
+    assert_eq!(String::from_utf8_lossy(&same.stderr), "#1 was already so: nothing changed\n");
 }
 
 #[test]

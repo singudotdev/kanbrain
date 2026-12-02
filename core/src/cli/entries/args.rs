@@ -145,7 +145,7 @@ pub(super) fn replaced_id(word: Option<String>) -> Result<u32> {
 pub(super) fn propose_args(args: &mut Vec<String>) -> Result<EntryCommand> {
     let id = first_id(args)?;
     let decision = AddArgs::parse(args.drain(..), "propose needs the decision's title")?;
-    if decision.kind != Kind::Task || decision.start || decision.replaces.is_some() {
+    if decision.kind != Kind::Task || decision.start {
         bail!("propose makes a decision: leave out --note, --decision, --start and --replaces");
     }
     Ok(EntryCommand::Propose(id, decision))

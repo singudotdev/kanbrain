@@ -91,6 +91,9 @@ fn ids_text_and_stdin() {
     assert_eq!(link("unblock"), EntryCommand::Unblock(4, by, repo_by));
     assert!(error(&["block", "2"]).contains("block needs the ids of the tasks that block it"));
     assert!(error(&["unblock", "2"]).contains("unblock needs the ids"));
+    assert_eq!(parse(&["block", "4", "5"]).unwrap().command, EntryCommand::Block(4, vec![5], vec![]), "ids only");
+    let api = vec![RepoLink { repo: "api".into(), id: 2 }];
+    assert_eq!(parse(&["unblock", "4", "api#2"]).unwrap().command, EntryCommand::Unblock(4, vec![], api));
     assert!(error(&["block", "2", "abc"]).contains("`abc` isn't an entry id"));
     assert!(error(&["add", "--link", "foo", "title"]).contains("`foo` isn't an entry id"));
 }
@@ -311,6 +314,7 @@ fn questions_proposals_and_verdicts() {
     };
     assert_eq!((decision.title.as_str(), decision.body), ("Use Redis", Some(Text::Stdin)));
     assert!(parse(&["propose", "4", "--note", "x"]).is_err(), "it's a decision");
+    assert!(parse(&["propose", "4", "--start", "x"]).unwrap_err().to_string().contains("leave out --note"));
     assert_eq!(parse(&["accept", "9"]).unwrap().command, EntryCommand::Resolve(9, DecisionState::Accepted, None));
     assert_eq!(
         parse(&["reject", "9", "too", "costly"]).unwrap().command,
@@ -613,6 +617,9 @@ fn add_replaces_a_note_by_id_and_only_for_a_note() {
 #[test]
 fn archive_takes_ids_or_its_rule() {
     use jiff::SignedDuration;
+    let said = |args: &[&str]| parse(args).unwrap_err().to_string();
+    assert!(said(&["archive", "--after"]).contains("--after needs an age"));
+    assert!(said(&["archive", "--soon"]).contains("unknown archive option `--soon`"));
     let days = |n: i64| SignedDuration::from_hours(n * 24);
     assert_eq!(parse(&["archive", "3", "#4", "3"]).unwrap().command, EntryCommand::Archive(vec![3, 4]));
     assert_eq!(parse(&["unarchive", "5"]).unwrap().command, EntryCommand::Unarchive(vec![5]));

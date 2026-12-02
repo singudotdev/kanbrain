@@ -614,6 +614,32 @@ fn show_and_json_say_what_blocks_a_task_and_what_it_blocks() {
 }
 
 #[test]
+fn blockers_from_several_other_repositories_are_each_read_from_their_own() {
+    use crate::projects;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let dirs: Vec<_> = ["api", "web", "docs"].iter().map(|name| code.path().join(name).join(".brain")).collect();
+    for dir in &dirs {
+        std::fs::create_dir_all(dir).unwrap();
+        projects::register(central.path(), "shop", dir).unwrap();
+        projects::write_repo_card(
+            dir,
+            &projects::RepoCard { project: "shop".into(), repo: None, notes: String::new() },
+        )
+        .unwrap();
+    }
+    let open = |dir: &std::path::Path| Brain::open_in(Store::at(dir).unwrap(), central.path()).unwrap();
+    let api = open(&dirs[0]).add(new(Kind::Task, "expose the total")).unwrap();
+    let docs = open(&dirs[2]).add(new(Kind::Task, "document the total")).unwrap();
+    let mut web = open(&dirs[1]);
+    let cart = web.add(new(Kind::Task, "show the total")).unwrap();
+    let by = [RepoLink { repo: "api".into(), id: api }, RepoLink { repo: "docs".into(), id: docs }];
+    assert!(web.block(cart, &[], &by).unwrap());
+    let blockers = web.blockers(web.entry(cart).unwrap());
+    let titles: Vec<_> = blockers.iter().map(|b| b.title.clone()).collect();
+    assert_eq!(titles, [Some("expose the total".to_string()), Some("document the total".to_string())]);
+}
+
+#[test]
 fn tasks_are_blocked_by_tasks_of_other_repositories_of_the_project() {
     use crate::projects;
     let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -819,6 +845,8 @@ fn archived_tasks_are_out_of_the_context_but_found_and_marked() {
     brain.archive(&[old]).unwrap();
     let context = brain.context_markdown();
     assert!(context.contains("Shipped lexer") && !context.contains("Shipped parser"), "{context}");
+    assert_eq!(line(brain.entry(old).unwrap()), format!("#{old} Shipped parser (done, archived)"));
+    assert_eq!(line(brain.entry(lately).unwrap()), format!("#{lately} Shipped lexer (done)"));
     let found = brain.search_text("shipped");
     assert!(found.contains(&format!("- #{old} Shipped parser (done, archived)")), "{found}");
     assert!(found.contains(&format!("- #{lately} Shipped lexer (done)\n")), "{found}");

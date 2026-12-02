@@ -483,3 +483,13 @@ fn settings_are_read_written_and_taken_away_with_the_last() {
     let (tasks, skipped) = store.load_entries().unwrap();
     assert!(tasks.is_empty() && skipped.is_empty(), "the settings file is no entry");
 }
+
+#[test]
+fn settings_that_cant_be_read_or_taken_away_are_an_error_not_none_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path()).unwrap();
+    // A folder where the file should be: not a missing file.
+    fs::create_dir(dir.path().join("settings")).unwrap();
+    assert!(store.load_settings().is_err());
+    assert!(store.save_settings(&Settings::default()).is_err());
+}

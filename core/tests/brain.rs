@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::api::ApiError;
-use crate::model::{Changed, Session, now};
+use crate::model::{Changed, RepoLink, Session, now};
 use jiff::SignedDuration;
 use tempfile::TempDir;
 
@@ -769,6 +769,18 @@ fn deleting_a_task_frees_the_tasks_it_blocked_and_moving_one_drops_its_blockers(
     f.brain.move_to(3, &mut to.brain).unwrap();
     let moved = &to.reloaded()[1];
     assert!(moved.blocked_by.is_empty() && moved.unknown.blocked_by.is_empty(), "named #2 here, nowhere there");
+}
+
+#[test]
+fn moving_a_task_leaves_its_links_and_blockers_in_other_repositories_behind() {
+    let mut task = Task::new(1, "feature".into(), now());
+    task.repo_links = vec![RepoLink { repo: "api".into(), id: 4 }];
+    task.repo_blocked_by = vec![RepoLink { repo: "api".into(), id: 4 }];
+    let mut from = Fixture::new(vec![task]);
+    let mut to = Fixture::with_titles(&["there"]);
+    from.brain.move_to(1, &mut to.brain).unwrap();
+    let moved = to.brain.task(2).unwrap();
+    assert!(moved.repo_links.is_empty() && moved.repo_blocked_by.is_empty(), "{moved:?}");
 }
 
 #[test]

@@ -27,3 +27,11 @@ fn other_states_are_as_they_were() {
     decision.decision = DecisionState::Rejected;
     assert_eq!(state_label(&decision, date(2030, 1, 1)), Some(("Rejected", theme::RED)));
 }
+
+#[test]
+fn a_state_pill_is_drawn_only_for_an_entry_with_a_state() {
+    let mut note = note();
+    assert!(state_pill(&Task::new(2, "t".into(), note.created)).is_none(), "a plain task says nothing");
+    note.retired = Some(date(2026, 12, 1));
+    assert!(state_pill(&note).is_some(), "a retired note does");
+}

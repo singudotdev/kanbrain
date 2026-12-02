@@ -2337,6 +2337,24 @@ fn the_done_column_offers_archived_tasks_only_when_there_are_some(cx: &mut gpui:
 }
 
 #[gpui::test]
+fn the_list_layout_offers_archived_tasks_at_the_end_of_the_done_section(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["one", "two"]);
+    cx.simulate_resize(gpui::size(px(1400.), px(3000.)));
+    view.update(cx, |view, cx| {
+        for id in 1..=2 {
+            view.board.brain_mut(0).set_status(id, Status::Done).unwrap();
+        }
+        view.board.brain_mut(0).archive(&[1]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("v");
+    next_frames(cx);
+    let button = cx.debug_bounds("archived").expect("an archived task: a button to show it");
+    let done = cx.debug_bounds("collapse done").expect("the done section's header is drawn");
+    assert!(button.top() > done.bottom(), "under the done section's header, not another's");
+}
+
+#[gpui::test]
 fn the_list_layout_hints_only_at_empty_sections(cx: &mut gpui::TestAppContext) {
     let (_view, cx, _dir) = window(cx, &["a"]);
     cx.simulate_keystrokes("v");
