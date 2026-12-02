@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- Kanban app: the project filter lists each project's repositories under it also when it has only one (`kanbrain`,
+  then `kanbrain/core`), so a repository can be picked by name; cards and the other lists still say just `kanbrain`.
+
 ## [0.7.5] - 2026-12-02
 
 ### Added

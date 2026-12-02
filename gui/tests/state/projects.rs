@@ -142,7 +142,7 @@ fn every_project_shows_and_the_scope_filters_them() {
         titles
     };
     let scopes: Vec<String> = board.scopes().into_iter().map(|(_, name)| name).collect();
-    assert_eq!(scopes, ["All", "Central", "shop", "shop/api", "shop/web", "blog"]);
+    assert_eq!(scopes, ["All", "Central", "shop", "shop/api", "shop/web", "blog", "blog/blog"]);
     assert_eq!(titles(&board), ["checkout", "post", "rate limit", "renew passport"]);
     assert_eq!(board.source_label(1), Some("shop/api"), "cards say where they're from");
 
