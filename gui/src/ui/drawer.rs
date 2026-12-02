@@ -16,7 +16,7 @@ use gpui::{
 };
 use kanbrain_core::model::{
     Activity, Asked, Author, Comment, DecisionState, Kind as EntryKind, StatusChange, Task, ThreadItem, counted,
-    fmt_age, fmt_clock, fmt_dur, now,
+    fmt_age, fmt_clock, fmt_dur, now, wait_link,
 };
 use kanbrain_core::period::{Period, Unit};
 
@@ -137,6 +137,7 @@ pub fn draw(board: &Board, key: Key, task: &Task, scroll: &ScrollHandle, cx: &mu
         .p_4()
         .child(heading(board, key, task, cx))
         .children(asked_block(board, key, task, cx))
+        .children(waiting_block(board, key, task, cx))
         .children(task.is_task().then(|| status_block(board, key, task, cx)))
         .children(blocked_block(board, key, cx))
         .children(task.is_task().then(|| time_block(board, key, task, cx)))
@@ -270,6 +271,23 @@ fn asked_block(board: &Board, key: Key, task: &Task, cx: &mut Context<BrainView>
                 .child(dim_small(format!("Answered {}: the agent picks it up from here.", when(answer.created)))),
         ),
     }
+}
+
+/// What a task waits on, a pull request, as a link to open: `kb await` records it, and nothing checks it.
+fn waiting_block(board: &Board, key: Key, task: &Task, cx: &mut Context<BrainView>) -> Option<Div> {
+    let url = task.waiting()?;
+    let mut text = Selectable::new(board, region(key, "waiting"));
+    let body = markdown::render(
+        "waiting",
+        &format!("Waiting on {}", wait_link(url)),
+        markdown::written_in(board, key.src),
+        &mut text,
+        cx,
+    );
+    Some(
+        text.finish(div().p_3().rounded_md().border_1().border_color(rgb(BORDER)).child(body), cx)
+            .debug_selector(move || format!("drawer waiting {}/{}", key.src, key.id)),
+    )
 }
 
 /// Who wrote a comment or made a change, for people: "An agent" or "You".

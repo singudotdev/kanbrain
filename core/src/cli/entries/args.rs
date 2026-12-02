@@ -88,6 +88,16 @@ pub(super) fn new_title(words: Vec<String>) -> Result<String> {
     Ok(title)
 }
 
+/// `await`'s arguments: an id, then the page's URL, or `--clear` for none.
+pub(super) fn await_command(args: &mut Vec<String>) -> Result<super::EntryCommand> {
+    let id = first_id(args)?;
+    match <[String; 1]>::try_from(std::mem::take(args)) {
+        Ok([flag]) if flag == "--clear" => Ok(super::EntryCommand::Await(id, None)),
+        Ok([url]) => Ok(super::EntryCommand::Await(id, Some(url))),
+        Err(_) => bail!("await takes an id, then the URL of the pull request or --clear"),
+    }
+}
+
 /// The first argument as an entry id (`12` or `#12`).
 pub(super) fn first_id(args: &mut Vec<String>) -> Result<u32> {
     if args.is_empty() {

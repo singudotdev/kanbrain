@@ -304,6 +304,22 @@ impl Brain {
         Ok(!related)
     }
 
+    /// Records that task `id` waits on the page at `url` (a pull request, usually), or with `None` that it no longer
+    /// does. Nothing is fetched: whoever reads it checks the page. Returns whether anything changed.
+    pub fn set_waits_on(&mut self, id: u32, url: Option<&str>) -> Result<bool> {
+        let index = self.task_index(id)?;
+        if let Some(url) = url {
+            crate::model::check_wait_url(url).map_err(anyhow::Error::msg)?;
+        }
+        let url = url.map(str::to_string);
+        if self.tasks[index].waits_on == url {
+            return Ok(false);
+        }
+        self.tasks[index].waits_on = url;
+        self.store.save(&mut self.tasks[index])?;
+        Ok(true)
+    }
+
     /// Replaces the description, logging that it changed. Returns whether `##` headings had to become `###`.
     pub fn set_description(&mut self, id: u32, text: &str) -> Result<bool> {
         let index = self.index_of(id)?;

@@ -44,6 +44,9 @@
   kb wait ID [--timeout MINUTES]
                block until a person answers what task ID waits on (or decision ID is accepted or
                rejected), then print the answer; gives up after 8 minutes (0: never)
+  kb await ID URL|--clear
+               record that a task waits on a pull request (or issue) at URL, which `context` and `show`
+               name until it's done; kb checks nothing: whoever reads it looks at the page
   kb propose ID [--tag TAG]… [--link ID]… [--body TEXT|-] TITLE…
                propose a decision for a task: linked to it, which asks about it and is parked
   kb accept ID [TEXT…|-]

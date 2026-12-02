@@ -131,6 +131,7 @@ Raised to 30s, monitoring.
 | `- decision:` | decisions only: `proposed` (waiting for a person to accept or reject it) or `rejected`. Without it a decision is accepted, in force |
 | `- tags:` | comma or space separated, may be empty |
 | `- blocked by:` | ids of the tasks this one waits for, e.g. `3, web#4` (`web#4` is task 4 of the project's `web` repository); only written when there are any, and only on the blocked task: what a task blocks is worked out from the others. The task is blocked while any of them isn't done. Older versions keep the line as an unknown key and write it back |
+| `- waits on:` | tasks only: the URL of the pull request (or issue) the task waits on, set by `kb await`; only written while it waits. Shown as `waiting on [PR #12](URL)` until the task is done; nothing checks it |
 | `- links:` | ids of related entries, e.g. `3, 12`; only written when there are links. Ids are shared by tasks, notes and decisions. `shop-api#3` is entry 3 of the project's `shop-api` repository |
 | `- created:` | creation time |
 | `## Description` | free text about the task, kept as is. Edit it with `m` in the kanban app |

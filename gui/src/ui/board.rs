@@ -11,7 +11,7 @@ use gpui::{
     Axis, ClickEvent, Context, Div, ElementId, FontWeight, Pixels, ScrollHandle, SharedString, Stateful, Window, div,
     prelude::*, px, rgb,
 };
-use kanbrain_core::model::{Asked, Status, Task, counted, fmt_age, fmt_clock, fmt_dur, now};
+use kanbrain_core::model::{Asked, Status, Task, counted, fmt_age, fmt_clock, fmt_dur, now, wait_label};
 use std::path::PathBuf;
 
 /// Characters of a card's title, and of the question it waits on, shown before they're cut at a word's end: about
@@ -355,6 +355,11 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
             )
         })
         .children(asked(task).map(|d| d.mt_1p5().debug_selector(move || format!("asked {}/{}", key.src, key.id))))
+        .children(task.waiting().map(|url| {
+            dim_small(format!("waiting on {}", wait_label(url)))
+                .mt_1p5()
+                .debug_selector(move || format!("waiting {}/{}", key.src, key.id))
+        }))
         .child(footer.mt_1p5())
 }
 

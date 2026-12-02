@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "comment",
     "ask",
     "wait",
+    "await",
     "propose",
     "accept",
     "reject",
@@ -46,7 +47,7 @@ const COMMANDS: &[&str] = &[
 /// The commands whose first argument is an entry's id; `link`, `block` and `unblock` take more after it. `tag` is
 /// apart: the id, then signed tags.
 const BY_ID: &str =
-    "show start park done todo comment ask wait propose accept reject describe rename link block unblock";
+    "show start park done todo comment ask wait await propose accept reject describe rename link block unblock";
 
 named_enum! {
     /// A shell `completions` writes a script for.
@@ -191,6 +192,7 @@ complete -c {program} -n '_{function}_using init' -l all -d 'in every registered
 complete -c {program} -n '_{function}_using init' -l repo -x
 complete -c {program} -n '_{function}_using deinit' -l purge
 complete -c {program} -n '_{function}_using wait' -l timeout -x
+complete -c {program} -n '_{function}_using await' -l clear
 complete -c {program} -n '_{function}_using completions' -a '{shells}'
 "#,
             words = fish_words(&function),

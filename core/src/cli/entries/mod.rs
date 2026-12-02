@@ -14,7 +14,7 @@ use crate::brain::{Brain, NewEntry};
 use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_tags};
 use crate::store;
 use anyhow::{Context, Result, bail};
-use args::{block_args, first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
+use args::{await_command, block_args, first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
 use project::{project_args, run_project};
 use show::{print_entry, print_search};
 use std::io::Read;
@@ -49,6 +49,9 @@ pub const USAGE: &str = "\
   wait ID [--timeout MINUTES]
             block until a person answers what task ID waits on (or decision ID is accepted or
             rejected), then print the answer; gives up after 8 minutes (0: never)
+  await ID URL|--clear
+            record that a task waits on a pull request (or issue) at URL, which `context` and `show`
+            name until it's done; kb checks nothing: whoever reads it looks at the page
   propose ID [--tag TAG]… [--link ID]… [--body TEXT|-] TITLE…
             propose a decision for a task: linked to it, which asks about it and is parked
   accept ID [TEXT…|-]
@@ -110,6 +113,9 @@ pub enum EntryCommand {
     /// `wait ID [--timeout MINUTES]`: block until a person answers, or the time is up (`None`: never).
     #[non_exhaustive]
     Wait(u32, Option<Duration>),
+    /// `await ID URL|--clear`: the page (a pull request) the task waits on, or none.
+    #[non_exhaustive]
+    Await(u32, Option<String>),
     /// `propose ID … TITLE…`: a proposed decision for the task.
     #[non_exhaustive]
     Propose(u32, AddArgs),
@@ -236,6 +242,7 @@ impl EntryArgs {
             | EntryCommand::Search(..)
             | EntryCommand::SetStatus(..)
             | EntryCommand::Wait(..)
+            | EntryCommand::Await(..)
             | EntryCommand::Rename(..)
             | EntryCommand::Tag(..)
             | EntryCommand::RenameTag(..)
@@ -294,6 +301,7 @@ impl EntryArgs {
                 let id = first_id(&mut rest)?;
                 EntryCommand::Wait(id, wait_timeout(&mut rest)?)
             }
+            ("await", None) => await_command(&mut rest)?,
             ("propose", None) => {
                 let id = first_id(&mut rest)?;
                 let decision = AddArgs::parse(rest.drain(..), "propose needs the decision's title")?;
@@ -365,7 +373,8 @@ impl EntryArgs {
             EntryCommand::Comment(id, _)
             | EntryCommand::Ask(id, _)
             | EntryCommand::Describe(id, _)
-            | EntryCommand::Wait(id, _) => Some(id),
+            | EntryCommand::Wait(id, _)
+            | EntryCommand::Await(id, _) => Some(id),
             EntryCommand::SetStatus(id, status) if status != Status::Doing => Some(id),
             _ => None,
         }
@@ -399,6 +408,13 @@ impl EntryArgs {
             }
             EntryCommand::Wait(..) if json => bail!("wait prints the answer as text only"),
             EntryCommand::Wait(id, timeout) => return wait(&brain, id, timeout),
+            EntryCommand::Await(id, url) => {
+                // On stderr, so stdout stays the entry's line for scripts.
+                if !brain.set_waits_on(id, url.as_deref())? {
+                    eprintln!("#{id} was already so: nothing changed");
+                }
+                id
+            }
             EntryCommand::Propose(task, args) => {
                 let decision = brain.propose(task, args.into_new_entry()?)?;
                 if !json {

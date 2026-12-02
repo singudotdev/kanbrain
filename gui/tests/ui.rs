@@ -3104,3 +3104,22 @@ fn a_card_and_the_details_show_what_blocks_a_task_until_it_is_done(cx: &mut gpui
     assert!(cx.debug_bounds("blocked 0/2").is_none(), "its blocker is done: no lock");
     assert!(cx.debug_bounds("blocker 0/1").is_some(), "though the details still say what it waited for");
 }
+
+#[gpui::test]
+fn a_card_and_its_drawer_name_the_pull_request_a_task_waits_on(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["Ship it"]);
+    assert!(cx.debug_bounds("waiting 0/1").is_none(), "nothing awaited yet");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).set_waits_on(1, Some("https://github.com/o/r/pull/12")).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("waiting 0/1").is_some(), "it's on its card");
+    assert!(cx.debug_bounds("drawer waiting 0/1").is_none(), "the drawer is closed");
+    view.update(cx, |view, cx| {
+        view.board.open_entry(crate::state::Key::new(0, 1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("drawer waiting 0/1").is_some(), "and in its drawer");
+}

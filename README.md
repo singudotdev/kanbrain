@@ -139,6 +139,7 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |
+| `kb await ID URL\|--clear` | record the pull request a task waits on (or clear it); `kb` checks nothing, `context` reminds the agent to |
 | `kb propose ID [--body TEXT\|-] TITLE` | propose a decision for a task, for the user to accept or reject |
 | `kb accept ID [TEXT]` / `kb reject ID TEXT` | accept or reject a decision, which answers the tasks waiting on it |
 | `kb describe ID TEXT` | replace the description |

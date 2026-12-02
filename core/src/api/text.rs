@@ -5,7 +5,9 @@
 
 use super::{ApiError, SearchFilter};
 use crate::brain::Brain;
-use crate::model::{Author, Comment, DecisionState, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now};
+use crate::model::{
+    Author, Comment, DecisionState, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now, wait_link,
+};
 use jiff::Timestamp;
 use std::fmt::Write;
 
@@ -116,6 +118,9 @@ impl Brain {
         writeln!(out, "{}", facts.join(" · "))?;
         if let Some(path) = &task.path {
             writeln!(out, "file: {}", path.display())?;
+        }
+        if let Some(url) = task.waiting() {
+            writeln!(out, "waiting on {}", wait_link(url))?;
         }
         if !task.description.trim().is_empty() {
             writeln!(out, "\n## Description\n\n{}", task.description.trim())?;

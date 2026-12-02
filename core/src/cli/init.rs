@@ -52,7 +52,8 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Work that goes through a pull
-  request is finished once every check has passed and it's merged; until then its task stays in Doing. Nothing is
+  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
+  `await ID URL` naming the PR (the next session's `context` reminds you to check it and `done` it). Nothing is
   `done` without its evidence commented first: the tests or checks run and their result, or what shows it works (a
   CI run's link, the output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it,
   saying what's left and how.

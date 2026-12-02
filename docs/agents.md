@@ -90,7 +90,8 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Work that goes through a pull
-  request is finished once every check has passed and it's merged; until then its task stays in Doing. Nothing is
+  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
+  `await ID URL` naming the PR (the next session's `context` reminds you to check it and `done` it). Nothing is
   `done` without its evidence commented first: the tests or checks run and their result, or what shows it works (a
   CI run's link, the output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it,
   saying what's left and how.
@@ -255,6 +256,7 @@ hand.
 | `comment ID TEXT…\|-` | adds a timestamped comment |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |
 | `wait ID [--timeout MINUTES]` | blocks until task `ID` no longer waits for an answer (or decision `ID` is accepted or rejected), reading the files every second; prints the answer, or that the task waits on nothing (never asked, or picked up since). Fails after 8 minutes without one (`--timeout`, or `KANBRAIN_WAIT_TIMEOUT`, in minutes; 0: never). No `--json` |
+| `await ID URL\|--clear` | records that a task waits on a pull request (or issue) at `URL` (`- waits on:` in its file), or with `--clear` that it no longer does; nothing is fetched. `context` and `show` name it (`waiting on [PR #12](URL)`) until the task is done, and `context` tells the agent to check it with whatever it has and `kb done` the task once merged; `--json` has `waits_on` |
 | `propose ID [--tag TAG]… [--link ID]… [--body TEXT\|-] TITLE…` | creates a proposed decision linked to task `ID`, which asks about it and is parked; prints both |
 | `accept ID [TEXT…\|-]` | accepts a decision, with why if given, and answers a question that names it (`#ID`) |
 | `reject ID TEXT…\|-` | rejects a decision, with why (needed), and answers a question that names it (`#ID`) |
