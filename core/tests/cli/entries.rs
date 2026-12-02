@@ -1,5 +1,6 @@
 use super::args::search_args;
 use super::project::project_text;
+use super::show::run_archive_rule;
 use super::wait::{Watch, minutes, read_for, settled};
 use super::*;
 use crate::api::ApiError;
@@ -527,4 +528,54 @@ fn the_agents_command_table_is_the_usage() {
     for row in rows.iter().filter(|&&row| row != "list notes decisions") {
         assert!(synopses.iter().any(|s| s == row), "`{row}`, in docs/agents.md's command table, isn't in the usage");
     }
+}
+
+#[test]
+fn archive_takes_ids_or_its_rule() {
+    use jiff::SignedDuration;
+    let days = |n: i64| SignedDuration::from_hours(n * 24);
+    assert_eq!(parse(&["archive", "3", "#4", "3"]).unwrap().command, EntryCommand::Archive(vec![3, 4]));
+    assert_eq!(parse(&["unarchive", "5"]).unwrap().command, EntryCommand::Unarchive(vec![5]));
+    assert_eq!(parse(&["archive"]).unwrap().command, EntryCommand::ArchiveRule(ArchiveRule::Show));
+    assert_eq!(
+        parse(&["archive", "--after", "30d"]).unwrap().command,
+        EntryCommand::ArchiveRule(ArchiveRule::After(days(30)))
+    );
+    assert_eq!(
+        parse(&["archive", "--after", "2w"]).unwrap().command,
+        EntryCommand::ArchiveRule(ArchiveRule::After(days(14)))
+    );
+    assert_eq!(parse(&["archive", "--after", "off"]).unwrap().command, EntryCommand::ArchiveRule(ArchiveRule::Off));
+    let bad: [&[&str]; 9] = [
+        &["archive", "--after"],
+        &["archive", "--after", "soon"],
+        &["archive", "--after", "0d"],
+        &["archive", "--after", "30d", "extra"],
+        &["archive", "--soon"],
+        &["archive", "x"],
+        &["archive", "3", "--after", "30d"],
+        &["unarchive"],
+        &["unarchive", "--after", "off"],
+    ];
+    for args in bad {
+        assert!(parse(args).is_err(), "{args:?}");
+    }
+}
+
+#[test]
+fn the_archive_rule_is_saved_and_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let saved = |dir: &std::path::Path| {
+        crate::store::Store::at(dir).unwrap().load_settings().unwrap().archive_after.map(crate::model::fmt_setting_age)
+    };
+    run_archive_rule(&mut brain, ArchiveRule::Show, false).unwrap();
+    assert_eq!(saved(dir.path()), None, "showing changes nothing");
+    run_archive_rule(&mut brain, ArchiveRule::After(SignedDuration::from_hours(30 * 24)), true).unwrap();
+    assert_eq!(saved(dir.path()).as_deref(), Some("30d"));
+    assert_eq!(brain.archive_after, Some(SignedDuration::from_hours(30 * 24)));
+    run_archive_rule(&mut brain, ArchiveRule::Off, false).unwrap();
+    assert_eq!(saved(dir.path()), None);
+    assert_eq!(brain.archive_after, None);
+    assert!(!dir.path().join("settings").exists(), "nothing set, no file");
 }

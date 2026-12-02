@@ -21,6 +21,9 @@ pub struct Entry<'a> {
     /// Decisions only: `accepted`, `proposed` or `rejected`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<&'static str>,
+    /// Whether the done task is archived, by hand or by its age; only present when it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     /// A parked task's question: `waiting for an answer` or `answered`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<&'static str>,
@@ -117,6 +120,9 @@ pub struct Summary<'a> {
     /// Decisions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<&'static str>,
+    /// Whether the done task is archived, as in [`Entry`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     /// A parked task's question, as in [`Entry`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked: Option<&'static str>,
@@ -134,6 +140,7 @@ impl<'a> Entry<'a> {
             title: &task.title,
             status: task.is_task().then(|| task.status.as_str()),
             decision: decision(task),
+            archived: brain.is_archived(task),
             asked: asked(task),
             tags: &task.tags,
             links: &task.links,
@@ -186,14 +193,15 @@ impl<'a> EntryChange<'a> {
 }
 
 impl<'a> Summary<'a> {
-    /// The short JSON shape of `task`.
-    pub fn new(task: &'a Task) -> Self {
+    /// The short JSON shape of `task`, which `archived` says is archived.
+    pub fn new(task: &'a Task, archived: bool) -> Self {
         Self {
             id: task.id,
             kind: task.kind.as_str(),
             title: &task.title,
             status: task.is_task().then(|| task.status.as_str()),
             decision: decision(task),
+            archived,
             asked: asked(task),
             tags: &task.tags,
         }

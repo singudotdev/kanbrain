@@ -26,6 +26,7 @@ use crate::projects::{self, ProjectInfo};
 use crate::store::{self, Skipped, Store};
 use crate::tags::TagColors;
 use anyhow::{Context, Result};
+use jiff::SignedDuration;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -48,6 +49,9 @@ pub struct Brain {
     /// Who the comments and status changes made through this brain are recorded as: a person unless
     /// the command line found it runs for an agent.
     pub author: Author,
+    /// The brain's automatic archiving (see [`Brain::is_archived`]): done tasks last changed longer ago than this
+    /// count as archived; `None` (the default) archives none that way. Kept in the brain's `settings` file.
+    pub archive_after: Option<SignedDuration>,
 }
 
 impl Brain {
@@ -73,6 +77,7 @@ impl Brain {
             project: None,
             central,
             author: Author::Human,
+            archive_after: None,
         };
         let skipped = brain.reload_skipping()?;
         Ok((brain, skipped))
@@ -85,7 +90,17 @@ impl Brain {
         let (tasks, skipped) = store.load_entries()?;
         let warnings = skipped.iter().map(ToString::to_string).collect();
         let tag_colors = store.load_tag_colors()?;
-        Ok(Self { store, tasks, tag_colors, warnings, project: None, central: None, author: Author::Human })
+        let archive_after = store.load_settings()?.archive_after;
+        Ok(Self {
+            store,
+            tasks,
+            tag_colors,
+            warnings,
+            project: None,
+            central: None,
+            author: Author::Human,
+            archive_after,
+        })
     }
 
     /// Loads every entry, knowing the central brain at `central` (see [`Brain::central`]), and so the
@@ -110,6 +125,7 @@ impl Brain {
             crate::migrate::migrate(&store)?;
             let (tasks, skipped) = store.load_named(id)?;
             if skipped.is_empty() && matches!(tasks.as_slice(), [task] if task.id == id) {
+                let archive_after = store.load_settings()?.archive_after;
                 let brain = Self {
                     store,
                     tasks,
@@ -118,6 +134,7 @@ impl Brain {
                     project: None,
                     central: Some(central.to_path_buf()),
                     author: Author::Human,
+                    archive_after,
                 };
                 return Ok((brain, skipped));
             }
@@ -136,6 +153,7 @@ impl Brain {
         self.tasks = tasks;
         self.warnings = skipped.iter().map(ToString::to_string).collect();
         self.tag_colors = self.store.load_tag_colors()?;
+        self.archive_after = self.store.load_settings()?.archive_after;
         self.repair()?;
         Ok(skipped)
     }
@@ -203,6 +221,13 @@ impl Brain {
     /// The task in `doing` that a person started, if any: there's one at most.
     pub fn person_doing(&self) -> Option<u32> {
         self.tasks.iter().find(|t| t.doing_by(Author::Human)).map(|t| t.id)
+    }
+
+    /// Whether `task` is archived: a done task archived by hand, or last changed longer ago than the brain's
+    /// automatic setting ([`Brain::archive_after`]). Archived tasks stay in their files, found by `search` and `show`;
+    /// the lists, the context and the board leave them out.
+    pub fn is_archived(&self, task: &Task) -> bool {
+        task.is_archived(self.archive_after, now())
     }
 
     /// Tasks with `status`, most recently moved there first.

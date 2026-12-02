@@ -9,6 +9,7 @@ use crate::model::{
 };
 use crate::projects;
 use anyhow::Result;
+use jiff::SignedDuration;
 use std::path::PathBuf;
 
 /// The body a new decision starts with: the usual sections of an architecture decision record.
@@ -58,6 +59,60 @@ impl Brain {
         }
         self.store.save(&mut self.tasks[index])?;
         Ok(true)
+    }
+
+    /// Archives the done tasks `ids` by hand, written as `- archived:` in their files, which stay where they are.
+    /// Nothing changes unless every one can be archived: one that doesn't exist, isn't a task or isn't done refuses
+    /// them all. Returns how many changed: one already archived by hand is left as it is.
+    pub fn archive(&mut self, ids: &[u32]) -> Result<usize> {
+        let mut at = Vec::new();
+        for &id in ids {
+            let index = self.task_index(id)?;
+            if self.tasks[index].status != Status::Done {
+                return Err(ApiError::NotDone(id).into());
+            }
+            if self.tasks[index].archived.is_none() && !at.contains(&index) {
+                at.push(index);
+            }
+        }
+        let now = now();
+        for &index in &at {
+            self.tasks[index].archived = Some(now);
+            self.store.save(&mut self.tasks[index])?;
+        }
+        Ok(at.len())
+    }
+
+    /// Takes back [`Brain::archive`] for `ids`, with the same all-or-nothing check: one only the automatic setting
+    /// archives refuses them all, as there's nothing written to take away. Returns how many changed.
+    pub fn unarchive(&mut self, ids: &[u32]) -> Result<usize> {
+        let mut at = Vec::new();
+        for &id in ids {
+            let index = self.task_index(id)?;
+            let task = &self.tasks[index];
+            if task.archived.is_some() {
+                if !at.contains(&index) {
+                    at.push(index);
+                }
+            } else if self.is_archived(task) {
+                return Err(ApiError::ArchivedByAge(id).into());
+            }
+        }
+        for &index in &at {
+            self.tasks[index].archived = None;
+            self.store.save(&mut self.tasks[index])?;
+        }
+        Ok(at.len())
+    }
+
+    /// Sets the brain's automatic archiving (see [`Brain::archive_after`]), saved in its `settings` file, or turns it
+    /// off with `None`. Nothing in the tasks' files changes.
+    pub fn set_archive_after(&mut self, after: Option<SignedDuration>) -> Result<()> {
+        let mut settings = self.store.load_settings()?;
+        settings.archive_after = after;
+        self.store.save_settings(&settings)?;
+        self.archive_after = after;
+        Ok(())
     }
 
     /// Moves the task at `index` to `doing` and opens a session, if `doing` has room. A task already in

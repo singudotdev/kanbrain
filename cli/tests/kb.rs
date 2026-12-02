@@ -75,6 +75,37 @@ fn an_agent_session_runs_through_the_binary() {
 }
 
 #[test]
+fn archived_tasks_leave_the_lists_and_stay_findable() {
+    let (central, repo) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(repo.path(), central.path(), args, "");
+    ok(&run(&["init", "demo"]));
+    ok(&run(&["add", "Shipped", "parser"]));
+    ok(&run(&["add", "Shipped", "lexer"]));
+    ok(&run(&["done", "1"]));
+    ok(&run(&["done", "2"]));
+    let failed = run(&["archive", "1", "3"]);
+    assert!(!failed.status.success() && String::from_utf8_lossy(&failed.stderr).contains("no entry #3"));
+    assert_eq!(ok(&run(&["archive", "1"])), "#1 Shipped parser (done, archived)\n");
+    assert_eq!(ok(&run(&["list", "done"])), "## done\n\n- #2 Shipped lexer\n");
+    assert!(ok(&run(&["list", "done", "--archived"])).contains("- #1 Shipped parser"));
+    assert!(!ok(&run(&["context"])).contains("Shipped parser"));
+    assert!(ok(&run(&["search", "parser"])).contains("- #1 Shipped parser (done, archived)"));
+    assert!(ok(&run(&["show", "1", "--json"])).contains("\"archived\":true"));
+    ok(&run(&["tag", "1", "+old"]));
+    assert!(ok(&run(&["tag", "old", "new", "--json"])).contains("\"archived\":true"));
+    let both = ok(&run(&["archive", "1", "2", "--json"]));
+    assert!(both.contains("\"id\":2") && both.matches("\"archived\":true").count() == 2, "{both}");
+    assert_eq!(ok(&run(&["unarchive", "1", "2", "1"])), "#1 Shipped parser (done) #new\n#2 Shipped lexer (done)\n");
+
+    assert!(ok(&run(&["archive"])).contains("by hand only"));
+    assert!(ok(&run(&["archive", "--after", "30d"])).contains("older than 30d"));
+    assert_eq!(std::fs::read_to_string(repo.path().join(".brain/settings")).unwrap(), "archive-after: 30d\n");
+    assert!(ok(&run(&["archive"])).contains("older than 30d"));
+    assert!(ok(&run(&["archive", "--after", "off", "--json"])).contains("\"archive_after\":null"));
+    assert!(!repo.path().join(".brain/settings").exists());
+}
+
+#[test]
 fn context_brings_a_projects_hooks_up_to_date() {
     let (central, repo) = (tempdir(), tempdir());
     let run = |args: &[&str]| kb(repo.path(), central.path(), args, "");

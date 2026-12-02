@@ -465,3 +465,36 @@ fn text_a_person_wrote_in_an_activity_section_is_kept() {
     assert!(again.contains(&format!("## Activity\n\n{prose}\n- not a change\n")), "{again}");
     assert_eq!(Task::from_markdown(&again).unwrap().unknown.activity, task.unknown.activity, "and kept again");
 }
+
+#[test]
+fn archived_is_written_between_the_status_and_the_tags_and_read_back() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let mut task = Task::new(7, "Ship it".into(), t0);
+    task.tags = vec!["prod".into()];
+    task.set_status(Status::Done, t0, Author::Human);
+    assert!(!task.to_markdown().contains("archived"), "only written when archived");
+    task.archived = Some(t0 + SignedDuration::from_hours(5));
+    let text = task.to_markdown();
+    assert!(text.contains("- status: done\n- archived: 2026-09-24T14:00:00"), "{text}");
+    let back = Task::from_markdown(&text).unwrap();
+    assert_eq!(back.archived, task.archived);
+    assert_eq!(back.unknown.meta, Vec::<String>::new());
+    assert_eq!(back.to_markdown(), text);
+}
+
+#[test]
+fn an_archived_line_that_is_no_time_is_kept_as_it_is() {
+    let text = "# x\n\n- id: 1\n- status: done\n- archived: someday\n- tags: \n- created: 2026-09-24T09:00:00+00:00\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!(task.archived, None);
+    assert_eq!(task.unknown.meta, ["- archived: someday"]);
+    assert!(task.to_markdown().contains("- archived: someday\n"));
+}
+
+#[test]
+fn an_older_version_keeps_the_archived_line_it_does_not_know() {
+    // What this version reads into a field, older ones keep among the unknown keys: written back as it was.
+    let text = "# x\n\n- id: 1\n- status: done\n- archived: 2026-09-24T09:00:00+00:00\n- tags: \n- created: 2026-09-24T09:00:00+00:00\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!((task.archived.is_some(), task.unknown.meta.len()), (true, 0));
+}

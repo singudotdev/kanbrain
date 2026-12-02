@@ -534,3 +534,42 @@ fn search_says_how_many_more_matched_than_it_lists() {
     assert_eq!(capped.lines().count(), SEARCH_LIMIT + 1, "{capped}");
     assert!(capped.ends_with("- … 2 more: add words or a filter to narrow it down\n"), "{capped}");
 }
+
+#[test]
+fn archived_tasks_are_out_of_the_context_but_found_and_marked() {
+    let (mut brain, _dir) = brain();
+    let old = brain.add(new(Kind::Task, "Shipped parser")).unwrap();
+    let lately = brain.add(new(Kind::Task, "Shipped lexer")).unwrap();
+    brain.set_status(old, Status::Done).unwrap();
+    brain.set_status(lately, Status::Done).unwrap();
+    brain.archive(&[old]).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains("Shipped lexer") && !context.contains("Shipped parser"), "{context}");
+    let found = brain.search_text("shipped");
+    assert!(found.contains(&format!("- #{old} Shipped parser (done, archived)")), "{found}");
+    assert!(found.contains(&format!("- #{lately} Shipped lexer (done)\n")), "{found}");
+    let shown = brain.entry_text(old).unwrap();
+    assert!(shown.starts_with(&format!("# #{old} Shipped parser (done, archived)")), "{shown}");
+    assert!(brain.entry_text(lately).unwrap().starts_with(&format!("# #{lately} Shipped lexer (done)\n")));
+    let json = serde_json::to_value(json::Entry::new(&brain, brain.entry(old).unwrap())).unwrap();
+    assert_eq!(json["archived"], true);
+    let json = serde_json::to_value(json::Entry::new(&brain, brain.entry(lately).unwrap())).unwrap();
+    assert!(json.get("archived").is_none());
+    let summary = |id, archived| serde_json::to_value(json::Summary::new(brain.entry(id).unwrap(), archived)).unwrap();
+    assert_eq!(summary(old, true)["archived"], true);
+    assert!(summary(old, false).get("archived").is_none());
+}
+
+#[test]
+fn archived_by_age_is_marked_by_the_brain_not_the_plain_line() {
+    let (mut brain, _dir) = brain();
+    let id = brain.add(new(Kind::Task, "Old news")).unwrap();
+    brain.set_status(id, Status::Done).unwrap();
+    brain.tasks[0].history[0].at = now() - SignedDuration::from_hours(48);
+    brain.tasks[0].created = brain.tasks[0].history[0].at;
+    brain.set_archive_after(Some(SignedDuration::from_hours(24))).unwrap();
+    assert_eq!(brain.line_of(brain.entry(id).unwrap()), format!("#{id} Old news (done, archived)"));
+    assert_eq!(line(brain.entry(id).unwrap()), format!("#{id} Old news (done)"), "the plain line knows no setting");
+    assert!(!brain.context_markdown().contains("Old news"));
+    assert!(brain.search_text("old news").contains("(done, archived)"));
+}

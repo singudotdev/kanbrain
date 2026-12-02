@@ -1,6 +1,6 @@
 //! Commands that read or change entries by id, for agents and scripts: `add`, `show`, `search`,
 //! `start`/`park`/`done`/`todo`, `comment`, `ask`, `wait`, `propose`, `accept`/`reject`, `describe`, `rename`,
-//! `tag`, `link` and `context`. Each prints a short confirmation, or with `--json`, the entry (or entries) as JSON.
+//! `tag`, `link`, `archive` and `context`. Each prints a short confirmation, or with `--json`, the entry (or entries) as JSON.
 
 mod args;
 mod project;
@@ -14,9 +14,10 @@ use crate::brain::{Brain, NewEntry};
 use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_tags};
 use crate::store;
 use anyhow::{Context, Result, bail};
-use args::{first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
+use args::{archive_command, first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
+use jiff::SignedDuration;
 use project::{project_args, run_project};
-use show::{print_entry, print_search};
+use show::{print_all, print_entry, print_search, run_archive_rule};
 use std::io::Read;
 use std::time::Duration;
 use tags::{one_tag, rename_tag, retag, tag_changes};
@@ -34,6 +35,12 @@ Commands: `kb show ID` (everything about an entry), `search WORDS`, \
 pub const USAGE: &str = "\
   add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] TITLE…
             create a task (or note, decision) and print its id; `-` reads the body from stdin
+  archive|unarchive ID…
+            archive done tasks by hand (left out of list, context and the board, still found by
+            search and show, marked archived), or take it back
+  archive [--after AGE|off]
+            archive done tasks automatically once their last change is older than AGE (30d, 2w,
+            12h), saved in this brain's settings; off stops it; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
             find entries by title, tags, description or comments (#tag: tags only), best match
@@ -127,12 +134,33 @@ pub enum EntryCommand {
     /// `link ID OTHER…`: ids here, and `REPO#ID` in the project's other repositories.
     #[non_exhaustive]
     Link(u32, Vec<u32>, Vec<RepoLink>),
+    /// `archive ID…`: done tasks archived by hand.
+    #[non_exhaustive]
+    Archive(Vec<u32>),
+    /// `unarchive ID…`: archiving by hand taken back.
+    #[non_exhaustive]
+    Unarchive(Vec<u32>),
+    /// `archive [--after AGE|off]`: show or change the brain's automatic archiving.
+    #[non_exhaustive]
+    ArchiveRule(ArchiveRule),
     /// `context`.
     #[non_exhaustive]
     Context,
     /// `project`: show the project's description and this repository's role, or change the project.
     #[non_exhaustive]
     Project(Option<ProjectChange>),
+}
+
+/// What `archive` does without ids: show the brain's automatic archiving, or change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ArchiveRule {
+    /// No arguments: say what it is now.
+    Show,
+    /// `--after off`: archive no done task by its age.
+    Off,
+    /// `--after AGE`: done tasks last changed longer ago than this count as archived.
+    After(SignedDuration),
 }
 
 /// What `project` changes.
@@ -230,6 +258,9 @@ impl EntryArgs {
             | EntryCommand::Tag(..)
             | EntryCommand::RenameTag(..)
             | EntryCommand::Link(..)
+            | EntryCommand::Archive(_)
+            | EntryCommand::Unarchive(_)
+            | EntryCommand::ArchiveRule(_)
             | EntryCommand::Context
             | EntryCommand::Project(_) => None,
         };
@@ -332,6 +363,7 @@ impl EntryArgs {
                 }
                 EntryCommand::Link(id, others, repo_links)
             }
+            ("archive" | "unarchive", None) => archive_command(name, &mut rest)?,
             ("context", None) => EntryCommand::Context,
             ("project", None) => EntryCommand::Project(project_args(&mut rest)?),
             _ => return Ok(None),
@@ -422,6 +454,15 @@ impl EntryArgs {
                 brain.link(id, &others, &repo_links)?;
                 id
             }
+            EntryCommand::Archive(ids) => {
+                brain.archive(&ids)?;
+                return print_all(&brain, &ids, json);
+            }
+            EntryCommand::Unarchive(ids) => {
+                brain.unarchive(&ids)?;
+                return print_all(&brain, &ids, json);
+            }
+            EntryCommand::ArchiveRule(rule) => return run_archive_rule(&mut brain, rule, json),
             EntryCommand::Context if json => bail!("context is markdown only; use search or show with --json"),
             EntryCommand::Project(_) if json => bail!("project is markdown only"),
             EntryCommand::Project(change) => return run_project(&mut brain, change),

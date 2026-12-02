@@ -129,6 +129,7 @@ Raised to 30s, monitoring.
 | `- status:` | `todo`, `doing`, `parked` or `done` |
 | `- kind:` | `note` or `decision`; tasks have no `kind` line. Notes and decisions have no `status`, `History` or `Sessions` |
 | `- decision:` | decisions only: `proposed` (waiting for a person to accept or reject it) or `rejected`. Without it a decision is accepted, in force |
+| `- archived:` | done tasks only: when `kb archive` archived it by hand; written between `status` and `tags`, only when it is, and cleared when the task moves out of done. Older versions keep it as an unknown line. Tasks that the brain's `archive-after` setting archives by their age have no such line (see [`settings`](#settings)) |
 | `- tags:` | comma or space separated, may be empty |
 | `- links:` | ids of related entries, e.g. `3, 12`; only written when there are links. Ids are shared by tasks, notes and decisions. `shop-api#3` is entry 3 of the project's `shop-api` repository |
 | `- created:` | creation time |
@@ -227,6 +228,21 @@ it and leaves its `.brain/project.md`, agent files and hooks as they are. Renami
 its project, which rewrites the links on both sides, is refused too.
 
 The release notes say when a version changes the format.
+
+## `settings`
+
+A brain's settings, beside its entries and committed with them: a text file of `key: value` lines, written only once a
+setting is set (taking the last one away deletes the file). Older versions never read it, so it doesn't change the
+data format's version, and a line this version doesn't read (a newer version's setting) is kept as written when
+another is saved.
+
+```
+archive-after: 30d
+```
+
+| key | meaning |
+| --- | --- |
+| `archive-after` | an age in hours, days or weeks (`12h`, `30d`, `2w`): done tasks whose last change is older than that count as archived when read, nothing rewritten. Set with `kb archive --after`; without it, none are archived by their age |
 
 ## `tags.md`
 

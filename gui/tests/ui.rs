@@ -2309,6 +2309,34 @@ fn only_the_done_column_offers_its_older_tasks(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn the_done_column_offers_archived_tasks_only_when_there_are_some(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["one", "two"]);
+    cx.simulate_resize(gpui::size(px(1400.), px(3000.)));
+    view.update(cx, |view, cx| {
+        for id in 1..=2 {
+            view.board.brain_mut(0).set_status(id, Status::Done).unwrap();
+        }
+        cx.notify();
+    });
+    next_frames(cx);
+    assert!(cx.debug_bounds("archived").is_none(), "nothing is archived: no button");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).archive(&[1]).unwrap();
+        cx.notify();
+    });
+    next_frames(cx);
+    let button = cx.debug_bounds("archived").expect("an archived task: a button to show it");
+    let done = cx.debug_bounds("column done").expect("the done column is drawn");
+    assert!((done.left()..done.right()).contains(&button.center().x), "in the done column");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    view.read_with(cx, |view, _| assert!(view.board.show_archived, "a click shows them"));
+    next_frames(cx);
+    let button = cx.debug_bounds("archived").expect("the button stays, to hide them again");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    view.read_with(cx, |view, _| assert!(!view.board.show_archived, "another leaves them out"));
+}
+
+#[gpui::test]
 fn the_list_layout_hints_only_at_empty_sections(cx: &mut gpui::TestAppContext) {
     let (_view, cx, _dir) = window(cx, &["a"]);
     cx.simulate_keystrokes("v");

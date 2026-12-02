@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "rename",
     "tag",
     "link",
+    "archive",
+    "unarchive",
     "project",
     "context",
     "list",
@@ -43,7 +45,8 @@ const COMMANDS: &[&str] = &[
 
 /// The commands whose first argument is an entry's id; `link` takes more after it. `tag` is apart: the id, then signed
 /// tags.
-const BY_ID: &str = "show start park done todo comment ask wait propose accept reject describe rename link";
+const BY_ID: &str =
+    "show start park done todo comment ask wait propose accept reject describe rename link archive unarchive";
 
 named_enum! {
     /// A shell `completions` writes a script for.
@@ -124,6 +127,7 @@ pub fn script(shell: Shell, program: &str) -> String {
         --group) reply="{groups}" ;;
         --status) reply="{statuses}" ;;
         --since) reply="" ;;
+        --after) reply="off" ;;
         --link) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
         *)
             case $cmd in
@@ -144,9 +148,10 @@ pub fn script(shell: Shell, program: &str) -> String {
                         reply=$({program} complete tags "${{words[@]}}" | sed 's/^/+/; p; s/^+/-/')
                     fi
                     ;;
+                archive) reply="--after $({program} complete ids "${{words[@]}}" | cut -f1)" ;;
                 {by_id}) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
                 add) reply="--note --decision --tag --link --body --start --json" ;;
-                list) reply="{statuses} all notes decisions --tag --json" ;;
+                list) reply="{statuses} all notes decisions --tag --archived --json" ;;
                 search) reply="--status --tag --since --json" ;;
                 report) reply="{units} --group --tag --save" ;;
                 project) reply="{project}" ;;
@@ -177,6 +182,8 @@ complete -c {program} -n '_{function}_using tag; and test (count (_{function}_wo
 complete -c {program} -n '_{function}_using add' -l link -x -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using add' -l note -l decision -l start -l body
 complete -c {program} -n '_{function}_using list' -a '{statuses} all notes decisions'
+complete -c {program} -n '_{function}_using list' -l archived -d 'with the archived tasks'
+complete -c {program} -n '_{function}_using archive' -l after -x -a 'off'
 complete -c {program} -n '_{function}_using search' -l status -x -a '{statuses}'
 complete -c {program} -n '_{function}_using search' -l since -x
 complete -c {program} -n '_{function}_using report' -a '{units}'
@@ -224,6 +231,7 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     elseif ($prev -eq '--group') {{ '{groups}' -split ' ' }}
     elseif ($prev -eq '--status') {{ '{statuses}' -split ' ' }}
     elseif ($prev -eq '--since') {{ }}
+    elseif ($prev -eq '--after') {{ 'off' }}
     elseif ($prev -eq '--link') {{ & {program} complete ids @words 2>$null }}
     elseif ($cmd -eq '') {{ '{commands} --project' -split ' ' }}
     elseif ($cmd -eq 'tag') {{
@@ -236,9 +244,10 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
         if ($given -eq 0) {{ & {program} complete ids @words 2>$null }}
         else {{ & {program} complete tags @words 2>$null | ForEach-Object {{ "+$_"; "-$_" }} }}
     }}
+    elseif ($cmd -eq 'archive') {{ '--after'; & {program} complete ids @words 2>$null }}
     elseif ($cmd -in '{by_id}') {{ & {program} complete ids @words 2>$null }}
     elseif ($cmd -eq 'add') {{ '--note --decision --tag --link --body --start --json' -split ' ' }}
-    elseif ($cmd -eq 'list') {{ '{statuses} all notes decisions --tag --json' -split ' ' }}
+    elseif ($cmd -eq 'list') {{ '{statuses} all notes decisions --tag --archived --json' -split ' ' }}
     elseif ($cmd -eq 'search') {{ '--status --tag --since --json' -split ' ' }}
     elseif ($cmd -eq 'report') {{ '{units} --group --tag --save' -split ' ' }}
     elseif ($cmd -eq 'project') {{ '{project}' -split ' ' }}

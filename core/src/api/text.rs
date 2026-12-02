@@ -5,7 +5,9 @@
 
 use super::{ApiError, SearchFilter};
 use crate::brain::Brain;
-use crate::model::{Author, Comment, DecisionState, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now};
+use crate::model::{
+    Author, Comment, DecisionState, Status, Task, ThreadItem, counted, fmt_age, fmt_dur, infallible, now,
+};
 use jiff::Timestamp;
 use std::fmt::Write;
 
@@ -20,7 +22,15 @@ pub const SEARCH_LIMIT: usize = 20;
 /// notes and decisions. A question it waits on, and a decision not in force, are said too:
 /// `(parked, waiting for an answer)`, `(decision, proposed)`.
 pub fn line(task: &Task) -> String {
+    marked(task, task.archived.is_some() && task.status == Status::Done)
+}
+
+/// [`line`], saying `archived` too when `archived`: `#4 Fix login (done, archived)`.
+fn marked(task: &Task, archived: bool) -> String {
     let mut state = if task.is_task() { task.status.as_str() } else { task.kind.as_str() }.to_string();
+    if archived {
+        state.push_str(", archived");
+    }
     if let Some(also) = state_note(task) {
         infallible(write!(state, ", {also}"));
     }
@@ -70,6 +80,11 @@ fn when(at: Timestamp) -> String {
 }
 
 impl Brain {
+    /// [`line`] of `task`, saying `archived` when this brain archives it, by hand or by its age.
+    pub fn line_of(&self, task: &Task) -> String {
+        marked(task, self.is_archived(task))
+    }
+
     /// The entry for an agent to read: state, description, comments, related entries, the latest
     /// status changes and the time tracked.
     pub fn entry_text(&self, id: u32) -> Result<String, ApiError> {
@@ -92,7 +107,7 @@ impl Brain {
         }
         let mut out = String::new();
         for task in found.iter().take(SEARCH_LIMIT) {
-            infallible(writeln!(out, "- {}", line(task)));
+            infallible(writeln!(out, "- {}", self.line_of(task)));
         }
         if let Some(more) = found.len().checked_sub(SEARCH_LIMIT).filter(|&n| n > 0) {
             infallible(writeln!(out, "- … {more} more: add words or a filter to narrow it down"));
@@ -103,7 +118,7 @@ impl Brain {
     /// Writes `task` for `entry_text`.
     fn write_entry(&self, out: &mut String, task: &Task) -> std::fmt::Result {
         let now = now();
-        writeln!(out, "# {}", line(task))?;
+        writeln!(out, "# {}", self.line_of(task))?;
         let mut facts = vec![format!("created {}", when(task.created))];
         if task.is_task() && !task.history.is_empty() {
             facts.push(format!("{} for {}", task.status.as_str(), fmt_age(now - task.status_since())));
@@ -162,7 +177,7 @@ impl Brain {
         if !related.is_empty() || !elsewhere.is_empty() {
             writeln!(out, "\n## Related\n")?;
             for other in related {
-                writeln!(out, "- {}", line(other))?;
+                writeln!(out, "- {}", self.line_of(other))?;
             }
             for (repo, other) in &elsewhere {
                 writeln!(out, "- {repo}{}", line(other))?;

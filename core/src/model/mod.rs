@@ -13,7 +13,7 @@ pub use markdown::{not_a_link, parse_links};
 pub(crate) use text::infallible;
 pub use text::{counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify};
 pub(crate) use time::parse_ts;
-pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_ts, local, local_moment, now};
+pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_setting_age, fmt_ts, local, local_moment, now, parse_age};
 
 use crate::enums::named_enum;
 use jiff::{SignedDuration, Timestamp};
@@ -213,6 +213,10 @@ pub struct Task {
     pub decision: DecisionState,
     /// When the task was created.
     pub created: Timestamp,
+    /// When it was archived by hand (`kb archive`); only a done task is archived, so moving it elsewhere clears it.
+    /// Tasks older than the brain's automatic setting count as archived too, without this: see
+    /// [`Task::is_archived`].
+    pub archived: Option<Timestamp>,
     /// Free text describing the task.
     pub description: String,
     /// Oldest first.
@@ -391,6 +395,7 @@ impl Task {
             status: Status::Todo,
             decision: DecisionState::Accepted,
             created: now,
+            archived: None,
             description: String::new(),
             comments: Vec::new(),
             history: Vec::new(),
@@ -474,7 +479,18 @@ impl Task {
         }
         self.history.push(StatusChange { at: now, from: self.status, to: status, by });
         self.status = status;
+        // Only a done task is archived: reopened, it's back among the others, and finished again, it starts afresh.
+        self.archived = None;
         true
+    }
+
+    /// Whether this is a done task kept out of the board's and the lists' way: archived by hand, or, with
+    /// `after` (the brain's automatic setting), last changed more than that long before `now`. Anything else,
+    /// whatever its age or what a file says, is not.
+    pub fn is_archived(&self, after: Option<SignedDuration>, now: Timestamp) -> bool {
+        self.is_task()
+            && self.status == Status::Done
+            && (self.archived.is_some() || after.is_some_and(|after| now - self.last_change() > after))
     }
 
     /// Whether the last session is still open.

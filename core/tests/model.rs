@@ -250,3 +250,51 @@ fn a_tag_or_relation_given_twice_in_one_change_is_said_once() {
     let once = Changed::Related { added: words(&["5"]), removed: words(&["9"]) };
     assert_eq!(task.activity, [Activity::new(t0, Author::Human, once)]);
 }
+
+#[test]
+fn only_done_tasks_are_archived() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let day = SignedDuration::from_hours(24);
+    let mut task = Task::new(1, "x".into(), t0);
+    let later = t0 + day * 40;
+    assert!(!task.is_archived(Some(day), later), "a todo task is never archived, however old");
+    task.archived = Some(t0);
+    assert!(!task.is_archived(None, later), "nor by hand while it isn't done");
+    task.archived = None;
+    task.set_status(Status::Done, t0, Author::Human);
+    assert!(!task.is_archived(None, later), "no setting, not by hand: not archived");
+    let mut note = Task::new(2, "n".into(), t0);
+    note.kind = Kind::Note;
+    note.archived = Some(t0);
+    assert!(!note.is_archived(Some(day), later), "notes aren't tasks");
+    task.archived = Some(t0);
+    assert!(task.is_archived(None, t0), "by hand: at once, with no setting");
+}
+
+#[test]
+fn archived_by_age_means_older_than_the_setting() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let after = SignedDuration::from_hours(30 * 24);
+    let mut task = Task::new(1, "x".into(), t0);
+    task.set_status(Status::Done, t0, Author::Human);
+    assert!(!task.is_archived(Some(after), t0 + after), "exactly as old as the setting isn't older");
+    assert!(task.is_archived(Some(after), t0 + after + SignedDuration::from_secs(1)));
+    // Its last change counts, not when it was finished: a comment brings it back.
+    task.comments.push(Comment::new(t0 + after, "one more thing".into(), Author::Human));
+    assert!(!task.is_archived(Some(after), t0 + after + SignedDuration::from_secs(1)));
+    assert!(task.is_archived(Some(after), t0 + after * 2 + SignedDuration::from_secs(1)));
+}
+
+#[test]
+fn moving_a_task_clears_its_archiving() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let mut task = Task::new(1, "x".into(), t0);
+    task.set_status(Status::Done, t0, Author::Human);
+    task.archived = Some(t0);
+    assert!(!task.set_status(Status::Done, t0, Author::Human));
+    assert!(task.archived.is_some(), "nothing changed, so it stays archived");
+    task.set_status(Status::Todo, t0 + SignedDuration::from_hours(1), Author::Human);
+    assert_eq!(task.archived, None);
+    task.set_status(Status::Done, t0 + SignedDuration::from_hours(2), Author::Human);
+    assert!(!task.is_archived(None, t0 + SignedDuration::from_hours(3)), "done again, not archived again");
+}

@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Archiving done tasks: `kb archive ID…` and `kb unarchive ID…` write and remove `- archived:` in the done tasks'
+  files, which stay where they are. `kb archive --after 30d` (`--after off` stops it; `kb archive` alone says what
+  it is) archives by age instead, saved in the brain's new `settings` file, committed with the repository: done tasks
+  last changed longer ago count as archived when read, nothing rewritten. Off unless set. `kb list`, `kb context` and
+  the board leave archived tasks out (`kb list --archived` and the board's "Show N archived" button, or `F`, bring
+  them back); `kb search` and `kb show` still find them, saying `archived`, and `--json` gains `archived`. Older
+  versions keep the new line and ignore the setting; the data format's version is unchanged.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed
