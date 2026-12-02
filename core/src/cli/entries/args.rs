@@ -1,6 +1,6 @@
 //! The arguments of the entry commands: ids, text words, titles and links.
 
-use super::{AddArgs, EntryCommand, Text};
+use super::{AddArgs, ArchiveRule, EntryCommand, Text};
 use crate::api::SearchFilter;
 use crate::model::{Kind, RepoLink, Status, not_a_link, parse_links, parse_ts};
 use anyhow::{Context, Result, anyhow, bail};
@@ -38,14 +38,7 @@ pub(super) fn search_args(words: Vec<String>, now: Timestamp) -> Result<(String,
 /// The moment `--since` names: an age back from `now` in hours, days or weeks (`12h`, `30d`, `2w`), or a local date
 /// or time, as a time is typed in a file (`2026-11-01`, `2026-11-01 14:30`), a date from its start.
 fn since(value: &str, now: Timestamp) -> Result<Timestamp> {
-    let age = value.strip_suffix(['h', 'd', 'w']).and_then(|n| n.parse::<u32>().ok()).map(|n| {
-        let hours_each = match value.as_bytes().last() {
-            Some(b'h') => 1,
-            Some(b'd') => 24,
-            _ => 24 * 7,
-        };
-        SignedDuration::from_hours(i64::from(n) * hours_each)
-    });
+    let age = crate::model::parse_age(value);
     let at = match age {
         Some(age) => now.checked_sub(age).ok(),
         None => parse_ts(value).or_else(|| parse_ts(&format!("{value} 00:00"))),
@@ -156,4 +149,51 @@ pub(super) fn propose_args(args: &mut Vec<String>) -> Result<EntryCommand> {
         bail!("propose makes a decision: leave out --note, --decision, --start and --replaces");
     }
     Ok(EntryCommand::Propose(id, decision))
+}
+
+/// The ids given after `archive` or `unarchive`: at least one, each `12` or `#12`.
+pub(super) fn ids(args: &mut Vec<String>, command: &str) -> Result<Vec<u32>> {
+    if args.is_empty() {
+        bail!("{command} needs the ids of the tasks");
+    }
+    let mut ids = Vec::new();
+    while !args.is_empty() {
+        let id = first_id(args)?;
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// What `archive` or `unarchive` (`command`) does with `words`: for `archive`, the brain's automatic archiving
+/// (`--after AGE|off`, or none at all, which shows it); else the ids, archived by hand or taken back.
+pub(super) fn archive_command(command: &str, words: &mut Vec<String>) -> Result<EntryCommand> {
+    if command == "unarchive" {
+        return Ok(EntryCommand::Unarchive(ids(words, command)?));
+    }
+    Ok(match archive_rule(words)? {
+        Some(rule) => {
+            words.clear();
+            EntryCommand::ArchiveRule(rule)
+        }
+        None => EntryCommand::Archive(ids(words, command)?),
+    })
+}
+
+/// The rule `archive`'s words say, if they're about it, `None` for ids.
+fn archive_rule(words: &[String]) -> Result<Option<ArchiveRule>> {
+    match words {
+        [] => Ok(Some(ArchiveRule::Show)),
+        [flag] if flag == "--after" => bail!("--after needs an age (30d, 2w, 12h) or off"),
+        [flag, value] if flag == "--after" => match value.as_str() {
+            "off" => Ok(Some(ArchiveRule::Off)),
+            _ => match crate::model::parse_age(value).filter(|age| *age > SignedDuration::ZERO) {
+                Some(age) => Ok(Some(ArchiveRule::After(age))),
+                None => bail!("`{value}` isn't an age (30d, 2w, 12h) or off for --after"),
+            },
+        },
+        [flag, ..] if flag.starts_with("--") => bail!("unknown archive option `{flag}`"),
+        _ => Ok(None),
+    }
 }

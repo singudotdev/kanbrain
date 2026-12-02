@@ -863,3 +863,95 @@ fn a_note_moved_to_another_brain_loses_the_id_of_its_replacement() {
     let moved = to.brain.entry(id).unwrap();
     assert_eq!((moved.replaced_by, moved.retired), (None, Some(crate::model::today())));
 }
+
+/// A brain with tasks 1 and 2 done, 3 still todo and a note, 4.
+fn with_done_tasks() -> Fixture {
+    let mut f = Fixture::with_titles(&["one", "two", "three"]);
+    f.brain.set_status(1, Status::Done).unwrap();
+    f.brain.set_status(2, Status::Done).unwrap();
+    f.brain.add(NewEntry { kind: Kind::Note, title: "a note".into(), ..NewEntry::default() }).unwrap();
+    f
+}
+
+#[test]
+fn archiving_by_hand_writes_the_field_and_keeps_the_file() {
+    let mut f = with_done_tasks();
+    let file = f.brain.task(1).unwrap().path.clone();
+    assert_eq!(f.brain.archive(&[1, 1]).unwrap(), 1, "a task once");
+    assert_eq!(f.brain.archive(&[1]).unwrap(), 0, "already archived, nothing written");
+    let disk = f.reloaded();
+    assert!(disk[0].archived.is_some() && disk[1].archived.is_none());
+    assert_eq!(disk[0].path, file, "the file stays where it is");
+    assert!(f.brain.is_archived(f.brain.task(1).unwrap()));
+    assert!(!f.brain.is_archived(f.brain.task(2).unwrap()));
+    assert_eq!(f.brain.unarchive(&[1, 1]).unwrap(), 1, "a task once");
+    assert_eq!(f.brain.unarchive(&[1]).unwrap(), 0, "nothing to take back");
+    assert!(f.reloaded()[0].archived.is_none());
+}
+
+#[test]
+fn archiving_is_all_or_nothing() {
+    let mut f = with_done_tasks();
+    assert_eq!(error(f.brain.archive(&[1, 3])), ApiError::NotDone(3));
+    assert_eq!(error(f.brain.archive(&[1, 9])), ApiError::NotFound(9));
+    assert_eq!(error(f.brain.archive(&[1, 4])), ApiError::NotATask(4, Kind::Note));
+    assert!(f.reloaded()[0].archived.is_none(), "the done one wasn't archived either");
+    f.brain.archive(&[1]).unwrap();
+    assert_eq!(error(f.brain.unarchive(&[1, 9])), ApiError::NotFound(9));
+    assert!(f.reloaded()[0].archived.is_some(), "nor taken back");
+    assert_eq!(error(f.brain.unarchive(&[1, 4])), ApiError::NotATask(4, Kind::Note));
+    assert_eq!(f.brain.unarchive(&[2, 3]).unwrap(), 0, "never archived: nothing to do, not an error");
+}
+
+#[test]
+fn reopening_a_task_takes_it_out_of_the_archive() {
+    let mut f = with_done_tasks();
+    f.brain.archive(&[1]).unwrap();
+    f.brain.set_status(1, Status::Todo).unwrap();
+    assert!(f.reloaded()[0].archived.is_none());
+    f.brain.set_status(1, Status::Done).unwrap();
+    assert!(!f.brain.is_archived(f.brain.task(1).unwrap()));
+}
+
+#[test]
+fn the_automatic_setting_is_per_brain_and_rewrites_nothing() {
+    let mut f = with_done_tasks();
+    let long_ago = now() - SignedDuration::from_hours(40 * 24);
+    // Task 1 was finished a long time ago; 2 just now.
+    let (one, two, three) = (f.brain.find(1).unwrap(), f.brain.find(2).unwrap(), f.brain.find(3).unwrap());
+    f.brain.tasks[one].history.last_mut().unwrap().at = long_ago;
+    f.brain.tasks[one].created = long_ago;
+    let before = std::fs::read_to_string(f.brain.tasks[one].path.as_ref().unwrap()).unwrap();
+    assert!(!f.brain.is_archived(&f.brain.tasks[one]), "off by default");
+    let day30 = SignedDuration::from_hours(30 * 24);
+    f.brain.set_archive_after(Some(day30)).unwrap();
+    assert!(f.brain.is_archived(&f.brain.tasks[one]));
+    assert!(!f.brain.is_archived(&f.brain.tasks[two]), "finished lately");
+    assert!(!f.brain.is_archived(&f.brain.tasks[three]), "not done");
+    assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "archive-after: 30d\n");
+    assert_eq!(std::fs::read_to_string(f.brain.tasks[one].path.as_ref().unwrap()).unwrap(), before);
+    // Another program reading the folder gets the setting.
+    let again = Brain::read_only(Store::at(f.dir.path()).unwrap()).unwrap();
+    assert_eq!(again.archive_after, Some(day30));
+    assert_eq!(Brain::open(Store::at(f.dir.path()).unwrap()).unwrap().archive_after, Some(day30));
+    let mut reloaded = Brain::open(Store::at(f.dir.path()).unwrap()).unwrap();
+    reloaded.archive_after = None;
+    reloaded.reload().unwrap();
+    assert_eq!(reloaded.archive_after, Some(day30), "a reload reads it again");
+    // Taken back by hand only when there's something written to take back.
+    assert_eq!(error(f.brain.unarchive(&[1])), ApiError::ArchivedByAge(1));
+    f.brain.set_archive_after(None).unwrap();
+    assert!(!f.brain.is_archived(&f.brain.tasks[one]));
+    assert!(!f.dir.path().join("settings").exists());
+    assert_eq!(f.brain.archive_after, None);
+}
+
+#[test]
+fn saving_a_setting_keeps_the_ones_this_version_does_not_read() {
+    let mut f = with_done_tasks();
+    std::fs::write(f.dir.path().join("settings"), "newer: thing\n").unwrap();
+    f.brain.set_archive_after(Some(SignedDuration::from_hours(24))).unwrap();
+    assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "archive-after: 1d\nnewer: thing\n");
+    f.brain.set_archive_after(None).unwrap();
+    assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "newer: thing\n");
+}

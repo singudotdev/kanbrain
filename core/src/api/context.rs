@@ -49,7 +49,7 @@ impl Brain {
             self.section(out, &format!("Tasks: {}", status.as_str()), &tasks, SECTION_LIMIT)?;
         }
         self.section(out, "Tasks: blocked, not ready", &blocked, SECTION_LIMIT)?;
-        let mut done = self.newest(|t| t.is_task() && t.status == Status::Done);
+        let mut done = self.newest(|t| t.is_task() && t.status == Status::Done && !self.is_archived(t));
         done.sort_by_key(|t| std::cmp::Reverse(t.status_since()));
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
         self.section(out, "Decisions", &self.newest(|t| t.kind == Kind::Decision), SECTION_LIMIT)?;

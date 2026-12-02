@@ -20,7 +20,7 @@ mod init;
 mod manage;
 pub mod update;
 
-pub use entries::{AddArgs, EntryArgs, EntryCommand, ProjectChange, ProjectPart, TagChange, Text};
+pub use entries::{AddArgs, ArchiveRule, EntryArgs, EntryCommand, ProjectChange, ProjectPart, TagChange, Text};
 #[expect(deprecated, reason = "kept for code built on kanbrain-core: the `_steps` functions replace them")]
 pub use init::init;
 pub use init::init_steps;
@@ -142,10 +142,10 @@ pub fn usage(program: Program) -> String {
         "{name} — project memory for you and your coding agents: tasks, notes and decisions in markdown files
 
 usage:
-  {name} list [{statuses}|all] [notes] [decisions] [--tag TAG] [--json]
+  {name} list [{statuses}|all] [notes] [decisions] [--tag TAG] [--archived] [--json]
   {pad}           print tasks as markdown, one section per status, then notes and decisions
   {pad}           (default: {default}; several can be given; notes or decisions alone
-  {pad}           list only those)
+  {pad}           list only those; done tasks that are archived are left out unless --archived)
   {name} init [NAME] [--repo REPO]
   {pad}           make this folder a project: its own .brain/, registered as NAME (default: the
   {pad}           folder's name) with a card for the application, and a section telling its agents
@@ -179,7 +179,7 @@ usage:
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, review, retire, describe, rename, tag, link, block and unblock.
+reject, review, retire, describe, rename, tag, link, block, unblock, archive and unarchive.
 -- ends a text's options: every word after it is the text (`{name} comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).
@@ -275,6 +275,8 @@ pub struct ListArgs {
     pub kinds: Vec<Kind>,
     /// Only entries with this tag.
     pub tag: Option<String>,
+    /// `--archived`: also list the done tasks that are archived, which are left out otherwise.
+    pub archived: bool,
     /// Print a JSON array instead of markdown.
     pub json: bool,
 }
@@ -422,10 +424,12 @@ impl Command {
                 let (brain, skipped) = Brain::open_in_skipping(store, &central)?;
                 say_skipped(&skipped);
                 let tasks = &brain.tasks;
+                let (after, now) = (brain.archive_after, now());
+                let archived = |t: &Task| t.is_archived(after, now);
                 if args.json {
-                    println!("{}", list_json(tasks, &args)?);
+                    println!("{}", list_json(tasks, &args, archived)?);
                 } else {
-                    match list_markdown(tasks, &args) {
+                    match list_markdown(tasks, &args, archived) {
                         // As `search` says it, rather than nothing a reader could take for a failure.
                         empty if empty.is_empty() => println!("nothing to list"),
                         listed => print!("{listed}"),
@@ -466,10 +470,12 @@ impl ListArgs {
         let mut statuses = Vec::new();
         let mut kinds = Vec::new();
         let mut tag = None;
+        let mut archived = false;
         let mut json = false;
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--json" => json = true,
+                "--archived" => archived = true,
                 "notes" | "note" => kinds.push(Kind::Note),
                 "decisions" | "decision" => kinds.push(Kind::Decision),
                 "--tag" => tag = tag_option(args)?,
@@ -490,7 +496,7 @@ impl ListArgs {
         statuses.dedup();
         kinds.sort_by_key(|k| k.position());
         kinds.dedup();
-        Ok(Self { statuses, kinds, tag, json })
+        Ok(Self { statuses, kinds, tag, archived, json })
     }
 }
 
@@ -666,9 +672,14 @@ fn print_report(store: Store, args: &ReportArgs) -> Result<()> {
 }
 
 /// What `list` prints, in order: one section per status (tasks only), then notes, then decisions,
-/// each entry carrying `args.tag` if one was given.
-fn list_sections<'a>(tasks: &'a [Task], args: &ListArgs) -> Vec<(&'static str, Vec<&'a Task>)> {
-    let tagged = |t: &&Task| args.tag.as_ref().is_none_or(|tag| t.tags.contains(tag));
+/// each entry carrying `args.tag` if one was given, and not `archived` unless `args.archived`.
+fn list_sections<'a>(
+    tasks: &'a [Task],
+    args: &ListArgs,
+    archived: impl Fn(&Task) -> bool,
+) -> Vec<(&'static str, Vec<&'a Task>)> {
+    let tagged =
+        |t: &&Task| args.tag.as_ref().is_none_or(|tag| t.tags.contains(tag)) && (args.archived || !archived(t));
     let mut sections = Vec::new();
     for &status in &args.statuses {
         let matching = crate::brain::column(tasks, status).into_iter().filter(tagged).collect();
@@ -694,9 +705,9 @@ fn kind_heading(kind: Kind) -> &'static str {
 
 /// One `## heading` section per non-empty section, each entry as `- #id title #tag …`, then ` · ` what its section
 /// doesn't say (`waiting for an answer`, `proposed`…).
-fn list_markdown(tasks: &[Task], args: &ListArgs) -> String {
+fn list_markdown(tasks: &[Task], args: &ListArgs, archived: impl Fn(&Task) -> bool) -> String {
     let mut out = String::new();
-    for (heading, entries) in list_sections(tasks, args) {
+    for (heading, entries) in list_sections(tasks, args, archived) {
         if !out.is_empty() {
             out.push('\n');
         }
@@ -716,8 +727,12 @@ fn list_markdown(tasks: &[Task], args: &ListArgs) -> String {
 
 /// The same entries as `list_markdown`, in the same order, as a JSON array of summaries on one line, as every
 /// command's JSON is.
-fn list_json(tasks: &[Task], args: &ListArgs) -> Result<String> {
-    let entries: Vec<Summary> = list_sections(tasks, args).into_iter().flat_map(|(_, e)| e).map(Summary::new).collect();
+fn list_json(tasks: &[Task], args: &ListArgs, archived: impl Fn(&Task) -> bool + Copy) -> Result<String> {
+    let entries: Vec<Summary> = list_sections(tasks, args, archived)
+        .into_iter()
+        .flat_map(|(_, e)| e)
+        .map(|t| Summary::new(t, archived(t)))
+        .collect();
     Ok(serde_json::to_string(&entries)?)
 }
 

@@ -2,6 +2,7 @@
 
 use crate::model::{ParseError, Task, slugify};
 use crate::projects;
+use crate::settings::Settings;
 use crate::tags::TagColors;
 use anyhow::{Context, Result, bail};
 use std::cell::RefCell;
@@ -22,6 +23,9 @@ pub const PROJECT_DIR: &str = ".brain";
 /// entry, left in a file edited by hand or in a copy that was offline, would otherwise point at the
 /// unrelated entry that took its number. Not markdown, so it's never read as an entry.
 pub(crate) const LAST_ID_FILE: &str = "last-id";
+
+/// The file beside a brain's entries holding its settings (see [`crate::settings`]).
+pub(crate) const SETTINGS_FILE: &str = "settings";
 
 /// Subfolder for markdown report exports; never read back.
 pub(crate) const REPORTS_DIR: &str = "reports";
@@ -482,6 +486,30 @@ impl Store {
         write_file(&path, &format!("{id}\n"))
     }
 
+    /// Reads the brain's settings; no file means none set.
+    pub fn load_settings(&self) -> Result<Settings> {
+        let path = self.dir.join(SETTINGS_FILE);
+        match read_text(&path) {
+            Ok(text) => Ok(Settings::parse(&text)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Settings::default()),
+            Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+        }
+    }
+
+    /// Writes the brain's settings; with none set, the file is taken away rather than left empty.
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        let path = self.dir.join(SETTINGS_FILE);
+        self.remember(&path);
+        let text = settings.to_text();
+        if text.is_empty() {
+            return match remove_file(&path) {
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+                other => other.with_context(|| format!("deleting {}", path.display())),
+            };
+        }
+        write_file(&path, &text)
+    }
+
     /// Reads `tags.md`; no file means no colors assigned yet.
     pub fn load_tag_colors(&self) -> Result<TagColors> {
         let path = self.dir.join(TAGS_FILE);
@@ -622,6 +650,7 @@ fn is_cut_write(name: &str) -> bool {
     Path::new(written).extension().is_some_and(|ext| ext == "md")
         || written == crate::migrate::FORMAT_FILE
         || written == LAST_ID_FILE
+        || written == SETTINGS_FILE
 }
 
 /// Whether `text` is digits only, and some.

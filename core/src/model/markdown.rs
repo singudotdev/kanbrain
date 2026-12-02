@@ -5,6 +5,7 @@
 //!
 //! - id: 2
 //! - status: doing
+//! - archived: 2026-10-30T09:00:00+01:00
 //! - tags: prod, support
 //! - links: 5, 9, shop-api#3
 //! - blocked by: 3, web#4
@@ -47,12 +48,11 @@
 //! `## Activity` and `## Sessions` are only written once there's something in them, so files stay short. Notes and
 //! decisions have `- kind: note` / `- kind: decision` instead of `- status:`, and no History or Sessions, and a
 //! decision that isn't in force has `- decision: proposed|rejected`. What a person wrote or did carries no mark; what
-//! an agent did says `agent`. `- links:`, `- blocked by:` and `- waits on:` are only written when there is something.
-//! `shop-api#3` is entry 3 of the project's
-//! `shop-api` repository. Other `- key:` lines, link words and `##` sections are kept and written back (see
-//! an agent did says `agent`. `- links:` is only written when there are links. `shop-api#3` is entry 3 of the project's
+//! an agent did says `agent`. `- links:`, `- blocked by:` and `- waits on:` are only written when there is
+//! something, and `- archived:` only on a done task archived by hand. `shop-api#3` is entry 3 of the project's
 //! `shop-api` repository. A note may also have `- reviewed: 2026-11-20`, `- retired: 2026-12-01` and
-//! `- replaced by: 12` (dates, and an id), after the links. Other `- key:` lines, link words and `##` sections are kept and written back (see
+//! `- replaced by: 12` (dates, and an id), after the links. Other `- key:` lines, link words and `##` sections are
+//! kept and written back (see
 //! [`Unknown`]).
 
 use super::text::{check_wait_url, infallible, one_line, parse_tags};
@@ -83,6 +83,9 @@ impl Task {
         }
         if self.kind == Kind::Decision && self.decision != DecisionState::Accepted {
             writeln!(out, "- decision: {}", self.decision.as_str())?;
+        }
+        if let Some(archived) = self.archived {
+            writeln!(out, "- archived: {}", fmt_ts(archived))?;
         }
         writeln!(out, "- tags: {}", self.tags.join(", "))?;
         if !self.links.is_empty() || !self.repo_links.is_empty() || !self.unknown.links.is_empty() {
@@ -342,6 +345,8 @@ struct Parsed<'a> {
     tags: Vec<String>,
     /// From `- created:`.
     created: Option<Timestamp>,
+    /// From `- archived:`.
+    archived: Option<Timestamp>,
     /// Lines of the description, joined at the end.
     description: Vec<&'a str>,
     /// Each comment with its body lines, joined at the end.
@@ -423,6 +428,10 @@ impl<'a> Parsed<'a> {
             }
             "tags" => self.tags = parse_tags(value),
             "created" => self.created = parse_ts(value),
+            "archived" => match parse_ts(value) {
+                Some(at) => self.archived = Some(at),
+                None => self.unknown.meta.push(line.trim().to_string()),
+            },
             _ => self.unknown.meta.push(line.trim().to_string()),
         }
     }
@@ -542,6 +551,7 @@ impl<'a> Parsed<'a> {
             reviewed: self.reviewed,
             retired: self.retired,
             replaced_by: self.replaced_by,
+            archived: self.archived,
             created: self.created.or_else(|| self.history.first().map(|c| c.at)).unwrap_or_else(now),
             description: without_blank_ends(&self.description),
             comments: self

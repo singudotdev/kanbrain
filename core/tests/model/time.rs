@@ -109,3 +109,28 @@ fn covered_time_counts_overlaps_once() {
     assert_eq!(covered(spans), SignedDuration::from_mins(160));
     assert_eq!(covered([]), SignedDuration::ZERO);
 }
+
+#[test]
+fn ages_are_typed_as_hours_days_or_weeks() {
+    let hours = |n: i64| Some(SignedDuration::from_hours(n));
+    assert_eq!(parse_age("12h"), hours(12));
+    assert_eq!(parse_age("30d"), hours(720));
+    assert_eq!(parse_age("2w"), hours(336));
+    assert_eq!(parse_age("0d"), hours(0));
+    for bad in ["", "d", "3m", "30", "-1d", "1.5d", "30days", "d30", " 3d"] {
+        assert_eq!(parse_age(bad), None, "{bad:?}");
+    }
+}
+
+#[test]
+fn a_setting_age_is_in_its_largest_whole_unit() {
+    let age = |hours: i64| fmt_setting_age(SignedDuration::from_hours(hours));
+    assert_eq!(age(1), "1h");
+    assert_eq!(age(23), "23h");
+    assert_eq!(age(24), "1d");
+    assert_eq!(age(36), "36h");
+    assert_eq!(age(144), "6d");
+    assert_eq!(age(168), "1w");
+    assert_eq!(age(720), "30d");
+    assert_eq!(age(336), "2w");
+}

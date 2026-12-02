@@ -2,7 +2,6 @@
 
 use super::TagChange;
 use crate::api::json::Summary;
-use crate::api::text::line;
 use crate::brain::Brain;
 use crate::model::parse_tags;
 use anyhow::{Result, bail};
@@ -74,9 +73,12 @@ pub(super) fn rename_tag(brain: &mut Brain, old: &str, new: &str, hashed: bool, 
     let renamed = brain.rename_tag(old, new)?;
     let entries = renamed.iter().filter_map(|&id| brain.task(id));
     if json {
-        println!("{}", serde_json::to_string(&entries.map(Summary::new).collect::<Vec<_>>())?);
+        println!(
+            "{}",
+            serde_json::to_string(&entries.map(|t| Summary::new(t, brain.is_archived(t))).collect::<Vec<_>>())?
+        );
     } else {
-        entries.for_each(|task| println!("{}", line(task)));
+        entries.for_each(|task| println!("{}", brain.line_of(task)));
     }
     Ok(())
 }

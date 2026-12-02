@@ -244,15 +244,33 @@ Everything an agent reads costs tokens and context, so the outputs are made for 
 The files hold everything (every session, the whole history), so agents should read them only to fix something by
 hand.
 
+## Archiving done tasks
+
+Done keeps growing. An **archived** task is a done one that `kb list`, `kb context` and the kanban board leave out;
+its file stays where it is, and `kb search` and `kb show` still find it, marking it `archived` (`archived: true` in
+`--json`). Two ways, both opt-in:
+
+- **By hand:** `kb archive ID…` writes `- archived: TIME` in the done tasks' files; `kb unarchive ID…` removes it.
+  Moving a task out of done (or into it again) clears it.
+- **Automatically:** `kb archive --after 30d` saves the setting in the brain's `settings` file (`archive-after: 30d`),
+  which a repository commits with its `.brain/`, so everyone using it sees the same. Done tasks last changed (moved,
+  commented, edited: see `last_change`) more than that ago count as archived when read; no file is rewritten, and a
+  new comment brings one back. `kb archive --after off` stops it; `kb archive` alone says what it is. The default is
+  off.
+
+`kb list --archived` lists them too, and the board's Done column offers a "Show N archived" button (or `F`).
+
 ## Commands for agents and scripts
 
 | command | does |
 | --- | --- |
-| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done; decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); outside a project, also how to use the commands |
+| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done (archived ones are left out); decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); outside a project, also how to use the commands |
 | `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
+| `archive\|unarchive ID…` | `archive` archives done tasks by hand (`- archived:` in their files, which stay where they are); all or none: a task that isn't done refuses them all. Prints each as a line. `unarchive` takes it back, refused for a task only the automatic setting archives. See [Archiving done tasks](#archiving-done-tasks) |
+| `archive [--after AGE\|off]` | the brain's automatic archiving: with `--after`, done tasks last changed more than `AGE` ago (`30d`, `2w`, `12h`) count as archived; `off` stops it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
-| `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
+| `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
 | `start\|park\|done\|todo ID` | changes a task's status; `start` runs its clock ([one per brain for a person, several for an agent](time-tracking.md#how-it-works)) |
 | `comment ID TEXT…\|-` | adds a timestamped comment |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |
@@ -309,11 +327,11 @@ the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). 
 decisions, the links and blockers, `blocked`, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); a parked task with a
 `linked_from` and `repo_linked_from` link to it. Fields without a value are left out: `status` for notes and
-decisions, the four links, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
+decisions, the four links, `archived` unless the done task is archived, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
 it and `"question": true` when it's one. A change in `activity` says what it `changed` (`title`, `tags`, `related` or
 `description`), with `from` and `to` for a title and what was `added` and `removed` for the others (related entries
 as `- links:` writes them, strings: `"5"`, `"web#1"`), and
 `"author": "agent"` when an agent made it. `search --json`, `list --json` and `tag OLD NEW --json` print every match (every entry renamed) as
-`{ id, kind, title, status, decision, asked, retired, tags }`, all on one line.
+`{ id, kind, title, status, decision, archived, asked, retired, tags }`, all on one line.

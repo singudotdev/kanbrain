@@ -1,6 +1,6 @@
 //! Commands that read or change entries by id, for agents and scripts: `add`, `show`, `search`,
 //! `start`/`park`/`done`/`todo`, `comment`, `ask`, `wait`, `propose`, `accept`/`reject`, `review`, `retire`,
-//! `describe`, `rename`, `tag`, `link` and `context`. Each prints a short confirmation, or with `--json`, the entry (or entries) as JSON.
+//! `describe`, `rename`, `tag`, `link`, `block`, `unblock`, `archive` and `context`. Each prints a short confirmation, or with `--json`, the entry (or entries) as JSON.
 
 mod args;
 mod project;
@@ -15,11 +15,12 @@ use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_t
 use crate::store;
 use anyhow::{Context, Result, bail};
 use args::{
-    await_command, block_args, first_id, id_and_text, new_title, propose_args, replaced_id, rest_as_text, retire_args,
-    search_args, typed_links,
+    archive_command, await_command, block_args, first_id, id_and_text, new_title, propose_args, replaced_id,
+    rest_as_text, retire_args, search_args, typed_links,
 };
+use jiff::SignedDuration;
 use project::{project_args, run_project};
-use show::{print_entry, print_search};
+use show::{print_all, print_entry, print_search, run_archive_rule};
 use std::io::Read;
 use std::time::Duration;
 use tags::{one_tag, rename_tag, retag, tag_changes};
@@ -39,6 +40,12 @@ pub const USAGE: &str = "\
   add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
             create a task (or note, decision) and print its id; `-` reads the body from stdin;
             `--note --replaces ID` retires note ID, linked to the new one
+  archive|unarchive ID…
+            archive done tasks by hand (left out of list, context and the board, still found by
+            search and show, marked archived), or take it back
+  archive [--after AGE|off]
+            archive done tasks automatically once their last change is older than AGE (30d, 2w,
+            12h), saved in this brain's settings; off stops it; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
             find entries by title, tags, description or comments (#tag: tags only), best match
@@ -157,12 +164,33 @@ pub enum EntryCommand {
     /// `unblock ID BY…`.
     #[non_exhaustive]
     Unblock(u32, Vec<u32>, Vec<RepoLink>),
+    /// `archive ID…`: done tasks archived by hand.
+    #[non_exhaustive]
+    Archive(Vec<u32>),
+    /// `unarchive ID…`: archiving by hand taken back.
+    #[non_exhaustive]
+    Unarchive(Vec<u32>),
+    /// `archive [--after AGE|off]`: show or change the brain's automatic archiving.
+    #[non_exhaustive]
+    ArchiveRule(ArchiveRule),
     /// `context`.
     #[non_exhaustive]
     Context,
     /// `project`: show the project's description and this repository's role, or change the project.
     #[non_exhaustive]
     Project(Option<ProjectChange>),
+}
+
+/// What `archive` does without ids: show the brain's automatic archiving, or change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ArchiveRule {
+    /// No arguments: say what it is now.
+    Show,
+    /// `--after off`: archive no done task by its age.
+    Off,
+    /// `--after AGE`: done tasks last changed longer ago than this count as archived.
+    After(SignedDuration),
 }
 
 /// What `project` changes.
@@ -266,6 +294,9 @@ impl EntryArgs {
             | EntryCommand::Link(..)
             | EntryCommand::Block(..)
             | EntryCommand::Unblock(..)
+            | EntryCommand::Archive(_)
+            | EntryCommand::Unarchive(_)
+            | EntryCommand::ArchiveRule(_)
             | EntryCommand::Context
             | EntryCommand::Project(_) => None,
         };
@@ -365,6 +396,7 @@ impl EntryArgs {
                 EntryCommand::Link(id, others, repo_links)
             }
             ("block" | "unblock", None) => block_args(name, std::mem::take(&mut rest))?,
+            ("archive" | "unarchive", None) => archive_command(name, &mut rest)?,
             ("context", None) => EntryCommand::Context,
             ("project", None) => EntryCommand::Project(project_args(&mut rest)?),
             _ => return Ok(None),
@@ -449,11 +481,7 @@ impl EntryArgs {
                 id
             }
             EntryCommand::Retire(id, why) => {
-                let why = why.map(Text::read).transpose()?;
-                unchanged(brain.retire(id, None)?, &format!("#{id} was already retired"));
-                if let Some(why) = why {
-                    brain.add_comment(id, &why)?;
-                }
+                retire(&mut brain, id, why)?;
                 id
             }
             EntryCommand::Describe(id, text) => {
@@ -481,18 +509,20 @@ impl EntryArgs {
                 unchanged(brain.unblock(id, &by, &repo_by)?, &format!("#{id} wasn't blocked by them"));
                 id
             }
+            EntryCommand::Archive(ids) => {
+                brain.archive(&ids)?;
+                return print_all(&brain, &ids, json);
+            }
+            EntryCommand::Unarchive(ids) => {
+                brain.unarchive(&ids)?;
+                return print_all(&brain, &ids, json);
+            }
+            EntryCommand::ArchiveRule(rule) => return run_archive_rule(&mut brain, rule, json),
             EntryCommand::Context if json => bail!("context is markdown only; use search or show with --json"),
             EntryCommand::Project(_) if json => bail!("project is markdown only"),
             EntryCommand::Project(change) => return run_project(&mut brain, change),
             EntryCommand::Context => {
-                // A release that adds a hook reaches the project with its next session. Never in the context's way:
-                // a session starts all the same without it.
-                let dir = brain.store.dir();
-                if let Some(root) = dir.parent().filter(|_| dir.file_name() == Some(store::PROJECT_DIR.as_ref())) {
-                    let _ = super::claude::update_hooks(root);
-                }
-                let usage = if brain.project.is_some() { "" } else { CONTEXT_USAGE };
-                println!("{}{usage}", brain.context_markdown());
+                println!("{}", context_text(&brain));
                 return Ok(());
             }
         };
@@ -581,6 +611,29 @@ fn stdin_text() -> Result<String> {
         bail!("nothing came on stdin for `-`: give the text there, e.g. with a heredoc (<<'EOF' … EOF)");
     }
     Ok(text)
+}
+
+/// Says on stderr, so stdout stays the entry's line for scripts, that a command left an entry as it was, and what it was already.
+/// Retires note `id`, and comments why, if it was said.
+fn retire(brain: &mut Brain, id: u32, why: Option<Text>) -> Result<()> {
+    let why = why.map(Text::read).transpose()?;
+    unchanged(brain.retire(id, None)?, &format!("#{id} was already retired"));
+    if let Some(why) = why {
+        brain.add_comment(id, &why)?;
+    }
+    Ok(())
+}
+
+/// The context to print, after updating the hooks of the project it is in.
+fn context_text(brain: &Brain) -> String {
+    // A release that adds a hook reaches the project with its next session. Never in the context's way: a session
+    // starts all the same without it.
+    let dir = brain.store.dir();
+    if let Some(root) = dir.parent().filter(|_| dir.file_name() == Some(store::PROJECT_DIR.as_ref())) {
+        let _ = super::claude::update_hooks(root);
+    }
+    let usage = if brain.project.is_some() { "" } else { CONTEXT_USAGE };
+    format!("{}{usage}", brain.context_markdown())
 }
 
 /// Says on stderr, so stdout stays the entry's line for scripts, that a command left an entry as it was, and what it was already.

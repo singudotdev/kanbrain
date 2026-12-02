@@ -55,7 +55,13 @@ fn list_options() {
     assert_eq!(list(&["list"]).statuses, [Status::Doing, Status::Todo, Status::Parked]);
     assert_eq!(
         list(&["list", "done", "doing", "--tag", "#Prod", "done"]),
-        ListArgs { statuses: vec![Status::Doing, Status::Done], kinds: vec![], tag: Some("prod".into()), json: false }
+        ListArgs {
+            statuses: vec![Status::Doing, Status::Done],
+            kinds: vec![],
+            tag: Some("prod".into()),
+            archived: false,
+            json: false
+        }
     );
     let docs = list(&["list", "decisions", "notes", "note", "--json"]);
     assert_eq!((docs.statuses, docs.kinds, docs.json), (vec![], vec![Kind::Note, Kind::Decision], true));
@@ -76,13 +82,32 @@ fn list_output() {
     old.set_status(Status::Done, now(), Author::Human);
     let tasks = [fix, docs, old];
 
-    let all = ListArgs { statuses: Status::ALL.to_vec(), kinds: vec![], tag: None, json: false };
+    let all = ListArgs { statuses: Status::ALL.to_vec(), kinds: vec![], tag: None, archived: false, json: false };
     assert_eq!(
-        list_markdown(&tasks, &all),
+        list_markdown(&tasks, &all, |_| false),
         "## doing\n\n- #1 Fix login #prod #support\n\n## todo\n\n- #2 Write docs\n\n## done\n\n- #3 Old thing\n"
     );
     let prod = ListArgs { tag: Some("prod".into()), ..all };
-    assert_eq!(list_markdown(&tasks, &prod), "## doing\n\n- #1 Fix login #prod #support\n");
+    assert_eq!(list_markdown(&tasks, &prod, |_| false), "## doing\n\n- #1 Fix login #prod #support\n");
+}
+
+#[test]
+fn list_leaves_archived_tasks_out_unless_asked() {
+    let mut done = Task::new(1, "Shipped".into(), now());
+    done.set_status(Status::Done, now(), Author::Human);
+    let mut old = Task::new(2, "Shipped long ago".into(), now());
+    old.set_status(Status::Done, now(), Author::Human);
+    let tasks = [done, old];
+    let archived = |t: &Task| t.id == 2;
+    let all = ListArgs { statuses: Status::ALL.to_vec(), kinds: vec![], tag: None, archived: false, json: false };
+    assert_eq!(list_markdown(&tasks, &all, archived), "## done\n\n- #1 Shipped\n");
+    let with = ListArgs { archived: true, ..all };
+    assert_eq!(list_markdown(&tasks, &with, archived), "## done\n\n- #2 Shipped long ago\n- #1 Shipped\n");
+    let json: serde_json::Value = serde_json::from_str(&list_json(&tasks, &with, archived).unwrap()).unwrap();
+    assert_eq!((json[0]["id"].as_u64(), json[0]["archived"].as_bool()), (Some(2), Some(true)));
+    assert_eq!((json[1]["id"].as_u64(), json[1].get("archived")), (Some(1), None), "left out when it isn't");
+    assert!(matches!(parse(&["list", "--archived"]).unwrap(), Command::List(a) if a.archived));
+    assert!(matches!(parse(&["list", "done"]).unwrap(), Command::List(a) if !a.archived));
 }
 
 #[test]
@@ -97,12 +122,13 @@ fn list_notes_and_decisions() {
     rejected.kind = Kind::Decision;
     rejected.decision = crate::model::DecisionState::Rejected;
     let tasks = [task, note, decision, rejected];
-    let docs = ListArgs { statuses: vec![], kinds: vec![Kind::Note, Kind::Decision], tag: None, json: false };
+    let docs =
+        ListArgs { statuses: vec![], kinds: vec![Kind::Note, Kind::Decision], tag: None, archived: false, json: false };
     assert_eq!(
-        list_markdown(&tasks, &docs),
+        list_markdown(&tasks, &docs, |_| false),
         "## notes\n\n- #2 Token TTL #auth\n\n## decisions\n\n- #4 Refresh client-side · rejected\n- #3 Refresh server-side\n"
     );
-    let line = list_json(&tasks, &docs).unwrap();
+    let line = list_json(&tasks, &docs, |_| false).unwrap();
     assert_eq!(line.lines().count(), 1, "{line}");
     let json: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(json[0]["kind"], "note");

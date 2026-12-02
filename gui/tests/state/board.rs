@@ -662,3 +662,48 @@ fn the_boards_own_writes_never_read_as_changes() {
     watcher.sync(f.board.watched_dirs(), |file| f.board.known(file));
     assert!(watcher.changed().is_empty(), "the start it saved, known as written");
 }
+
+#[test]
+fn archived_tasks_stay_off_the_board_until_f_shows_them() {
+    let mut f = Fixture::new(&["a", "b", "c", "d"]);
+    for id in 1..=3 {
+        f.board.brain_mut(0).set_status(id, Status::Done).unwrap();
+    }
+    let done = |f: &Fixture| -> Vec<Key> { f.board.column(Status::Done).into_iter().map(|(key, _)| key).collect() };
+    assert_eq!((done(&f).len(), f.board.archived_total()), (3, 0), "nothing archived: the Done column as ever");
+    f.board.brain_mut(0).archive(&[1]).unwrap();
+    assert_eq!(done(&f), [k(3), k(2)], "task 1 is archived: left out");
+    assert_eq!((f.board.column_total(Status::Done), f.board.archived_total()), (2, 1));
+    assert!(!f.board.visible_ids().contains(&k(1)), "not to move to either");
+    f.press(KeyCode::Char('F'));
+    assert!(f.board.show_archived);
+    assert_eq!(done(&f), [k(3), k(2), k(1)], "F shows it, in its place among the done");
+    assert_eq!((f.board.column_total(Status::Done), f.board.archived_total()), (3, 1));
+    f.press(KeyCode::Char('F'));
+    assert_eq!(done(&f), [k(3), k(2)], "and F leaves it out again");
+    f.board.switch_tab(Tab::Notes);
+    f.press(KeyCode::Char('F'));
+    assert!(!f.board.show_archived, "F is the board's");
+}
+
+#[test]
+fn the_automatic_setting_hides_old_done_tasks_and_opening_one_shows_it() {
+    let mut f = Fixture::new(&["old", "new"]);
+    for id in 1..=2 {
+        f.board.brain_mut(0).set_status(id, Status::Done).unwrap();
+    }
+    let brain = f.board.brain_mut(0);
+    let long_ago = now() - jiff::SignedDuration::from_hours(48);
+    let one = brain.tasks.iter().position(|t| t.id == 1).unwrap();
+    brain.tasks[one].created = long_ago;
+    brain.tasks[one].history.last_mut().unwrap().at = long_ago;
+    brain.set_archive_after(Some(jiff::SignedDuration::from_hours(24))).unwrap();
+    let done = |f: &Fixture| -> Vec<Key> { f.board.column(Status::Done).into_iter().map(|(key, _)| key).collect() };
+    assert_eq!(done(&f), [k(2)], "the old one is archived by its age");
+    f.board.open_entry(k(1));
+    assert!(f.board.show_archived, "opening it, from a link, shows what hides it");
+    assert_eq!(done(&f), [k(2), k(1)]);
+    assert_eq!(f.board.selected, Some(k(1)));
+    f.board.open_entry(k(2));
+    assert!(f.board.show_archived, "and it stays shown");
+}

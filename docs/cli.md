@@ -1,10 +1,10 @@
 # Command line
 
 ```
-  kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--json]
+  kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--archived] [--json]
                print tasks as markdown, one section per status, then notes and decisions
                (default: doing, todo, parked; several can be given; notes or decisions alone
-               list only those)
+               list only those; done tasks that are archived are left out unless --archived)
   kb init [NAME] [--repo REPO]
                make this folder a project: its own .brain/, registered as NAME (default: the
                folder's name) with a card for the application, and a section telling its agents
@@ -31,6 +31,12 @@
   kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
                create a task (or note, decision) and print its id; `-` reads the body from stdin;
                `--note --replaces ID` retires note ID, linked to the new one
+  kb archive|unarchive ID…
+               archive done tasks by hand (left out of list, context and the board, still found by
+               search and show, marked archived), or take it back
+  kb archive [--after AGE|off]
+               archive done tasks automatically once their last change is older than AGE (30d, 2w,
+               12h), saved in this brain's settings; off stops it; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
                find entries by title, tags, description or comments (#tag: tags only), best match
@@ -86,7 +92,7 @@
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, review, retire, describe, rename, tag, link, block and unblock.
+reject, review, retire, describe, rename, tag, link, block, unblock, archive and unarchive.
 -- ends a text's options: every word after it is the text (`kb comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).
@@ -222,8 +228,9 @@ $ kb list
 | `doing` / `todo` / `parked` / `done` | only these statuses; give several to combine them | all but `done` |
 | `all` | every status, done included | |
 | `notes` / `decisions` | also list notes and/or decisions after the tasks, newest first; given alone, only those | |
-| `--json` | a JSON array of `{ id, kind, title, status, decision, asked, tags }` in the same order, on one line: `status` only on tasks, `decision` only on decisions, `asked` only on a task an agent asked about | markdown |
+| `--json` | a JSON array of `{ id, kind, title, status, decision, archived, asked, tags }` in the same order, on one line: `status` only on tasks, `decision` only on decisions, `archived` only on an archived task, `asked` only on a task an agent asked about | markdown |
 | `--tag TAG` | only entries with this tag (`prod` or `#prod`; one, `a,b` is refused): tasks, and the notes and decisions listed | all |
+| `--archived` | also list the done tasks that are [archived](agents.md#archiving-done-tasks), which are left out otherwise | left out |
 
 Examples:
 

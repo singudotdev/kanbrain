@@ -46,6 +46,11 @@ pub enum ApiError {
     DoingFull(u32),
     /// No entry has this tag.
     NoTag(String),
+    /// Archiving a task that isn't done: only finished work is archived.
+    NotDone(u32),
+    /// Unarchiving a task only the automatic setting archives, by its age: it stays so until it changes or the
+    /// setting does.
+    ArchivedByAge(u32),
 }
 
 impl fmt::Display for ApiError {
@@ -72,6 +77,12 @@ impl fmt::Display for ApiError {
                 write!(f, "#{id} is in doing, and a person works on one task at a time: park or finish it first")
             }
             ApiError::NoTag(tag) => write!(f, "no entry is tagged #{tag}"),
+            ApiError::NotDone(id) => write!(f, "#{id} isn't done: only done tasks are archived"),
+            ApiError::ArchivedByAge(id) => write!(
+                f,
+                "#{id} is archived by the automatic setting (`kb archive --after`), by its age: change the task, or \
+                 the setting, to bring it back"
+            ),
         }
     }
 }

@@ -132,6 +132,7 @@ Raised to 30s, monitoring.
 | `- reviewed:` | notes only: the day someone last checked the note still holds, `2026-11-20` (`kb review`). A note neither created nor reviewed in the last 90 days is marked stale. Only written once set |
 | `- retired:` | notes only: the day the note stopped being true, `2026-12-01` (`kb retire`). `kb context` leaves it out. Only written once set |
 | `- replaced by:` | notes only: the id of the note that took its place (`kb add --note --replaces`). Only written once set |
+| `- archived:` | done tasks only: when `kb archive` archived it by hand; written between `status` and `tags`, only when it is, and cleared when the task moves out of done. Older versions keep it as an unknown line. Tasks that the brain's `archive-after` setting archives by their age have no such line (see [`settings`](#settings)) |
 | `- tags:` | comma or space separated, may be empty |
 | `- blocked by:` | ids of the tasks this one waits for, e.g. `3, web#4` (`web#4` is task 4 of the project's `web` repository); only written when there are any, and only on the blocked task: what a task blocks is worked out from the others. The task is blocked while any of them isn't done. Older versions keep the line as an unknown key and write it back |
 | `- waits on:` | tasks only: the URL of the pull request (or issue) the task waits on, set by `kb await`; only written while it waits. Shown as `waiting on [PR #12](URL)` until the task is done; nothing checks it |
@@ -233,6 +234,21 @@ it and leaves its `.brain/project.md`, agent files and hooks as they are. Renami
 its project, which rewrites the links on both sides, is refused too.
 
 The release notes say when a version changes the format.
+
+## `settings`
+
+A brain's settings, beside its entries and committed with them: a text file of `key: value` lines, written only once a
+setting is set (taking the last one away deletes the file). Older versions never read it, so it doesn't change the
+data format's version, and a line this version doesn't read (a newer version's setting) is kept as written when
+another is saved.
+
+```
+archive-after: 30d
+```
+
+| key | meaning |
+| --- | --- |
+| `archive-after` | an age in hours, days or weeks (`12h`, `30d`, `2w`): done tasks whose last change is older than that count as archived when read, nothing rewritten. Set with `kb archive --after`; without it, none are archived by their age |
 
 ## `tags.md`
 

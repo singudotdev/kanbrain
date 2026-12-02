@@ -187,12 +187,13 @@ fn what_a_crash_left_of_a_write_goes_once_the_lock_is_taken() {
     let writing = left(".0002-b.md.4243-0.tmp", Duration::ZERO);
     // As versions before 0.4.0 named them.
     let old_id = left(".last-id.tmp", Duration::from_hours(2));
+    let settings = left(".settings.4242-2.tmp", Duration::from_hours(2));
     // Another program's, in a central brain that is a notes vault.
     let editors =
         [".notes.swp.tmp", ".sync.tmp", "reports/.backup.4242-1.tmp", ".notes.md.backup-1.tmp", ".notes.md.4242-x.tmp"]
             .map(|name| left(name, Duration::from_hours(2)));
     drop(Store::at(dir.path()).unwrap().lock().unwrap());
-    assert!(!crashed.exists() && !in_report.exists() && !old_id.exists());
+    assert!(!crashed.exists() && !in_report.exists() && !old_id.exists() && !settings.exists());
     assert!(writing.exists(), "maybe still being written, by a write made without the lock");
     assert!(editors.iter().all(|path| path.exists()), "not kanbrain's");
 }
@@ -461,4 +462,24 @@ fn saving_never_writes_over_an_entry_rewritten_to_the_same_length_since_it_was_r
     tasks[0].description = "from memory".into();
     assert!(store.save(&mut tasks[0]).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), edited, "the edit is kept");
+}
+
+#[test]
+fn settings_are_read_written_and_taken_away_with_the_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path()).unwrap();
+    assert_eq!(store.load_settings().unwrap(), Settings::default(), "no file, none set");
+    let mut settings = Settings::default();
+    settings.archive_after = Some(jiff::SignedDuration::from_hours(7 * 24));
+    store.save_settings(&settings).unwrap();
+    assert_eq!(fs::read_to_string(dir.path().join("settings")).unwrap(), "archive-after: 1w\n");
+    assert_eq!(store.load_settings().unwrap(), settings);
+    settings.archive_after = None;
+    store.save_settings(&settings).unwrap();
+    assert!(!dir.path().join("settings").exists());
+    store.save_settings(&settings).unwrap();
+    fs::write(dir.path().join("settings"), "\u{feff}archive-after: 2d\n").unwrap();
+    assert_eq!(store.load_settings().unwrap().archive_after, Some(jiff::SignedDuration::from_hours(48)), "no BOM");
+    let (tasks, skipped) = store.load_entries().unwrap();
+    assert!(tasks.is_empty() && skipped.is_empty(), "the settings file is no entry");
 }

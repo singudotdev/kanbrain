@@ -116,6 +116,27 @@ fn rfc3339(s: &str) -> Option<Timestamp> {
     format!("{date_time}{fraction}{offset}").parse().ok()
 }
 
+/// An age typed as hours, days or weeks: `12h`, `30d`, `2w`.
+pub fn parse_age(value: &str) -> Option<SignedDuration> {
+    let n = value.strip_suffix(['h', 'd', 'w'])?.parse::<u32>().ok()?;
+    let hours_each = match value.as_bytes().last() {
+        Some(b'h') => 1,
+        Some(b'd') => 24,
+        _ => 24 * 7,
+    };
+    Some(SignedDuration::from_hours(i64::from(n) * hours_each))
+}
+
+/// An age as [`parse_age`] reads it, in the largest unit it's a whole number of: `30d`, `2w`, `36h`.
+pub fn fmt_setting_age(age: SignedDuration) -> String {
+    let hours = age.as_hours();
+    match hours {
+        h if h % (24 * 7) == 0 => format!("{}w", h / (24 * 7)),
+        h if h % 24 == 0 => format!("{}d", h / 24),
+        h => format!("{h}h"),
+    }
+}
+
 /// How long ago, rounded down: `<1m`, `5m`, `3h`, `2d`, `6w`.
 pub fn fmt_age(d: SignedDuration) -> String {
     let minutes = d.as_mins().max(0);
