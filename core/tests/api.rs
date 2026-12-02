@@ -534,3 +534,344 @@ fn search_says_how_many_more_matched_than_it_lists() {
     assert_eq!(capped.lines().count(), SEARCH_LIMIT + 1, "{capped}");
     assert!(capped.ends_with("- … 2 more: add words or a filter to narrow it down\n"), "{capped}");
 }
+
+#[test]
+fn a_task_is_blocked_while_any_blocker_isnt_done_and_context_says_so() {
+    let (mut brain, _dir) = brain();
+    let (a, b, c) = (1, 2, 3);
+    for title in ["schema", "api", "ui"] {
+        brain.add(new(Kind::Task, title)).unwrap();
+    }
+    let note = brain.add(new(Kind::Note, "a note")).unwrap();
+    assert!(brain.block(c, &[a, b], &[]).unwrap(), "added");
+    assert!(!brain.block(c, &[b, a], &[]).unwrap(), "nothing new");
+    assert_eq!(brain.entry(c).unwrap().blocked_by, [a, b]);
+    assert!(brain.entry(a).unwrap().blocked_by.is_empty(), "only the blocked task says so");
+    assert_eq!(brain.blocks(a).iter().map(|t| t.id).collect::<Vec<_>>(), [c]);
+    assert_eq!(error(brain.block(c, &[c], &[])), ApiError::SelfBlock(c));
+    assert_eq!(error(brain.block(c, &[note], &[])), ApiError::NotBlockable(note, Kind::Note));
+    assert_eq!(error(brain.block(note, &[a], &[])), ApiError::NotBlockable(note, Kind::Note));
+    assert_eq!(error(brain.block(c, &[99], &[])), ApiError::NotFound(99));
+    assert_eq!(error(brain.block(99, &[a], &[])), ApiError::NotFound(99));
+    assert_eq!(error(brain.unblock(note, &[a], &[])), ApiError::NotBlockable(note, Kind::Note));
+    assert_eq!(error(brain.unblock(99, &[a], &[])), ApiError::NotFound(99));
+
+    let context = brain.context_markdown();
+    let blocked = "## Tasks: blocked, not ready\n\n- #3 ui\n  blocked by: #1 schema (todo) · #2 api (todo)\n";
+    assert!(context.contains(blocked), "{context}");
+    assert!(context.contains("## Tasks: todo\n\n- #2 api\n- #1 schema\n"), "not offered as ready: {context}");
+
+    brain.set_status(a, Status::Done).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains("- #3 ui\n  blocked by: #2 api (todo)\n"), "only what still blocks: {context}");
+    assert_eq!(brain.open_blockers(brain.entry(c).unwrap()).len(), 1);
+    assert_eq!(brain.blockers(brain.entry(c).unwrap()).len(), 2, "show lists the done one too");
+    brain.set_status(b, Status::Done).unwrap();
+    let context = brain.context_markdown();
+    assert!(!context.contains("blocked") && context.contains("## Tasks: todo\n\n- #3 ui\n"), "{context}");
+
+    // A task already in doing is listed where it is, with what blocks it; done, it isn't blocked any more.
+    brain.set_status(a, Status::Todo).unwrap();
+    brain.set_status(c, Status::Doing).unwrap();
+    assert!(brain.context_markdown().contains("## Tasks: doing\n\n- #3 ui · running"), "kept in its column");
+    assert!(brain.context_markdown().contains("\n  blocked by: #1 schema (todo)\n"));
+    brain.set_status(c, Status::Done).unwrap();
+    assert!(brain.open_blockers(brain.entry(c).unwrap()).is_empty(), "nothing to wait for once done");
+    assert!(!brain.context_markdown().contains("blocked by"));
+
+    assert!(brain.unblock(c, &[a], &[]).unwrap());
+    assert!(!brain.unblock(c, &[a], &[]).unwrap(), "already free");
+    assert_eq!(brain.entry(c).unwrap().blocked_by, [b]);
+    let reloaded = Brain::open(Store::at(brain.store.dir()).unwrap()).unwrap();
+    assert_eq!(reloaded.entry(c).unwrap().blocked_by, [b], "written to the file");
+}
+
+#[test]
+fn show_and_json_say_what_blocks_a_task_and_what_it_blocks() {
+    let (mut brain, _dir) = brain();
+    let first = brain.add(new(Kind::Task, "schema")).unwrap();
+    let second = brain.add(new(Kind::Task, "api")).unwrap();
+    brain.block(second, &[first], &[]).unwrap();
+    let blocked = brain.entry_text(second).unwrap();
+    assert!(blocked.contains("\n## Blocked by\n\n- #1 schema (todo)\n"), "{blocked}");
+    assert!(!blocked.contains("## Blocks"), "{blocked}");
+    let blocking = brain.entry_text(first).unwrap();
+    assert!(blocking.contains("\n## Blocks\n\n- #2 api (todo)\n"), "{blocking}");
+    assert!(!blocking.contains("## Blocked by"), "{blocking}");
+
+    let json = |brain: &Brain, id| serde_json::to_value(json::Entry::new(brain, brain.entry(id).unwrap())).unwrap();
+    let (blocked, blocking) = (json(&brain, second), json(&brain, first));
+    assert_eq!((&blocked["blocked_by"], &blocked["blocked"]), (&serde_json::json!([first]), &true.into()));
+    assert_eq!(blocking["blocks"], serde_json::json!([second]));
+    for empty in ["blocked_by", "repo_blocked_by", "blocked"] {
+        assert!(blocking.get(empty).is_none(), "{empty} is left out when empty");
+    }
+    assert!(blocked.get("blocks").is_none() && blocked.get("repo_blocked_by").is_none());
+    brain.set_status(first, Status::Done).unwrap();
+    let freed = json(&brain, second);
+    assert!(freed.get("blocked").is_none(), "no longer blocked");
+    assert_eq!(freed["blocked_by"], serde_json::json!([first]), "though it still names it");
+}
+
+#[test]
+fn blockers_from_several_other_repositories_are_each_read_from_their_own() {
+    use crate::projects;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let dirs: Vec<_> = ["api", "web", "docs"].iter().map(|name| code.path().join(name).join(".brain")).collect();
+    for dir in &dirs {
+        std::fs::create_dir_all(dir).unwrap();
+        projects::register(central.path(), "shop", dir).unwrap();
+        projects::write_repo_card(
+            dir,
+            &projects::RepoCard { project: "shop".into(), repo: None, notes: String::new() },
+        )
+        .unwrap();
+    }
+    let open = |dir: &std::path::Path| Brain::open_in(Store::at(dir).unwrap(), central.path()).unwrap();
+    let api = open(&dirs[0]).add(new(Kind::Task, "expose the total")).unwrap();
+    let docs = open(&dirs[2]).add(new(Kind::Task, "document the total")).unwrap();
+    let mut web = open(&dirs[1]);
+    let cart = web.add(new(Kind::Task, "show the total")).unwrap();
+    let by = [RepoLink { repo: "api".into(), id: api }, RepoLink { repo: "docs".into(), id: docs }];
+    assert!(web.block(cart, &[], &by).unwrap());
+    let blockers = web.blockers(web.entry(cart).unwrap());
+    let titles: Vec<_> = blockers.iter().map(|b| b.title.clone()).collect();
+    assert_eq!(titles, [Some("expose the total".to_string()), Some("document the total".to_string())]);
+}
+
+#[test]
+fn tasks_are_blocked_by_tasks_of_other_repositories_of_the_project() {
+    use crate::projects;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (api, web) = (code.path().join("api/.brain"), code.path().join("web/.brain"));
+    for dir in [&api, &web] {
+        std::fs::create_dir_all(dir).unwrap();
+        projects::register(central.path(), "shop", dir).unwrap();
+        projects::write_repo_card(
+            dir,
+            &projects::RepoCard { project: "shop".into(), repo: None, notes: String::new() },
+        )
+        .unwrap();
+    }
+    let open = |dir: &std::path::Path| Brain::open_in(Store::at(dir).unwrap(), central.path()).unwrap();
+    let total = open(&api).add(new(Kind::Task, "expose the cart total")).unwrap();
+    let mut web_brain = open(&web);
+    let cart = web_brain.add(new(Kind::Task, "show the cart total")).unwrap();
+    let to_api = |id| vec![RepoLink { repo: "api".into(), id }];
+    assert!(web_brain.block(cart, &[], &to_api(total)).unwrap());
+    assert!(!web_brain.block(cart, &[], &to_api(total)).unwrap(), "once");
+    let error = |result: anyhow::Result<bool>| result.unwrap_err().downcast::<ApiError>().unwrap();
+    assert_eq!(error(web_brain.block(cart, &[], &to_api(9))), ApiError::NotFoundIn(to_api(9).remove(0)));
+    let blog = vec![RepoLink { repo: "blog".into(), id: 1 }];
+    assert_eq!(error(web_brain.block(cart, &[], &blog)), ApiError::NoRepo("blog".into()));
+    assert_eq!(web_brain.entry(cart).unwrap().repo_blocked_by, to_api(total));
+
+    let context = web_brain.context_markdown();
+    let blocked =
+        "## Tasks: blocked, not ready\n\n- #1 show the cart total\n  blocked by: api#1 expose the cart total (todo)\n";
+    assert!(context.contains(blocked), "{context}");
+    let text = web_brain.entry_text(cart).unwrap();
+    assert!(text.contains("\n## Blocked by\n\n- api#1 expose the cart total (todo)\n"), "{text}");
+    let api_text = open(&api).entry_text(total).unwrap();
+    assert!(api_text.contains("\n## Blocks\n\n- web#1 show the cart total (todo)\n"), "{api_text}");
+    let blocks = open(&api).repo_blocks(total);
+    assert_eq!(blocks.iter().map(|(repo, t)| (repo.as_str(), t.id)).collect::<Vec<_>>(), [("web", cart)]);
+    let json = serde_json::to_value(json::Entry::new(&web_brain, web_brain.entry(cart).unwrap())).unwrap();
+    assert_eq!((&json["repo_blocked_by"], &json["blocked"]), (&serde_json::json!(["api#1"]), &true.into()));
+
+    // Done there, it blocks no more; unreadable, it still blocks; deleted there, it's dropped on the next load.
+    open(&api).set_status(total, Status::Done).unwrap();
+    assert!(!web_brain.context_markdown().contains("blocked by"), "done in api");
+    assert!(web_brain.entry_text(cart).unwrap().contains("- api#1 expose the cart total (done)\n"));
+    open(&api).set_status(total, Status::Todo).unwrap();
+    std::fs::rename(&api, code.path().join("api-away")).unwrap();
+    let away = web_brain.context_markdown();
+    assert!(away.contains("  blocked by: api#1 (can't be read)\n"), "{away}");
+    std::fs::rename(code.path().join("api-away"), &api).unwrap();
+    let path = open(&api).entry(total).unwrap().path.clone().unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(open(&web).entry(cart).unwrap().repo_blocked_by.is_empty(), "the deleted blocker is dropped");
+    assert!(!web_brain.unblock(cart, &[], &to_api(9)).unwrap(), "not blocked by it");
+}
+
+#[test]
+fn a_task_waiting_on_a_pull_request_is_named_in_context_show_and_json() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Ship it") }).unwrap();
+    let other = brain.add(new(Kind::Task, "Other")).unwrap();
+    let url = "https://github.com/o/r/pull/12";
+    assert!(
+        !brain.context_markdown().contains("waiting on") && !brain.entry_text(task).unwrap().contains("waiting on")
+    );
+    assert!(brain.set_waits_on(task, Some(url)).unwrap());
+    assert!(!brain.set_waits_on(task, Some(url)).unwrap(), "already so");
+    let link = format!("[PR #12]({url})");
+    let context = brain.context_markdown();
+    let reminder = format!(
+        "  waiting on {link}: check it with whatever you have (`gh`, the forge's page); once it's merged, \
+         `kb done {task}`\n"
+    );
+    assert!(context.contains(&reminder), "{context}");
+    assert_eq!(context.matches("waiting on").count(), 1, "only the task that waits: {context}");
+    assert!(brain.entry_text(task).unwrap().contains(&format!("\nwaiting on {link}\n")));
+    assert!(!brain.entry_text(other).unwrap().contains("waiting on"));
+    let json = |brain: &Brain, id| serde_json::to_value(json::Entry::new(brain, brain.entry(id).unwrap())).unwrap();
+    assert_eq!(json(&brain, task)["waits_on"], url);
+    assert!(json(&brain, other).get("waits_on").is_none());
+    let reloaded = Brain::open(Store::at(brain.store.dir()).unwrap()).unwrap();
+    assert_eq!(reloaded.entry(task).unwrap().waits_on.as_deref(), Some(url), "it's saved");
+
+    brain.set_status(task, Status::Done).unwrap();
+    assert!(!brain.context_markdown().contains("waiting on"), "done, it waits for nothing");
+    assert!(json(&brain, task).get("waits_on").is_none());
+    brain.set_status(task, Status::Doing).unwrap();
+    assert!(brain.set_waits_on(task, None).unwrap());
+    assert!(!brain.set_waits_on(task, None).unwrap(), "already so");
+    assert!(!brain.context_markdown().contains("waiting on"));
+    let reloaded = Brain::open(Store::at(brain.store.dir()).unwrap()).unwrap();
+    assert_eq!(reloaded.entry(task).unwrap().waits_on, None, "and cleared on disk");
+}
+
+#[test]
+fn only_a_task_can_wait_and_only_on_a_url() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(new(Kind::Task, "Ship it")).unwrap();
+    let note = brain.add(new(Kind::Note, "Fact")).unwrap();
+    assert!(brain.set_waits_on(note, Some("https://x.io/pull/1")).is_err());
+    assert!(brain.set_waits_on(task, Some("PR 12")).is_err());
+    assert!(brain.set_waits_on(99, None).is_err());
+    assert_eq!(brain.entry(task).unwrap().waits_on, None);
+}
+
+/// A note made `days` ago.
+fn old_note(brain: &mut Brain, title: &str, days: i64) -> u32 {
+    let id = brain.add(new(Kind::Note, title)).unwrap();
+    let task = brain.tasks.iter_mut().find(|t| t.id == id).unwrap();
+    // At noon, whole days back on the calendar, whatever the clock changes in between.
+    let day = crate::model::today().checked_sub(jiff::Span::new().days(days)).unwrap();
+    task.created = crate::model::local_moment(day.at(12, 0, 0, 0)).unwrap();
+    id
+}
+
+#[test]
+fn context_leaves_retired_notes_out_and_marks_the_ones_not_reviewed_for_90_days() {
+    let (mut brain, _dir) = brain();
+    let today = crate::model::today();
+    // Made at the same moment as now, so the days are whole: 90 days is the last one a note holds.
+    let fresh = old_note(&mut brain, "Fresh", 90);
+    let stale = old_note(&mut brain, "Stale", 91);
+    let reviewed = old_note(&mut brain, "Reviewed", 200);
+    brain.tasks.iter_mut().find(|t| t.id == reviewed).unwrap().reviewed =
+        today.checked_sub(jiff::Span::new().days(3)).ok();
+    let retired = old_note(&mut brain, "Retired", 0);
+    brain.retire(retired, None).unwrap();
+    let context = brain.context_markdown();
+    let notes = context.split("## Notes\n\n").nth(1).unwrap();
+    let since = brain.entry(stale).unwrap().fresh_since();
+    assert!(notes.contains(&format!("- #{stale} Stale · not reviewed since {since}\n")), "{notes}");
+    assert!(notes.contains(&format!("- #{fresh} Fresh\n")), "{notes}");
+    assert!(notes.contains(&format!("- #{reviewed} Reviewed\n")), "{notes}");
+    assert!(!notes.contains("Retired"), "{notes}");
+    assert_eq!(notes.matches("not reviewed").count(), 1, "{notes}");
+}
+
+#[test]
+fn context_lists_no_retired_note_under_a_task_in_progress() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Fix login") }).unwrap();
+    let kept = brain.add(NewEntry { links: vec![task], ..new(Kind::Note, "kept") }).unwrap();
+    let gone = brain.add(NewEntry { links: vec![task], ..new(Kind::Note, "gone") }).unwrap();
+    brain.retire(gone, None).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains(&format!("  related: #{kept} kept\n")), "{context}");
+    assert!(!context.contains("gone"), "{context}");
+}
+
+#[test]
+fn show_and_search_say_what_review_and_retirement_made_of_a_note() {
+    let (mut brain, _dir) = brain();
+    let note = old_note(&mut brain, "Redis port", 100);
+    let since = brain.entry(note).unwrap().fresh_since();
+    let text = brain.entry_text(note).unwrap();
+    assert!(text.contains(&format!(" · not reviewed since {since}\n")), "{text}");
+    assert!(!text.contains("reviewed 20") && !text.contains("retired 20"), "{text}");
+    brain.review(note).unwrap();
+    let today = crate::model::today();
+    let text = brain.entry_text(note).unwrap();
+    assert!(text.contains(&format!(" · reviewed {today}\n")) && !text.contains("not reviewed"), "{text}");
+    assert_eq!(line(brain.entry(note).unwrap()), format!("#{note} Redis port (note)"));
+    brain.replace(note, new(Kind::Note, "Redis port 6380")).unwrap();
+    let text = brain.entry_text(note).unwrap();
+    assert!(text.contains(&format!(" · retired {today} · replaced by #2\n")), "{text}");
+    assert_eq!(line(brain.entry(note).unwrap()), format!("#{note} Redis port (note, retired)"));
+    assert!(brain.search_text("redis").contains(&format!("- #{note} Redis port (note, retired)\n")));
+}
+
+#[test]
+fn json_carries_review_retirement_replacement_and_staleness() {
+    let (mut brain, _dir) = brain();
+    let note = old_note(&mut brain, "Redis port", 100);
+    let json = |brain: &Brain, id| serde_json::to_value(json::Entry::new(brain, brain.entry(id).unwrap())).unwrap();
+    let before = json(&brain, note);
+    let since = brain.entry(note).unwrap().fresh_since().to_string();
+    assert_eq!(before["stale_since"], since.as_str());
+    for key in ["reviewed", "retired", "replaced_by"] {
+        assert!(before.get(key).is_none(), "{key} is left out when empty");
+    }
+    brain.review(note).unwrap();
+    let today = crate::model::today().to_string();
+    let reviewed = json(&brain, note);
+    assert_eq!(reviewed["reviewed"], today.as_str());
+    assert!(reviewed.get("stale_since").is_none());
+    let new = brain.replace(note, new(Kind::Note, "Redis port 6380")).unwrap();
+    let retired = json(&brain, note);
+    assert_eq!(
+        (retired["retired"].as_str(), retired["replaced_by"].as_u64()),
+        (Some(today.as_str()), Some(new.into()))
+    );
+    let summary = serde_json::to_value(json::Summary::new(brain.entry(note).unwrap(), false)).unwrap();
+    assert_eq!(summary["retired"], today.as_str());
+    let summary = serde_json::to_value(json::Summary::new(brain.entry(new).unwrap(), false)).unwrap();
+    assert!(summary.get("retired").is_none());
+}
+
+#[test]
+fn archived_tasks_are_out_of_the_context_but_found_and_marked() {
+    let (mut brain, _dir) = brain();
+    let old = brain.add(new(Kind::Task, "Shipped parser")).unwrap();
+    let lately = brain.add(new(Kind::Task, "Shipped lexer")).unwrap();
+    brain.set_status(old, Status::Done).unwrap();
+    brain.set_status(lately, Status::Done).unwrap();
+    brain.archive(&[old]).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains("Shipped lexer") && !context.contains("Shipped parser"), "{context}");
+    assert_eq!(line(brain.entry(old).unwrap()), format!("#{old} Shipped parser (done, archived)"));
+    assert_eq!(line(brain.entry(lately).unwrap()), format!("#{lately} Shipped lexer (done)"));
+    let found = brain.search_text("shipped");
+    assert!(found.contains(&format!("- #{old} Shipped parser (done, archived)")), "{found}");
+    assert!(found.contains(&format!("- #{lately} Shipped lexer (done)\n")), "{found}");
+    let shown = brain.entry_text(old).unwrap();
+    assert!(shown.starts_with(&format!("# #{old} Shipped parser (done, archived)")), "{shown}");
+    assert!(brain.entry_text(lately).unwrap().starts_with(&format!("# #{lately} Shipped lexer (done)\n")));
+    let json = serde_json::to_value(json::Entry::new(&brain, brain.entry(old).unwrap())).unwrap();
+    assert_eq!(json["archived"], true);
+    let json = serde_json::to_value(json::Entry::new(&brain, brain.entry(lately).unwrap())).unwrap();
+    assert!(json.get("archived").is_none());
+    let summary = |id, archived| serde_json::to_value(json::Summary::new(brain.entry(id).unwrap(), archived)).unwrap();
+    assert_eq!(summary(old, true)["archived"], true);
+    assert!(summary(old, false).get("archived").is_none());
+}
+
+#[test]
+fn archived_by_age_is_marked_by_the_brain_not_the_plain_line() {
+    let (mut brain, _dir) = brain();
+    let id = brain.add(new(Kind::Task, "Old news")).unwrap();
+    brain.set_status(id, Status::Done).unwrap();
+    brain.tasks[0].history[0].at = now() - SignedDuration::from_hours(48);
+    brain.tasks[0].created = brain.tasks[0].history[0].at;
+    brain.set_archive_after(Some(SignedDuration::from_hours(24))).unwrap();
+    assert_eq!(brain.line_of(brain.entry(id).unwrap()), format!("#{id} Old news (done, archived)"));
+    assert_eq!(line(brain.entry(id).unwrap()), format!("#{id} Old news (done)"), "the plain line knows no setting");
+    assert!(!brain.context_markdown().contains("Old news"));
+    assert!(brain.search_text("old news").contains("(done, archived)"));
+}

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::api::ApiError;
-use crate::model::{Changed, Session, now};
+use crate::model::{Changed, RepoLink, Session, now};
 use jiff::SignedDuration;
 use tempfile::TempDir;
 
@@ -754,4 +754,216 @@ fn a_brain_a_newer_kanbrain_wrote_is_refused_before_one_entry_is_read() {
     std::fs::write(fixture.dir.path().join(crate::migrate::FORMAT_FILE), format!("{newer}\n")).unwrap();
     let opened = Brain::open_for(Store::at(fixture.dir.path()).unwrap(), central.path(), Some(1));
     assert!(opened.unwrap_err().is::<crate::migrate::TooNew>());
+}
+
+#[test]
+fn deleting_a_task_frees_the_tasks_it_blocked_and_moving_one_drops_its_blockers() {
+    let mut f = Fixture::with_titles(&["schema", "api", "ui"]);
+    f.brain.block(2, &[1], &[]).unwrap();
+    f.brain.block(3, &[1, 2], &[]).unwrap();
+    f.brain.delete(1).unwrap();
+    let blockers: Vec<_> = f.reloaded().iter().map(|t| (t.id, t.blocked_by.clone())).collect();
+    assert_eq!(blockers, [(2, vec![]), (3, vec![2])]);
+
+    let mut to = Fixture::with_titles(&["there"]);
+    f.brain.move_to(3, &mut to.brain).unwrap();
+    let moved = &to.reloaded()[1];
+    assert!(moved.blocked_by.is_empty() && moved.unknown.blocked_by.is_empty(), "named #2 here, nowhere there");
+}
+
+#[test]
+fn moving_a_task_leaves_its_links_and_blockers_in_other_repositories_behind() {
+    let mut task = Task::new(1, "feature".into(), now());
+    task.repo_links = vec![RepoLink { repo: "api".into(), id: 4 }];
+    task.repo_blocked_by = vec![RepoLink { repo: "api".into(), id: 4 }];
+    let mut from = Fixture::new(vec![task]);
+    let mut to = Fixture::with_titles(&["there"]);
+    from.brain.move_to(1, &mut to.brain).unwrap();
+    let moved = to.brain.task(2).unwrap();
+    assert!(moved.repo_links.is_empty() && moved.repo_blocked_by.is_empty(), "{moved:?}");
+}
+
+#[test]
+fn loading_drops_blockers_deleted_by_hand() {
+    let mut feature = Task::new(1, "feature".into(), now());
+    feature.blocked_by = vec![2, 7];
+    let f = Fixture::new(vec![feature, Task::new(2, "fix".into(), now())]);
+    assert_eq!(f.brain.task(1).unwrap().blocked_by, [2]);
+    assert_eq!(f.reloaded()[0].blocked_by, [2], "and the file is fixed");
+}
+
+/// A note, and a task and a decision beside it.
+fn note_fixture() -> Fixture {
+    let mut note = Task::new(1, "Redis is on 6379".into(), now());
+    note.kind = Kind::Note;
+    let mut decision = Task::new(3, "Use Redis".into(), now());
+    decision.kind = Kind::Decision;
+    Fixture::new(vec![note, Task::new(2, "A task".into(), now()), decision])
+}
+
+#[test]
+fn a_note_is_reviewed_today_once() {
+    let mut fixture = note_fixture();
+    assert!(fixture.brain.review(1).unwrap());
+    let today = crate::model::today();
+    assert_eq!(fixture.reloaded()[0].reviewed, Some(today));
+    assert!(!fixture.brain.review(1).unwrap(), "nothing changed the second time");
+    // A review of another day is moved to today.
+    fixture.brain.tasks.iter_mut().find(|t| t.id == 1).unwrap().reviewed = today.yesterday().ok();
+    assert!(fixture.brain.review(1).unwrap());
+    assert_eq!(fixture.brain.entry(1).unwrap().reviewed, Some(today));
+    for id in [2, 3] {
+        assert!(matches!(error(fixture.brain.review(id)), ApiError::NotANote(i, _) if i == id));
+        assert!(matches!(error(fixture.brain.retire(id, None)), ApiError::NotANote(i, _) if i == id));
+    }
+    assert!(matches!(error(fixture.brain.review(9)), ApiError::NotFound(9)));
+    assert_eq!(fixture.reloaded()[1].reviewed, None, "the task is as it was");
+}
+
+#[test]
+fn a_note_is_retired_on_its_first_day_and_says_what_replaced_it() {
+    let mut fixture = note_fixture();
+    assert!(fixture.brain.retire(1, None).unwrap());
+    let today = crate::model::today();
+    let note = &fixture.reloaded()[0];
+    assert_eq!((note.retired, note.replaced_by), (Some(today), None));
+    assert!(!fixture.brain.retire(1, None).unwrap(), "already retired: nothing changed");
+    fixture.brain.tasks.iter_mut().find(|t| t.id == 1).unwrap().retired = today.yesterday().ok();
+    assert!(fixture.brain.retire(1, Some(4)).unwrap(), "now it's replaced by one");
+    let note = &fixture.reloaded()[0];
+    assert_eq!((note.retired, note.replaced_by), (today.yesterday().ok(), Some(4)), "its first day kept");
+    assert!(!fixture.brain.retire(1, Some(4)).unwrap());
+}
+
+#[test]
+fn a_replacement_retires_the_note_and_links_both() {
+    let mut fixture = note_fixture();
+    let new = NewEntry { kind: Kind::Note, title: "Redis is on 6380".into(), ..NewEntry::default() };
+    let id = fixture.brain.replace(1, new).unwrap();
+    assert_eq!(id, 4);
+    let tasks = fixture.reloaded();
+    let (old, new) = (&tasks[0], &tasks[3]);
+    assert_eq!((old.retired, old.replaced_by), (Some(crate::model::today()), Some(4)));
+    assert_eq!(old.comments.len(), 1);
+    assert_eq!(old.comments[0].body, "Replaced by #4.");
+    assert_eq!((new.retired, new.replaced_by), (None, None));
+    assert!(fixture.brain.are_related(1, 4));
+    // Linked once even when asked to link it too.
+    let again = NewEntry { kind: Kind::Note, title: "Redis again".into(), links: vec![1], ..NewEntry::default() };
+    let id = fixture.brain.replace(1, again).unwrap();
+    assert_eq!(fixture.brain.entry(id).unwrap().links, [1]);
+}
+
+#[test]
+fn a_replacement_is_a_note_for_a_note_and_nothing_is_written_otherwise() {
+    let mut fixture = note_fixture();
+    let new = |kind| NewEntry { kind, title: "x".into(), ..NewEntry::default() };
+    assert!(matches!(error(fixture.brain.replace(2, new(Kind::Note))), ApiError::NotANote(2, _)));
+    assert!(matches!(error(fixture.brain.replace(9, new(Kind::Note))), ApiError::NotFound(9)));
+    let refused = fixture.brain.replace(1, new(Kind::Decision)).unwrap_err().to_string();
+    assert_eq!(refused, "a note's replacement is a note");
+    assert_eq!(fixture.reloaded().len(), 3, "no entry was added");
+    assert_eq!(fixture.reloaded()[0].retired, None);
+}
+
+#[test]
+fn a_note_moved_to_another_brain_loses_the_id_of_its_replacement() {
+    let mut from = note_fixture();
+    let mut to = Fixture::with_titles(&[]);
+    from.brain.retire(1, Some(2)).unwrap();
+    let id = from.brain.move_to(1, &mut to.brain).unwrap();
+    let moved = to.brain.entry(id).unwrap();
+    assert_eq!((moved.replaced_by, moved.retired), (None, Some(crate::model::today())));
+}
+
+/// A brain with tasks 1 and 2 done, 3 still todo and a note, 4.
+fn with_done_tasks() -> Fixture {
+    let mut f = Fixture::with_titles(&["one", "two", "three"]);
+    f.brain.set_status(1, Status::Done).unwrap();
+    f.brain.set_status(2, Status::Done).unwrap();
+    f.brain.add(NewEntry { kind: Kind::Note, title: "a note".into(), ..NewEntry::default() }).unwrap();
+    f
+}
+
+#[test]
+fn archiving_by_hand_writes_the_field_and_keeps_the_file() {
+    let mut f = with_done_tasks();
+    let file = f.brain.task(1).unwrap().path.clone();
+    assert_eq!(f.brain.archive(&[1, 1]).unwrap(), 1, "a task once");
+    assert_eq!(f.brain.archive(&[1]).unwrap(), 0, "already archived, nothing written");
+    let disk = f.reloaded();
+    assert!(disk[0].archived.is_some() && disk[1].archived.is_none());
+    assert_eq!(disk[0].path, file, "the file stays where it is");
+    assert!(f.brain.is_archived(f.brain.task(1).unwrap()));
+    assert!(!f.brain.is_archived(f.brain.task(2).unwrap()));
+    assert_eq!(f.brain.unarchive(&[1, 1]).unwrap(), 1, "a task once");
+    assert_eq!(f.brain.unarchive(&[1]).unwrap(), 0, "nothing to take back");
+    assert!(f.reloaded()[0].archived.is_none());
+}
+
+#[test]
+fn archiving_is_all_or_nothing() {
+    let mut f = with_done_tasks();
+    assert_eq!(error(f.brain.archive(&[1, 3])), ApiError::NotDone(3));
+    assert_eq!(error(f.brain.archive(&[1, 9])), ApiError::NotFound(9));
+    assert_eq!(error(f.brain.archive(&[1, 4])), ApiError::NotATask(4, Kind::Note));
+    assert!(f.reloaded()[0].archived.is_none(), "the done one wasn't archived either");
+    f.brain.archive(&[1]).unwrap();
+    assert_eq!(error(f.brain.unarchive(&[1, 9])), ApiError::NotFound(9));
+    assert!(f.reloaded()[0].archived.is_some(), "nor taken back");
+    assert_eq!(error(f.brain.unarchive(&[1, 4])), ApiError::NotATask(4, Kind::Note));
+    assert_eq!(f.brain.unarchive(&[2, 3]).unwrap(), 0, "never archived: nothing to do, not an error");
+}
+
+#[test]
+fn reopening_a_task_takes_it_out_of_the_archive() {
+    let mut f = with_done_tasks();
+    f.brain.archive(&[1]).unwrap();
+    f.brain.set_status(1, Status::Todo).unwrap();
+    assert!(f.reloaded()[0].archived.is_none());
+    f.brain.set_status(1, Status::Done).unwrap();
+    assert!(!f.brain.is_archived(f.brain.task(1).unwrap()));
+}
+
+#[test]
+fn the_automatic_setting_is_per_brain_and_rewrites_nothing() {
+    let mut f = with_done_tasks();
+    let long_ago = now() - SignedDuration::from_hours(40 * 24);
+    // Task 1 was finished a long time ago; 2 just now.
+    let (one, two, three) = (f.brain.find(1).unwrap(), f.brain.find(2).unwrap(), f.brain.find(3).unwrap());
+    f.brain.tasks[one].history.last_mut().unwrap().at = long_ago;
+    f.brain.tasks[one].created = long_ago;
+    let before = std::fs::read_to_string(f.brain.tasks[one].path.as_ref().unwrap()).unwrap();
+    assert!(!f.brain.is_archived(&f.brain.tasks[one]), "off by default");
+    let day30 = SignedDuration::from_hours(30 * 24);
+    f.brain.set_archive_after(Some(day30)).unwrap();
+    assert!(f.brain.is_archived(&f.brain.tasks[one]));
+    assert!(!f.brain.is_archived(&f.brain.tasks[two]), "finished lately");
+    assert!(!f.brain.is_archived(&f.brain.tasks[three]), "not done");
+    assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "archive-after: 30d\n");
+    assert_eq!(std::fs::read_to_string(f.brain.tasks[one].path.as_ref().unwrap()).unwrap(), before);
+    // Another program reading the folder gets the setting.
+    let again = Brain::read_only(Store::at(f.dir.path()).unwrap()).unwrap();
+    assert_eq!(again.archive_after, Some(day30));
+    assert_eq!(Brain::open(Store::at(f.dir.path()).unwrap()).unwrap().archive_after, Some(day30));
+    let mut reloaded = Brain::open(Store::at(f.dir.path()).unwrap()).unwrap();
+    reloaded.archive_after = None;
+    reloaded.reload().unwrap();
+    assert_eq!(reloaded.archive_after, Some(day30), "a reload reads it again");
+    // Taken back by hand only when there's something written to take back.
+    assert_eq!(error(f.brain.unarchive(&[1])), ApiError::ArchivedByAge(1));
+    f.brain.set_archive_after(None).unwrap();
+    assert!(!f.brain.is_archived(&f.brain.tasks[one]));
+    assert!(!f.dir.path().join("settings").exists());
+    assert_eq!(f.brain.archive_after, None);
+}
+
+#[test]
+fn saving_a_setting_keeps_the_ones_this_version_does_not_read() {
+    let mut f = with_done_tasks();
+    std::fs::write(f.dir.path().join("settings"), "newer: thing\n").unwrap();
+    f.brain.set_archive_after(Some(SignedDuration::from_hours(24))).unwrap();
+    assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "archive-after: 1d\nnewer: thing\n");
+    f.brain.set_archive_after(None).unwrap();
+    assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "newer: thing\n");
 }

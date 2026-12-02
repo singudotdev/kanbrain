@@ -90,7 +90,8 @@ Either way, this sets up everything an agent needs:
    and after compaction, remind it to describe an undescribed project and to comment on the task it started, tell
    it of your comments on a task it's working on with its next step, and send it to `kb` when it tries to write the
    brain's files itself. Upgrading refreshes them in every project: the installer and `kb update` run
-   `kb init --all`, and `kb context` adds a release's new hooks with the next session.
+   `kb init --all`, and `kb context` adds a release's new hooks with the next session. For Codex, a `.codex/`
+   folder (or `kb init --agent codex`) makes it write `.codex/hooks.json` too; trust them in Codex's `/hooks`.
 
 To stop a repository being a project, run `kb deinit` in it, or `kb --project NAME deinit` from
 anywhere. This unregisters it and removes the section, but keeps `.brain/` and its data.
@@ -139,8 +140,10 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |
+| `kb await ID URL\|--clear` | record the pull request a task waits on (or clear it); `kb` checks nothing, `context` reminds the agent to |
 | `kb propose ID [--body TEXT\|-] TITLE` | propose a decision for a task, for the user to accept or reject |
 | `kb accept ID [TEXT]` / `kb reject ID TEXT` | accept or reject a decision, which answers the tasks waiting on it |
+| `kb review ID` / `kb retire ID [WHY]` | mark a note as still true, or retire one that no longer is (`kb add --note --replaces ID` replaces it); `context` marks notes not reviewed in 90 days and leaves retired ones out |
 | `kb describe ID TEXT` | replace the description |
 | `kb rename ID TITLE` | replace the title |
 | `kb tag ID +TAG\|-TAG…` | add tags to an entry, or remove them |

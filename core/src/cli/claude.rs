@@ -22,6 +22,10 @@
 //! Windows without Git Bash), and `deinit` must never take out a hook of the user's. When one looks like kanbrain's,
 //! `init` adds none beside it, and `init` and `deinit` say so, for the user to replace or remove it.
 //!
+//! Codex's go in `.codex/hooks.json` ([Codex hooks](https://developers.openai.com/codex/hooks)), the same four and
+//! written the same way, when `init` is asked for them or the repository has a `.codex/` folder; see [`CODEX`]. Codex
+//! runs a project's hooks only once the user trusts them in its `/hooks`.
+//!
 //! They go in `.claude/settings.local.json`, the repository's personal settings, since `init` runs on
 //! each machine anyway and a teammate without kanbrain installed shouldn't get failing hooks.
 
@@ -33,6 +37,34 @@ use std::path::Path;
 
 /// Where the hooks go, relative to the repository.
 pub const SETTINGS: &str = ".claude/settings.local.json";
+
+/// Where an agent's hooks go and which they are.
+pub struct Target {
+    /// The file, relative to the repository.
+    pub settings: &'static str,
+    /// The hooks, in the order they're written.
+    hooks: &'static [Hook],
+}
+
+/// Claude Code's hooks.
+pub const CLAUDE: Target = Target { settings: SETTINGS, hooks: &HOOKS };
+
+/// Where Codex's hooks go, relative to the repository.
+pub const CODEX_SETTINGS: &str = ".codex/hooks.json";
+
+/// Codex's hooks: its events by the same names ([Codex hooks](https://developers.openai.com/codex/hooks)). A
+/// session's start is matched by `startup`, `resume`, `clear`, `compact` and `fork`; `apply_patch` is the tool that
+/// writes files (also matched as `Edit` or `Write`); `UserPromptSubmit` and `Stop` ignore a matcher.
+pub const CODEX: Target = Target {
+    settings: CODEX_SETTINGS,
+    hooks: &[
+        Hook { event: "SessionStart", matcher: Some("startup|resume|clear|compact|fork"), command: "kb context" },
+        Hook { event: "UserPromptSubmit", matcher: None, command: "kb hook prompt --codex" },
+        Hook { event: "Stop", matcher: None, command: "kb hook stop --codex" },
+        Hook { event: "PreToolUse", matcher: Some("apply_patch"), command: "kb hook edit --codex" },
+        Hook { event: "PreToolUse", matcher: None, command: "kb hook tool --codex" },
+    ],
+};
 
 /// One of the hooks `init` writes.
 struct Hook {
@@ -79,10 +111,10 @@ pub struct Edited {
     pub hook: &'static str,
 }
 
-/// Adds the hooks to `root`'s settings, creating the file if needed and keeping everything else in it. A hook edited by
+/// Adds `target`'s hooks to `root`'s settings, creating the file if needed and keeping everything else in it. A hook edited by
 /// hand gets none beside it; each is returned, for the user to replace.
-pub fn add_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
-    let path = root.join(SETTINGS);
+pub fn add_to(root: &Path, target: &Target) -> Result<(Change, Vec<Edited>)> {
+    let path = root.join(target.settings);
     let mut settings = read(&path)?;
     let hooks = settings
         .entry("hooks")
@@ -91,7 +123,7 @@ pub fn add_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
         .with_context(|| format!("can't add the hooks to {}: its `hooks` isn't an object", path.display()))?;
     let mut changed = false;
     let mut edited = Vec::new();
-    for hook in &HOOKS {
+    for hook in target.hooks {
         let groups =
             hooks.entry(hook.event).or_insert_with(|| json!([])).as_array_mut().with_context(|| {
                 format!("can't add the hooks to {}: its `{}` isn't a list", path.display(), hook.event)
@@ -116,20 +148,20 @@ pub fn add_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
 
 /// Adds what's missing of the hooks to `root`'s settings, if any of kanbrain's is there: never anew, so a
 /// repository whose hooks were taken out (`kb deinit`), or never written (`AGENTS.md` only), stays without.
-pub fn update_hooks(root: &Path) -> Result<Change> {
-    let path = root.join(SETTINGS);
+pub fn update_to(root: &Path, target: &Target) -> Result<Change> {
+    let path = root.join(target.settings);
     if !path.is_file() {
         return Ok(Change::Unchanged);
     }
     let hooks = read(&path)?.remove("hooks").unwrap_or(Value::Null);
-    let installed = HOOKS.iter().any(|hook| {
+    let installed = target.hooks.iter().any(|hook| {
         hooks[hook.event].as_array().is_some_and(|groups| groups.iter().any(|group| runs(group, hook.command)))
     });
     if !installed {
         return Ok(Change::Unchanged);
     }
     // Unsaid: what `kb context` prints goes into the agent's context, and `init` says it to the user.
-    Ok(add_hooks(root)?.0)
+    Ok(add_to(root, target)?.0)
 }
 
 /// The matcher group written for `hook`.
@@ -144,8 +176,8 @@ fn group(hook: &Hook) -> Value {
 /// Takes the hooks out of `root`'s settings, and the matcher groups and keys they leave empty; deletes the file if
 /// nothing else is in it. A hook edited by hand stays, in its group with kanbrain's or not; each is returned, for the
 /// user to remove.
-pub fn remove_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
-    let path = root.join(SETTINGS);
+pub fn remove_from(root: &Path, target: &Target) -> Result<(Change, Vec<Edited>)> {
+    let path = root.join(target.settings);
     if !path.is_file() {
         return Ok((Change::Unchanged, Vec::new()));
     }
@@ -155,7 +187,7 @@ pub fn remove_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
     };
     let mut changed = false;
     let mut edited = Vec::new();
-    for hook in &HOOKS {
+    for hook in target.hooks {
         let Some(groups) = hooks.get_mut(hook.event).and_then(Value::as_array_mut) else { continue };
         // Only kanbrain's handlers: a user's own in the same group stays, and the group with it.
         groups.retain_mut(|group| {
@@ -178,7 +210,7 @@ pub fn remove_hooks(root: &Path) -> Result<(Change, Vec<Edited>)> {
     }
     if settings.is_empty() {
         crate::store::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
-        // `.claude/` too, if the file was all it held, as when `init` created both.
+        // `.claude/` (`.codex/`) too, if the file was all it held, as when `init` created both.
         if let Some(dir) = path.parent()
             && fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
         {

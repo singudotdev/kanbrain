@@ -26,8 +26,39 @@ use crate::projects::{self, ProjectInfo};
 use crate::store::{self, Skipped, Store};
 use crate::tags::TagColors;
 use anyhow::{Context, Result};
+use jiff::SignedDuration;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+
+/// A task that blocks another, as [`Brain::blockers`] reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Blocker {
+    /// `#3` for a task of the same brain, `web#4` for one of another repository.
+    pub name: String,
+    /// Its title; `None` when its repository can't be read.
+    pub title: Option<String>,
+    /// Where it stands; `None` when its repository can't be read.
+    pub status: Option<Status>,
+    /// Whether it still blocks: it isn't done, or it can't be known.
+    pub open: bool,
+}
+
+impl Blocker {
+    /// `#3 title (doing)`; `web#4 (can't be read)` when its repository can't be read.
+    pub fn said(&self) -> String {
+        match (&self.title, self.status) {
+            (Some(title), Some(status)) => format!("{} {title} ({})", self.name, status.as_str()),
+            _ => format!("{} (can't be read)", self.name),
+        }
+    }
+
+    /// `task`, named `name`; a note or decision doesn't block.
+    fn new(name: String, task: &Task) -> Self {
+        let open = task.is_task() && task.status != Status::Done;
+        Self { name, title: Some(task.title.clone()), status: Some(task.status), open }
+    }
+}
 
 /// Every entry in the data folder, with the tag colors.
 #[derive(Debug)]
@@ -48,6 +79,9 @@ pub struct Brain {
     /// Who the comments and status changes made through this brain are recorded as: a person unless
     /// the command line found it runs for an agent.
     pub author: Author,
+    /// The brain's automatic archiving (see [`Brain::is_archived`]): done tasks last changed longer ago than this
+    /// count as archived; `None` (the default) archives none that way. Kept in the brain's `settings` file.
+    pub archive_after: Option<SignedDuration>,
 }
 
 impl Brain {
@@ -73,6 +107,7 @@ impl Brain {
             project: None,
             central,
             author: Author::Human,
+            archive_after: None,
         };
         let skipped = brain.reload_skipping()?;
         Ok((brain, skipped))
@@ -85,7 +120,17 @@ impl Brain {
         let (tasks, skipped) = store.load_entries()?;
         let warnings = skipped.iter().map(ToString::to_string).collect();
         let tag_colors = store.load_tag_colors()?;
-        Ok(Self { store, tasks, tag_colors, warnings, project: None, central: None, author: Author::Human })
+        let archive_after = store.load_settings()?.archive_after;
+        Ok(Self {
+            store,
+            tasks,
+            tag_colors,
+            warnings,
+            project: None,
+            central: None,
+            author: Author::Human,
+            archive_after,
+        })
     }
 
     /// Loads every entry, knowing the central brain at `central` (see [`Brain::central`]), and so the
@@ -110,6 +155,7 @@ impl Brain {
             crate::migrate::migrate(&store)?;
             let (tasks, skipped) = store.load_named(id)?;
             if skipped.is_empty() && matches!(tasks.as_slice(), [task] if task.id == id) {
+                let archive_after = store.load_settings()?.archive_after;
                 let brain = Self {
                     store,
                     tasks,
@@ -118,6 +164,7 @@ impl Brain {
                     project: None,
                     central: Some(central.to_path_buf()),
                     author: Author::Human,
+                    archive_after,
                 };
                 return Ok((brain, skipped));
             }
@@ -136,6 +183,7 @@ impl Brain {
         self.tasks = tasks;
         self.warnings = skipped.iter().map(ToString::to_string).collect();
         self.tag_colors = self.store.load_tag_colors()?;
+        self.archive_after = self.store.load_settings()?.archive_after;
         self.repair()?;
         Ok(skipped)
     }
@@ -205,6 +253,13 @@ impl Brain {
         self.tasks.iter().find(|t| t.doing_by(Author::Human)).map(|t| t.id)
     }
 
+    /// Whether `task` is archived: a done task archived by hand, or last changed longer ago than the brain's
+    /// automatic setting ([`Brain::archive_after`]). Archived tasks stay in their files, found by `search` and `show`;
+    /// the lists, the context and the board leave them out.
+    pub fn is_archived(&self, task: &Task) -> bool {
+        task.is_archived(self.archive_after, now())
+    }
+
     /// Tasks with `status`, most recently moved there first.
     pub fn column(&self, status: Status) -> Vec<&Task> {
         column(&self.tasks, status)
@@ -225,6 +280,59 @@ impl Brain {
             self.tasks.iter().filter(|t| t.id != id && (links.contains(&t.id) || t.links.contains(&id))).collect();
         related.sort_by_key(|t| (related_rank(t.kind), std::cmp::Reverse(t.id)));
         related
+    }
+
+    /// The tasks blocking `task`, those of the project's other repositories too, as `block` set them: each with
+    /// whether it still blocks. A blocker deleted since is left out; one in a repository that can't be read is
+    /// listed with nothing known of it, and blocks.
+    pub fn blockers(&self, task: &Task) -> Vec<Blocker> {
+        let mut found: Vec<Blocker> = task
+            .blocked_by
+            .iter()
+            .filter_map(|&id| self.task(id))
+            .map(|t| Blocker::new(format!("#{}", t.id), t))
+            .collect();
+        let mut siblings: Vec<(&str, Option<Brain>)> = Vec::new();
+        for link in &task.repo_blocked_by {
+            if !siblings.iter().any(|(repo, _)| *repo == link.repo) {
+                siblings.push((&link.repo, self.sibling(&link.repo)));
+            }
+            match siblings.iter().find(|(repo, _)| *repo == link.repo).and_then(|(_, brain)| brain.as_ref()) {
+                Some(other) => found.extend(other.task(link.id).map(|t| Blocker::new(link.to_string(), t))),
+                None => found.push(Blocker { name: link.to_string(), title: None, status: None, open: true }),
+            }
+        }
+        found
+    }
+
+    /// The blockers of `task` that still block it: none for a task that is done, as there's nothing left to wait for.
+    pub fn open_blockers(&self, task: &Task) -> Vec<Blocker> {
+        if !task.is_task() || task.status == Status::Done {
+            return Vec::new();
+        }
+        self.blockers(task).into_iter().filter(|b| b.open).collect()
+    }
+
+    /// The tasks of this brain that `id` blocks (it's among their blockers, done or not), lowest id first.
+    pub fn blocks(&self, id: u32) -> Vec<&Task> {
+        let mut blocked: Vec<&Task> = self.tasks.iter().filter(|t| t.blocked_by.contains(&id)).collect();
+        blocked.sort_by_key(|t| t.id);
+        blocked
+    }
+
+    /// The tasks of the project's other repositories that the one with this id blocks, as `(repository, task)`, by
+    /// repository, then lowest id first. A repository that can't be read is left out.
+    pub fn repo_blocks(&self, id: u32) -> Vec<(String, Task)> {
+        let Some(project) = &self.project else { return Vec::new() };
+        let here = RepoLink { repo: project.repo.clone(), id };
+        let mut blocked = Vec::new();
+        for (name, _) in &project.siblings {
+            let Some(other) = self.sibling(name) else { continue };
+            let mut found: Vec<Task> = other.tasks.into_iter().filter(|t| t.repo_blocked_by.contains(&here)).collect();
+            found.sort_by_key(|t| t.id);
+            blocked.extend(found.into_iter().map(|t| (name.clone(), t)));
+        }
+        blocked
     }
 
     /// Whether the two entries are related, whichever side stores the link.
@@ -292,7 +400,7 @@ impl Brain {
     /// file is there but doesn't parse, and one newer than the repository's `last-id`, as on a branch checked out
     /// from before it was added: neither was deleted.
     fn drop_dangling_repo_links(&mut self) -> Result<()> {
-        let mut repos: Vec<&str> = self.tasks.iter().flat_map(|t| &t.repo_links).map(|l| l.repo.as_str()).collect();
+        let mut repos: Vec<&str> = self.tasks.iter().flat_map(Task::repo_ties).map(|l| l.repo.as_str()).collect();
         repos.sort_unstable();
         repos.dedup();
         let mut gone: Vec<RepoLink> = Vec::new();
@@ -301,7 +409,7 @@ impl Brain {
             // An older brain may have no `last-id`: the highest id of its files stands in.
             let files = other.store.file_ids();
             let last = other.store.last_id().max(files.iter().copied().max().unwrap_or(0));
-            for link in self.tasks.iter().flat_map(|t| &t.repo_links).filter(|l| l.repo == repo) {
+            for link in self.tasks.iter().flat_map(Task::repo_ties).filter(|l| l.repo == repo) {
                 let deleted = other.task(link.id).is_none() && !files.contains(&link.id) && link.id <= last;
                 if deleted && !gone.contains(link) {
                     gone.push(link.clone());
@@ -379,7 +487,9 @@ impl Brain {
         for task in &mut self.tasks {
             let before = task.links.len();
             task.links.retain(|link| ids.contains(link));
-            if task.links.len() != before {
+            let blockers = task.blocked_by.len();
+            task.blocked_by.retain(|blocker| ids.contains(blocker));
+            if task.links.len() != before || task.blocked_by.len() != blockers {
                 self.store.save(task)?;
             }
         }

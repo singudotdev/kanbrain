@@ -269,6 +269,10 @@ fn random_task(rng: &mut Rng, id: u32) -> Task {
         })
         .collect();
     task.repo_links.dedup();
+    if rng.below(3) == 0 {
+        task.blocked_by = vec![1 + u32::try_from(rng.below(50)).unwrap()];
+        task.repo_blocked_by = vec![RepoLink { repo: "api".into(), id: 1 + u32::try_from(rng.below(9)).unwrap() }];
+    }
     if rng.below(4) > 0 {
         task.description = sanitize_description(&rng.text(5)).0;
     }
@@ -311,6 +315,7 @@ fn every_entry_the_api_can_make_reads_back_as_written() {
         let fields = |t: &Task| (t.id, t.kind, t.title.clone(), t.status, t.decision, t.tags.clone(), t.links.clone());
         assert_eq!(fields(&read), fields(&task), "\n{written}");
         assert_eq!(read.repo_links, task.repo_links, "\n{written}");
+        assert_eq!((&read.blocked_by, &read.repo_blocked_by), (&task.blocked_by, &task.repo_blocked_by));
         assert_eq!(read.description, task.description, "\n{written}");
         assert_eq!(read.comments, task.comments, "\n{written}");
         assert_eq!(read.history, task.history, "\n{written}");
@@ -464,4 +469,133 @@ fn text_a_person_wrote_in_an_activity_section_is_kept() {
     let again = task.to_markdown();
     assert!(again.contains(&format!("## Activity\n\n{prose}\n- not a change\n")), "{again}");
     assert_eq!(Task::from_markdown(&again).unwrap().unknown.activity, task.unknown.activity, "and kept again");
+}
+
+#[test]
+fn blockers_are_written_after_the_links_read_from_every_line_and_unknown_words_kept() {
+    let mut task = Task::new(7, "Wire the form".into(), parse_ts("2026-01-01 09:00").unwrap());
+    task.links = vec![2];
+    task.blocked_by = vec![3, 5];
+    task.repo_blocked_by = vec![RepoLink { repo: "web".into(), id: 4 }];
+    let written = task.to_markdown();
+    assert!(written.contains("- links: 2\n- blocked by: 3, 5, web#4\n- created:"), "{written}");
+    let without = Task::new(8, "Free".into(), task.created).to_markdown();
+    assert!(!without.contains("blocked"), "only written when there are blockers: {without}");
+
+    let text = "# Blocked\n\n- id: 3\n- blocked by: 1, #2\n- blocked by: 2, api#9, later (soon)\n\n## Description\n";
+    let read = Task::from_markdown(text).unwrap();
+    assert_eq!(read.blocked_by, [1, 2], "both lines, once each");
+    assert_eq!(read.repo_blocked_by, [RepoLink { repo: "api".into(), id: 9 }]);
+    assert!(read.links.is_empty() && read.unknown.meta.is_empty(), "it isn't a link or an unknown key");
+    let again = read.to_markdown();
+    assert!(again.contains("- blocked by: 1, 2, api#9, later, (soon)\n"), "words it can't read are kept: {again}");
+
+    // A version before this one keeps the line as an unknown key and writes it back where it was read.
+    assert_eq!(Task::from_markdown(&again).unwrap().blocked_by, [1, 2]);
+}
+
+#[test]
+fn a_task_waiting_on_a_pull_request_keeps_it_and_older_versions_keep_the_line() {
+    let url = "https://github.com/o/r/pull/12";
+    let mut task = Task::new(3, "Ship it".into(), now());
+    assert!(!task.to_markdown().contains("waits on"), "nothing to write");
+    task.waits_on = Some(url.into());
+    let md = task.to_markdown();
+    assert!(md.contains(&format!("- tags: \n- waits on: {url}\n- created: ")), "{md}");
+    let back = Task::from_markdown(&md).unwrap();
+    assert_eq!((back.waits_on.as_deref(), back.waiting()), (Some(url), Some(url)));
+    assert_eq!(back.unknown.meta, Vec::<String>::new());
+    // A version without the field reads the line as an unknown one and writes it back, so this one reads it again.
+    let kept = md.replace("- waits on: ", "- waits too: ");
+    let older = Task::from_markdown(&kept).unwrap();
+    assert_eq!((older.waits_on.clone(), older.unknown.meta.clone()), (None, vec![format!("- waits too: {url}")]));
+    // A value that isn't a URL is kept as written, not read.
+    let odd = Task::from_markdown(&md.replace(url, "soon")).unwrap();
+    assert_eq!((odd.waits_on.clone(), odd.unknown.meta.clone()), (None, vec!["- waits on: soon".to_string()]));
+    assert!(odd.to_markdown().contains("- waits on: soon\n"));
+}
+
+#[test]
+fn only_a_task_not_done_waits() {
+    let mut task = Task::new(3, "Ship it".into(), now());
+    assert_eq!(task.waiting(), None);
+    task.waits_on = Some("https://x.io/pull/1".into());
+    assert_eq!(task.waiting(), Some("https://x.io/pull/1"));
+    task.set_status(Status::Doing, now(), Author::Human);
+    assert!(task.waiting().is_some());
+    task.set_status(Status::Done, now(), Author::Human);
+    assert_eq!(task.waiting(), None, "a done task waits for nothing");
+    assert!(task.to_markdown().contains("- waits on: https://x.io/pull/1\n"), "though the file keeps it");
+    task.set_status(Status::Todo, now(), Author::Human);
+    task.kind = Kind::Note;
+    assert_eq!(task.waiting(), None, "notes don't wait");
+}
+
+#[test]
+fn a_notes_review_retirement_and_replacement_are_kept() {
+    use jiff::civil::date;
+    let mut note = Task::new(7, "Redis is on 6379".into(), parse_ts("2026-09-24 09:00").unwrap());
+    note.kind = Kind::Note;
+    note.links = vec![3];
+    let plain = note.to_markdown();
+    for key in ["reviewed", "retired", "replaced by"] {
+        assert!(!plain.contains(key), "nothing written until there's something to say: {plain}");
+    }
+    note.reviewed = Some(date(2026, 11, 20));
+    note.retired = Some(date(2026, 12, 1));
+    note.replaced_by = Some(12);
+    let text = note.to_markdown();
+    assert!(
+        text.contains("- links: 3\n- reviewed: 2026-11-20\n- retired: 2026-12-01\n- replaced by: 12\n- created: "),
+        "{text}"
+    );
+    let back = Task::from_markdown(&text).unwrap();
+    assert_eq!((back.reviewed, back.retired, back.replaced_by), (note.reviewed, note.retired, Some(12)));
+    assert!(back.unknown.meta.is_empty(), "read, not kept as unknown: {:?}", back.unknown.meta);
+    assert_eq!(back.to_markdown(), text);
+    let hand = Task::from_markdown("# n\n\n- id: 1\n- kind: note\n- replaced by: #5\n").unwrap();
+    assert_eq!(hand.replaced_by, Some(5), "as a link is typed");
+}
+
+#[test]
+fn a_review_that_isnt_a_date_is_kept_as_written() {
+    let text = "# n\n\n- id: 1\n- kind: note\n- reviewed: last week\n- retired: soon\n- replaced by: the other\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!((task.reviewed, task.retired, task.replaced_by), (None, None, None));
+    assert_eq!(task.unknown.meta, ["- reviewed: last week", "- retired: soon", "- replaced by: the other"]);
+    let again = task.to_markdown();
+    assert!(again.contains("- reviewed: last week\n- retired: soon\n- replaced by: the other\n"), "{again}");
+}
+
+#[test]
+fn archived_is_written_between_the_status_and_the_tags_and_read_back() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let mut task = Task::new(7, "Ship it".into(), t0);
+    task.tags = vec!["prod".into()];
+    task.set_status(Status::Done, t0, Author::Human);
+    assert!(!task.to_markdown().contains("archived"), "only written when archived");
+    task.archived = Some(t0 + SignedDuration::from_hours(5));
+    let text = task.to_markdown();
+    assert!(text.contains("- status: done\n- archived: 2026-09-24T14:00:00"), "{text}");
+    let back = Task::from_markdown(&text).unwrap();
+    assert_eq!(back.archived, task.archived);
+    assert_eq!(back.unknown.meta, Vec::<String>::new());
+    assert_eq!(back.to_markdown(), text);
+}
+
+#[test]
+fn an_archived_line_that_is_no_time_is_kept_as_it_is() {
+    let text = "# x\n\n- id: 1\n- status: done\n- archived: someday\n- tags: \n- created: 2026-09-24T09:00:00+00:00\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!(task.archived, None);
+    assert_eq!(task.unknown.meta, ["- archived: someday"]);
+    assert!(task.to_markdown().contains("- archived: someday\n"));
+}
+
+#[test]
+fn an_older_version_keeps_the_archived_line_it_does_not_know() {
+    // What this version reads into a field, older ones keep among the unknown keys: written back as it was.
+    let text = "# x\n\n- id: 1\n- status: done\n- archived: 2026-09-24T09:00:00+00:00\n- tags: \n- created: 2026-09-24T09:00:00+00:00\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!((task.archived.is_some(), task.unknown.meta.len()), (true, 0));
 }

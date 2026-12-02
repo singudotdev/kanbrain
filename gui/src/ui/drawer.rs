@@ -16,7 +16,7 @@ use gpui::{
 };
 use kanbrain_core::model::{
     Activity, Asked, Author, Comment, DecisionState, Kind as EntryKind, StatusChange, Task, ThreadItem, counted,
-    fmt_age, fmt_clock, fmt_dur, now,
+    fmt_age, fmt_clock, fmt_dur, now, wait_link,
 };
 use kanbrain_core::period::{Period, Unit};
 
@@ -137,7 +137,9 @@ pub fn draw(board: &Board, key: Key, task: &Task, scroll: &ScrollHandle, cx: &mu
         .p_4()
         .child(heading(board, key, task, cx))
         .children(asked_block(board, key, task, cx))
+        .children(waiting_block(board, key, task, cx))
         .children(task.is_task().then(|| status_block(board, key, task, cx)))
+        .children(blocked_block(board, key, cx))
         .children(task.is_task().then(|| time_block(board, key, task, cx)))
         .child(
             div()
@@ -271,6 +273,23 @@ fn asked_block(board: &Board, key: Key, task: &Task, cx: &mut Context<BrainView>
     }
 }
 
+/// What a task waits on, a pull request, as a link to open: `kb await` records it, and nothing checks it.
+fn waiting_block(board: &Board, key: Key, task: &Task, cx: &mut Context<BrainView>) -> Option<Div> {
+    let url = task.waiting()?;
+    let mut text = Selectable::new(board, region(key, "waiting"));
+    let body = markdown::render(
+        "waiting",
+        &format!("Waiting on {}", wait_link(url)),
+        markdown::written_in(board, key.src),
+        &mut text,
+        cx,
+    );
+    Some(
+        text.finish(div().p_3().rounded_md().border_1().border_color(rgb(BORDER)).child(body), cx)
+            .debug_selector(move || format!("drawer waiting {}/{}", key.src, key.id)),
+    )
+}
+
 /// Who wrote a comment or made a change, for people: "An agent" or "You".
 pub(super) fn who(author: Author) -> &'static str {
     match author {
@@ -331,6 +350,47 @@ fn description_block(board: &Board, key: Key, task: &Task, cx: &mut Context<Brai
         text.finish(body, cx)
     };
     div().flex().flex_col().gap_2().child(section("Description", [edit])).child(body)
+}
+
+/// The tasks this one waits for, each opening when clicked, a lock before those that still block it; none for a task
+/// that names none.
+fn blocked_block(board: &Board, key: Key, cx: &mut Context<BrainView>) -> Option<Div> {
+    let blockers: Vec<_> =
+        board.blockers(key).into_iter().filter_map(|(k, name)| Some((k, name, board.task(k)?))).collect();
+    if blockers.is_empty() {
+        return None;
+    }
+    let open: Vec<Key> = board.open_blockers(key).into_iter().map(|(k, _)| k).collect();
+    let rows: Vec<_> = blockers
+        .iter()
+        .map(|&(other_key, ref name, other)| {
+            let id = other.id;
+            div()
+                .id(ElementId::Name(format!("blocker {}/{id}", other_key.src).into()))
+                .debug_selector(move || format!("blocker {}/{id}", other_key.src))
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_1()
+                .py_0p5()
+                .rounded_sm()
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(theme::HOVER)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.open_entry(other_key))))
+                .child(if open.contains(&other_key) { widgets::lock(theme::YELLOW) } else { div().w(px(9.)) })
+                .child(entry_pill(other))
+                .child(div().min_w_0().truncate().child(format!("{name} {}", other.title)))
+        })
+        .collect();
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .text_size(px(13.))
+            .child(section(format!("Blocked by ({})", blockers.len()), []))
+            .children(rows),
+    )
 }
 
 /// The entries linked to this one, whichever side stores the link, each opening when clicked: those of

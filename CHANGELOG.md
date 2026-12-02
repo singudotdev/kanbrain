@@ -5,6 +5,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- Dependencies between tasks: `kb block ID BY…` makes a task wait for others (ids here, or `REPO#ID` in another
+  repository of the project) and `kb unblock ID BY…` frees it. It's blocked, in a `- blocked by:` line of its file,
+  while any of them isn't done. `show` lists what blocks a task and what it blocks, `context` lists blocked tasks
+  apart (not as ready) with what blocks them, `--json` gains `blocked_by`, and the board marks a blocked card with a
+  lock and the blockers' ids. Older versions keep the line, so nothing is lost.
+- `kb await ID URL` records the pull request a task waits on (`kb await ID --clear` removes it): a `- waits on:` line in
+  the task's file, which `kb` never checks (no network, no `gh`). `kb context` and `kb show` name it, `waiting on
+  [PR #12](URL)`, until the task is done, and `context` (which the session hook runs) tells the agent to check it with
+  whatever it has and `kb done` the task once merged. `--json` has `waits_on`. Older versions keep the line as it is.
+- Notes can go stale. `kb review ID` marks a note as checked today (`- reviewed: DATE`), `kb retire ID [WHY]` retires
+  one that is no longer true (`- retired: DATE`, and why as a comment), and `kb add --note --replaces ID` makes the
+  note that takes its place: the old one is retired (`- replaced by: ID`) and linked to it. `kb context` leaves retired
+  notes out and marks a note neither created nor reviewed in the last 90 days `· not reviewed since DATE`; `kb show`
+  and `--json` carry the fields, and the kanban app greys retired notes and marks the stale ones. Older versions keep
+  the new lines in the file as they are.
+- Archiving done tasks: `kb archive ID…` and `kb unarchive ID…` write and remove `- archived:` in the done tasks'
+  files, which stay where they are. `kb archive --after 30d` (`--after off` stops it; `kb archive` alone says what
+  it is) archives by age instead, saved in the brain's new `settings` file, committed with the repository: done tasks
+  last changed longer ago count as archived when read, nothing rewritten. Off unless set. `kb list`, `kb context` and
+  the board leave archived tasks out (`kb list --archived` and the board's "Show N archived" button, or `F`, bring
+  them back); `kb search` and `kb show` still find them, saying `archived`, and `--json` gains `archived`. Older
+  versions keep the new line and ignore the setting; the data format's version is unchanged.
+- Codex hooks: `kb init` writes `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)) when
+  the repository has a `.codex/` folder, or with `kb init --agent codex`: `kb context` at the start of a session, and
+  `kb hook prompt|stop|edit|tool --codex`, which read Codex's input and answer as it takes (at `Stop` a block that
+  continues the turn once; an `apply_patch` of a brain's file is denied). Codex runs project hooks only once they're
+  trusted in its `/hooks`, which `init` says. `kb init --all`, `kb update` and `kb deinit` handle them too.
+
+### Changed
+
+- Kanban app: a column is minimized by clicking its name in the header (or `z`), as it is shown again by clicking
+  its strip; the `−` button is gone.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed
@@ -826,7 +863,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...v0.8.0
 [0.7.6]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/singudotdev/kanbrain/compare/v0.7.3...v0.7.4

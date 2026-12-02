@@ -26,10 +26,16 @@ pub enum ApiError {
     NotATask(u32, Kind),
     /// Only decisions are accepted or rejected; this entry is a task or note.
     NotADecision(u32, Kind),
+    /// Only notes are reviewed, retired or replaced; this entry is a task or decision.
+    NotANote(u32, Kind),
     /// A title, comment or description that is empty once trimmed.
     Empty(&'static str),
     /// A link from an entry to itself.
     SelfLink(u32),
+    /// A note or decision named in `block` or `unblock`: only tasks block or are blocked.
+    NotBlockable(u32, Kind),
+    /// A task blocked by itself.
+    SelfBlock(u32),
     /// The entry has no comment at this index (counting from 0).
     NoComment(u32, usize),
     /// A link to a repository that isn't another one of this brain's project, or can't be read.
@@ -40,6 +46,11 @@ pub enum ApiError {
     DoingFull(u32),
     /// No entry has this tag.
     NoTag(String),
+    /// Archiving a task that isn't done: only finished work is archived.
+    NotDone(u32),
+    /// Unarchiving a task only the automatic setting archives, by its age: it stays so until it changes or the
+    /// setting does.
+    ArchivedByAge(u32),
 }
 
 impl fmt::Display for ApiError {
@@ -50,8 +61,15 @@ impl fmt::Display for ApiError {
             ApiError::NotADecision(id, kind) => {
                 write!(f, "#{id} is a {}: only decisions are accepted or rejected", kind.as_str())
             }
+            ApiError::NotANote(id, kind) => {
+                write!(f, "#{id} is a {}: only notes are reviewed, retired or replaced", kind.as_str())
+            }
             ApiError::Empty(what) => write!(f, "the {what} is empty"),
             ApiError::SelfLink(id) => write!(f, "#{id} can't link to itself"),
+            ApiError::NotBlockable(id, kind) => {
+                write!(f, "#{id} is a {}: only tasks block or are blocked", kind.as_str())
+            }
+            ApiError::SelfBlock(id) => write!(f, "#{id} can't be blocked by itself"),
             ApiError::NoComment(id, index) => write!(f, "#{id} has no comment {}", index + 1),
             ApiError::NoRepo(repo) => write!(f, "`{repo}` isn't another repository of this project"),
             ApiError::NotFoundIn(link) => write!(f, "no entry {link}"),
@@ -59,6 +77,12 @@ impl fmt::Display for ApiError {
                 write!(f, "#{id} is in doing, and a person works on one task at a time: park or finish it first")
             }
             ApiError::NoTag(tag) => write!(f, "no entry is tagged #{tag}"),
+            ApiError::NotDone(id) => write!(f, "#{id} isn't done: only done tasks are archived"),
+            ApiError::ArchivedByAge(id) => write!(
+                f,
+                "#{id} is archived by the automatic setting (`kb archive --after`), by its age: change the task, or \
+                 the setting, to bring it back"
+            ),
         }
     }
 }
@@ -143,6 +167,62 @@ impl Brain {
             self.store.save(&mut self.tasks[back])?;
         }
         Ok(())
+    }
+
+    /// Makes task `id` blocked by each of the tasks `by` and of `repo_by` (tasks of the project's other repositories),
+    /// skipping ones it already is blocked by. It stays blocked while any of its blockers isn't done. Returns whether
+    /// anything was added. Only `id` is written: what a task blocks is derived.
+    pub fn block(&mut self, id: u32, by: &[u32], repo_by: &[RepoLink]) -> Result<bool> {
+        let index = self.index_of(id)?;
+        self.check_blockable(id)?;
+        for &blocker in by {
+            if blocker == id {
+                return Err(ApiError::SelfBlock(id).into());
+            }
+            self.check_blockable(blocker)?;
+        }
+        self.check_repo_links(repo_by)?;
+        let task = &mut self.tasks[index];
+        let before = (task.blocked_by.len(), task.repo_blocked_by.len());
+        for &blocker in by {
+            if !task.blocked_by.contains(&blocker) {
+                task.blocked_by.push(blocker);
+            }
+        }
+        for blocker in repo_by {
+            if !task.repo_blocked_by.contains(blocker) {
+                task.repo_blocked_by.push(blocker.clone());
+            }
+        }
+        let changed = before != (task.blocked_by.len(), task.repo_blocked_by.len());
+        if changed {
+            self.store.save(task)?;
+        }
+        Ok(changed)
+    }
+
+    /// Stops task `id` being blocked by each of `by` and `repo_by`, whether or not they still exist. Returns whether
+    /// anything was removed.
+    pub fn unblock(&mut self, id: u32, by: &[u32], repo_by: &[RepoLink]) -> Result<bool> {
+        let index = self.index_of(id)?;
+        self.check_blockable(id)?;
+        let task = &mut self.tasks[index];
+        let before = (task.blocked_by.len(), task.repo_blocked_by.len());
+        task.blocked_by.retain(|b| !by.contains(b));
+        task.repo_blocked_by.retain(|b| !repo_by.contains(b));
+        let changed = before != (task.blocked_by.len(), task.repo_blocked_by.len());
+        if changed {
+            self.store.save(task)?;
+        }
+        Ok(changed)
+    }
+
+    /// `NotFound` for an id nothing has, `NotBlockable` for a note or decision.
+    fn check_blockable(&self, id: u32) -> Result<(), ApiError> {
+        match self.entry(id)?.kind {
+            Kind::Task => Ok(()),
+            kind => Err(ApiError::NotBlockable(id, kind)),
+        }
     }
 
     /// Checks that each link names another repository of this project, and an entry it has.

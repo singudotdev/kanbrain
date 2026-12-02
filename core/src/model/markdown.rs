@@ -5,8 +5,11 @@
 //!
 //! - id: 2
 //! - status: doing
+//! - archived: 2026-10-30T09:00:00+01:00
 //! - tags: prod, support
 //! - links: 5, 9, shop-api#3
+//! - blocked by: 3, web#4
+//! - waits on: https://github.com/you/shop/pull/12
 //! - created: 2026-09-24T10:12:00+02:00
 //!
 //! ## Description
@@ -45,16 +48,20 @@
 //! `## Activity` and `## Sessions` are only written once there's something in them, so files stay short. Notes and
 //! decisions have `- kind: note` / `- kind: decision` instead of `- status:`, and no History or Sessions, and a
 //! decision that isn't in force has `- decision: proposed|rejected`. What a person wrote or did carries no mark; what
-//! an agent did says `agent`. `- links:` is only written when there are links. `shop-api#3` is entry 3 of the project's
-//! `shop-api` repository. Other `- key:` lines, link words and `##` sections are kept and written back (see
+//! an agent did says `agent`. `- links:`, `- blocked by:` and `- waits on:` are only written when there is
+//! something, and `- archived:` only on a done task archived by hand. `shop-api#3` is entry 3 of the project's
+//! `shop-api` repository. A note may also have `- reviewed: 2026-11-20`, `- retired: 2026-12-01` and
+//! `- replaced by: 12` (dates, and an id), after the links. Other `- key:` lines, link words and `##` sections are
+//! kept and written back (see
 //! [`Unknown`]).
 
-use super::text::{infallible, one_line, parse_tags};
+use super::text::{check_wait_url, infallible, one_line, parse_tags};
 use super::time::{fmt_dur, fmt_ts, now, parse_ts};
 use super::{
     Activity, Author, Changed, Comment, DecisionState, Kind, RepoLink, Session, Status, StatusChange, Task, Unknown,
 };
 use jiff::Timestamp;
+use jiff::civil::Date;
 use std::fmt::Write;
 
 impl Task {
@@ -77,6 +84,9 @@ impl Task {
         if self.kind == Kind::Decision && self.decision != DecisionState::Accepted {
             writeln!(out, "- decision: {}", self.decision.as_str())?;
         }
+        if let Some(archived) = self.archived {
+            writeln!(out, "- archived: {}", fmt_ts(archived))?;
+        }
         writeln!(out, "- tags: {}", self.tags.join(", "))?;
         if !self.links.is_empty() || !self.repo_links.is_empty() || !self.unknown.links.is_empty() {
             let local = self.links.iter().map(u32::to_string);
@@ -85,6 +95,27 @@ impl Task {
                 .chain(self.unknown.links.iter().cloned())
                 .collect();
             writeln!(out, "- links: {}", links.join(", "))?;
+        }
+        if !self.blocked_by.is_empty() || !self.repo_blocked_by.is_empty() || !self.unknown.blocked_by.is_empty() {
+            let local = self.blocked_by.iter().map(u32::to_string);
+            let blockers: Vec<String> = local
+                .chain(self.repo_blocked_by.iter().map(RepoLink::to_string))
+                .chain(self.unknown.blocked_by.iter().cloned())
+                .collect();
+            writeln!(out, "- blocked by: {}", blockers.join(", "))?;
+        }
+        if let Some(url) = &self.waits_on {
+            writeln!(out, "- waits on: {url}")?;
+        }
+
+        if let Some(reviewed) = self.reviewed {
+            writeln!(out, "- reviewed: {reviewed}")?;
+        }
+        if let Some(retired) = self.retired {
+            writeln!(out, "- retired: {retired}")?;
+        }
+        if let Some(replaced_by) = self.replaced_by {
+            writeln!(out, "- replaced by: {replaced_by}")?;
         }
         for line in &self.unknown.meta {
             writeln!(out, "{line}")?;
@@ -294,14 +325,28 @@ struct Parsed<'a> {
     links: Vec<u32>,
     /// From `- links:`, the entries of other repositories.
     repo_links: Vec<RepoLink>,
+    /// From `- blocked by:`, the ids in this brain.
+    blocked_by: Vec<u32>,
+    /// From `- blocked by:`, the tasks of other repositories.
+    repo_blocked_by: Vec<RepoLink>,
+    /// From `- waits on:`.
+    waits_on: Option<String>,
     /// From `- status:`; `todo` if missing.
     status: Option<Status>,
     /// From `- decision:`; accepted if missing.
     decision: DecisionState,
+    /// From `- reviewed:`.
+    reviewed: Option<Date>,
+    /// From `- retired:`.
+    retired: Option<Date>,
+    /// From `- replaced by:`.
+    replaced_by: Option<u32>,
     /// From `- tags:`.
     tags: Vec<String>,
     /// From `- created:`.
     created: Option<Timestamp>,
+    /// From `- archived:`.
+    archived: Option<Timestamp>,
     /// Lines of the description, joined at the end.
     description: Vec<&'a str>,
     /// Each comment with its body lines, joined at the end.
@@ -356,9 +401,47 @@ impl<'a> Parsed<'a> {
                 }
                 self.unknown.links.extend(link_words(value).filter(|w| parse_link(w).is_none()).map(String::from));
             }
+            "blocked by" => {
+                let (blockers, repo_blockers) = parse_links(value);
+                for blocker in blockers {
+                    if !self.blocked_by.contains(&blocker) {
+                        self.blocked_by.push(blocker);
+                    }
+                }
+                for blocker in repo_blockers {
+                    if !self.repo_blocked_by.contains(&blocker) {
+                        self.repo_blocked_by.push(blocker);
+                    }
+                }
+                self.unknown.blocked_by.extend(link_words(value).filter(|w| parse_link(w).is_none()).map(String::from));
+            }
+            // Anything but a URL (a newer version's form) is kept as written, like an unknown key.
+            "waits on" => match value.trim() {
+                url if check_wait_url(url).is_ok() => self.waits_on = Some(url.to_string()),
+                _ => self.unknown.meta.push(line.trim().to_string()),
+            },
+            "reviewed" => Self::read_into(&mut self.reviewed, value.trim().parse().ok(), &mut self.unknown, line),
+            "retired" => Self::read_into(&mut self.retired, value.trim().parse().ok(), &mut self.unknown, line),
+            "replaced by" => {
+                let id = value.trim().trim_start_matches('#').parse().ok();
+                Self::read_into(&mut self.replaced_by, id, &mut self.unknown, line);
+            }
             "tags" => self.tags = parse_tags(value),
             "created" => self.created = parse_ts(value),
+            "archived" => match parse_ts(value) {
+                Some(at) => self.archived = Some(at),
+                None => self.unknown.meta.push(line.trim().to_string()),
+            },
             _ => self.unknown.meta.push(line.trim().to_string()),
+        }
+    }
+
+    /// Sets `field` to `value`; a line that doesn't read as one is kept as it was, like any other this version doesn't
+    /// know.
+    fn read_into<T>(field: &mut Option<T>, value: Option<T>, unknown: &mut Unknown, line: &str) {
+        match value {
+            Some(value) => *field = Some(value),
+            None => unknown.meta.push(line.trim().to_string()),
         }
     }
 
@@ -458,10 +541,17 @@ impl<'a> Parsed<'a> {
             kind: self.kind.unwrap_or_default(),
             links: self.links,
             repo_links: self.repo_links,
+            blocked_by: self.blocked_by,
+            repo_blocked_by: self.repo_blocked_by,
+            waits_on: self.waits_on,
             title: self.title.unwrap_or_else(|| "untitled".into()),
             tags: self.tags,
             status,
             decision: self.decision,
+            reviewed: self.reviewed,
+            retired: self.retired,
+            replaced_by: self.replaced_by,
+            archived: self.archived,
             created: self.created.or_else(|| self.history.first().map(|c| c.at)).unwrap_or_else(now),
             description: without_blank_ends(&self.description),
             comments: self

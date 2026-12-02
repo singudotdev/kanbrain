@@ -76,6 +76,8 @@ struct ShowingOf {
     scope: Vec<Scope>,
     /// The search's text.
     search: String,
+    /// Whether archived tasks were shown.
+    archived: bool,
 }
 
 /// Done tasks shown before "Show all": the most recently finished.
@@ -241,6 +243,7 @@ impl Message {
 
 /// Everything the window shows and remembers.
 #[derive(Debug)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a toggle of its own: what the board shows, which dialog")]
 pub struct Board {
     /// The central brain first, then every project repository; see [`sources`].
     pub sources: Vec<Source>,
@@ -271,6 +274,9 @@ pub struct Board {
     pub mode: Mode,
     /// Whether the Done column shows every done task, not only the latest `DONE_LIMIT`.
     pub all_done: bool,
+    /// Whether the board shows the done tasks that are archived, which it leaves out otherwise (see
+    /// `Brain::is_archived`).
+    pub show_archived: bool,
     /// Which columns are minimized, by `COLUMNS` index: drawn as a narrow strip on the kanban board and as their
     /// header alone in the list, their tasks out of the way of the keys too. Remembered per user (see `remembered`).
     pub collapsed: [bool; COLUMNS.len()],
@@ -320,6 +326,7 @@ impl Board {
             searches: Default::default(),
             mode: Mode::Normal,
             all_done: false,
+            show_archived: false,
             collapsed: [false; COLUMNS.len()],
             report: ReportView::new(Period::current(Unit::Week)),
             calendar: CalendarView::new(Period::current(Unit::Week)),
@@ -645,20 +652,24 @@ impl Board {
             && of.revisions.iter().copied().eq(self.sources.iter().map(Source::revision))
             && of.scope == self.scope
             && of.search == self.search.text()
+            && of.archived == self.show_archived
         {
             return shown.clone();
         }
         let search = self.search.text();
         let every = (0..self.sources.len()).map(|src| (src, self.sources[src].brain(), self.sources[src].index()));
-        let mut shown = Showing::new(every.clone().filter(|&(src, ..)| self.in_scope(src)), |t| {
-            search.is_empty() || t.matches(search)
-        });
+        let mut shown = Showing::new(
+            every.clone().filter(|&(src, ..)| self.in_scope(src)),
+            |t| search.is_empty() || t.matches(search),
+            self.show_archived,
+        );
         shown.repo_related = index::repo_related(&every);
         let shown = Rc::new(shown);
         let of = ShowingOf {
             revisions: self.sources.iter().map(Source::revision).collect(),
             scope: self.scope.clone(),
             search: search.to_string(),
+            archived: self.show_archived,
         };
         *showing = Some((of, shown.clone()));
         shown
@@ -727,6 +738,11 @@ impl Board {
             .collect()
     }
 
+    /// How many archived tasks the brains in scope have, shown or not.
+    pub fn archived_total(&self) -> usize {
+        self.showing().archived
+    }
+
     /// Done tasks matching the search that the Done column leaves out.
     pub fn hidden_done(&self) -> usize {
         let all = self.showing().columns[column_place(Status::Done)].len();
@@ -777,9 +793,11 @@ impl Board {
     pub fn open_entry(&mut self, key: Key) {
         let Some(task) = self.task(key) else { return };
         let (tab, done) = (Tab::of(task.kind), task.is_task() && task.status == Status::Done);
+        let archived = self.sources[key.src].brain().is_archived(task);
         let minimized = task.is_task().then_some(task.status).filter(|&status| self.is_collapsed(status));
         self.show_tab(tab);
         self.all_done |= done;
+        self.show_archived |= archived;
         // Its column shown again, before asking whether the search hides it.
         if let Some(status) = minimized {
             self.collapsed[column_place(status)] = false;

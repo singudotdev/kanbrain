@@ -439,6 +439,10 @@ pub const ACTIONS: &[Action] = &[
         b.all_done = !b.all_done;
         b.keep_selection();
     }),
+    letter("F", Tabs::Board, When::Always, "Show or hide the archived done tasks", |b| {
+        b.show_archived = !b.show_archived;
+        b.keep_selection();
+    }),
     letter("z", Tabs::Board, When::Card, "Minimize the selected card's column", Board::collapse_selected_column),
     letter("Z", Tabs::Board, When::Collapsed, "Show the minimized columns again", Board::expand_columns),
     letter("w", Tabs::Entries, When::Waiting, "Go to the next task waiting for your answer", Board::next_waiting),

@@ -5,10 +5,11 @@ use crate::api::ApiError;
 use crate::export;
 use crate::model::{
     Asked, Author, Comment, DecisionState, Kind, RepoLink, Status, Task, now, one_line, sanitize_comment,
-    sanitize_description,
+    sanitize_description, today,
 };
 use crate::projects;
 use anyhow::Result;
+use jiff::SignedDuration;
 use std::path::PathBuf;
 
 /// The body a new decision starts with: the usual sections of an architecture decision record.
@@ -45,6 +46,63 @@ impl Brain {
         }
     }
 
+    /// The index of the note with this id; tasks and decisions are refused, since only notes go stale.
+    fn note_index(&self, id: u32) -> Result<usize, ApiError> {
+        let index = self.index_of(id)?;
+        match self.tasks[index].kind {
+            Kind::Note => Ok(index),
+            kind => Err(ApiError::NotANote(id, kind)),
+        }
+    }
+
+    /// Marks note `id` as checked today: it still holds, so it isn't stale for another
+    /// [`STALE_AFTER_DAYS`](crate::model::STALE_AFTER_DAYS) days. Returns whether anything changed (it wasn't already
+    /// reviewed today).
+    pub fn review(&mut self, id: u32) -> Result<bool> {
+        let index = self.note_index(id)?;
+        let today = today();
+        let task = &mut self.tasks[index];
+        if task.reviewed == Some(today) {
+            return Ok(false);
+        }
+        task.reviewed = Some(today);
+        self.store.save(task)?;
+        Ok(true)
+    }
+
+    /// Retires note `id` as of today, as no longer true, so `context` leaves it out; `replaced_by` names the note that
+    /// took its place. Retiring a note again keeps its first day. Returns whether anything changed.
+    pub fn retire(&mut self, id: u32, replaced_by: Option<u32>) -> Result<bool> {
+        let index = self.note_index(id)?;
+        let task = &mut self.tasks[index];
+        let mut changed = task.retired.is_none();
+        task.retired.get_or_insert_with(today);
+        if replaced_by.is_some() && task.replaced_by != replaced_by {
+            task.replaced_by = replaced_by;
+            changed = true;
+        }
+        if changed {
+            self.store.save(task)?;
+        }
+        Ok(changed)
+    }
+
+    /// Creates `new`, a note, as the replacement of note `old`: `old` is retired, says by which note, and is linked to
+    /// it. Returns the new note's id. Nothing is written when `old` or `new` can't be.
+    pub fn replace(&mut self, old: u32, mut new: NewEntry) -> Result<u32> {
+        self.note_index(old)?;
+        if new.kind != Kind::Note {
+            anyhow::bail!("a note's replacement is a note");
+        }
+        if !new.links.contains(&old) {
+            new.links.push(old);
+        }
+        let id = self.add(new)?;
+        self.retire(old, Some(id))?;
+        self.push_comment(old, &format!("Replaced by #{id}."), Said::Comment)?;
+        Ok(id)
+    }
+
     /// Moves a task to `status`, recording when. `doing` starts its clock; for a person, it's refused while
     /// `doing` holds a task a person started: making room is their call, never a side effect. Agents start
     /// as many as they work on. Returns whether anything changed.
@@ -58,6 +116,60 @@ impl Brain {
         }
         self.store.save(&mut self.tasks[index])?;
         Ok(true)
+    }
+
+    /// Archives the done tasks `ids` by hand, written as `- archived:` in their files, which stay where they are.
+    /// Nothing changes unless every one can be archived: one that doesn't exist, isn't a task or isn't done refuses
+    /// them all. Returns how many changed: one already archived by hand is left as it is.
+    pub fn archive(&mut self, ids: &[u32]) -> Result<usize> {
+        let mut at = Vec::new();
+        for &id in ids {
+            let index = self.task_index(id)?;
+            if self.tasks[index].status != Status::Done {
+                return Err(ApiError::NotDone(id).into());
+            }
+            if self.tasks[index].archived.is_none() && !at.contains(&index) {
+                at.push(index);
+            }
+        }
+        let now = now();
+        for &index in &at {
+            self.tasks[index].archived = Some(now);
+            self.store.save(&mut self.tasks[index])?;
+        }
+        Ok(at.len())
+    }
+
+    /// Takes back [`Brain::archive`] for `ids`, with the same all-or-nothing check: one only the automatic setting
+    /// archives refuses them all, as there's nothing written to take away. Returns how many changed.
+    pub fn unarchive(&mut self, ids: &[u32]) -> Result<usize> {
+        let mut at = Vec::new();
+        for &id in ids {
+            let index = self.task_index(id)?;
+            let task = &self.tasks[index];
+            if task.archived.is_some() {
+                if !at.contains(&index) {
+                    at.push(index);
+                }
+            } else if self.is_archived(task) {
+                return Err(ApiError::ArchivedByAge(id).into());
+            }
+        }
+        for &index in &at {
+            self.tasks[index].archived = None;
+            self.store.save(&mut self.tasks[index])?;
+        }
+        Ok(at.len())
+    }
+
+    /// Sets the brain's automatic archiving (see [`Brain::archive_after`]), saved in its `settings` file, or turns it
+    /// off with `None`. Nothing in the tasks' files changes.
+    pub fn set_archive_after(&mut self, after: Option<SignedDuration>) -> Result<()> {
+        let mut settings = self.store.load_settings()?;
+        settings.archive_after = after;
+        self.store.save_settings(&settings)?;
+        self.archive_after = after;
+        Ok(())
     }
 
     /// Moves the task at `index` to `doing` and opens a session, if `doing` has room. A task already in
@@ -187,8 +299,9 @@ impl Brain {
     /// if a save fails, the entry is still there and nothing points nowhere.
     pub fn delete(&mut self, id: u32) -> Result<()> {
         let index = self.index_of(id)?;
-        for task in self.tasks.iter_mut().filter(|t| t.links.contains(&id)) {
+        for task in self.tasks.iter_mut().filter(|t| t.links.contains(&id) || t.blocked_by.contains(&id)) {
             task.links.retain(|&link| link != id);
+            task.blocked_by.retain(|&blocker| blocker != id);
             self.store.save(task)?;
         }
         self.store.delete(&self.tasks[index])?;
@@ -216,10 +329,15 @@ impl Brain {
             id: to.take_id()?,
             links: Vec::new(),
             repo_links: Vec::new(),
+            blocked_by: Vec::new(),
+            repo_blocked_by: Vec::new(),
             path: None,
             ..self.tasks[index].clone()
         };
         entry.unknown.links.clear();
+        entry.unknown.blocked_by.clear();
+        // Its ids are this brain's: the note that replaced it stays here.
+        entry.replaced_by = None;
         to.store.save(&mut entry)?;
         let new_id = entry.id;
         to.tasks.push(entry);
@@ -230,8 +348,9 @@ impl Brain {
 
     /// Removes every link to `link`, an entry of another repository of the project that's gone.
     pub fn drop_repo_links_to(&mut self, link: &RepoLink) -> Result<()> {
-        for task in self.tasks.iter_mut().filter(|t| t.repo_links.contains(link)) {
+        for task in self.tasks.iter_mut().filter(|t| t.repo_links.contains(link) || t.repo_blocked_by.contains(link)) {
             task.repo_links.retain(|l| l != link);
+            task.repo_blocked_by.retain(|l| l != link);
             self.store.save(task)?;
         }
         Ok(())
@@ -297,6 +416,22 @@ impl Brain {
             self.store.save(task)?;
         }
         Ok(!related)
+    }
+
+    /// Records that task `id` waits on the page at `url` (a pull request, usually), or with `None` that it no longer
+    /// does. Nothing is fetched: whoever reads it checks the page. Returns whether anything changed.
+    pub fn set_waits_on(&mut self, id: u32, url: Option<&str>) -> Result<bool> {
+        let index = self.task_index(id)?;
+        if let Some(url) = url {
+            crate::model::check_wait_url(url).map_err(anyhow::Error::msg)?;
+        }
+        let url = url.map(str::to_string);
+        if self.tasks[index].waits_on == url {
+            return Ok(false);
+        }
+        self.tasks[index].waits_on = url;
+        self.store.save(&mut self.tasks[index])?;
+        Ok(true)
     }
 
     /// Replaces the description, logging that it changed. Returns whether `##` headings had to become `###`.

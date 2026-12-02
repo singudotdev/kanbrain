@@ -11,13 +11,22 @@ mod time;
 pub(crate) use markdown::{MISSING_ID, ParseError};
 pub use markdown::{not_a_link, parse_links};
 pub(crate) use text::infallible;
-pub use text::{counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify};
+pub use text::{
+    check_wait_url, counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify, wait_label,
+    wait_link,
+};
 pub(crate) use time::parse_ts;
-pub use time::{covered, fmt_age, fmt_clock, fmt_dur, fmt_ts, local, local_moment, now};
+pub use time::{
+    covered, fmt_age, fmt_clock, fmt_dur, fmt_setting_age, fmt_ts, local, local_moment, now, parse_age, today,
+};
 
 use crate::enums::named_enum;
+use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
 use std::path::PathBuf;
+
+/// How many days a note may go without being reviewed before it counts as stale: `context` marks it, the board too.
+pub const STALE_AFTER_DAYS: i32 = 90;
 
 named_enum! {
     /// Where a task stands. Declared in the order the task list shows them, so
@@ -207,12 +216,29 @@ pub struct Task {
     /// Related entries in the project's other repositories, in the order they were added. Nothing checks
     /// them once written: the other repository may be elsewhere, or the entry deleted there since.
     pub repo_links: Vec<RepoLink>,
+    /// Ids of the tasks that block this one: it's blocked while any of them isn't done. Only the blocked task
+    /// says so; what a task blocks is derived. Deleting an entry removes it here.
+    pub blocked_by: Vec<u32>,
+    /// Tasks of the project's other repositories that block this one, as `blocked_by` does.
+    pub repo_blocked_by: Vec<RepoLink>,
+    /// The pull request (or issue, or any page) the task waits on, as a URL; see [`Task::waiting`].
+    pub waits_on: Option<String>,
     /// Where the task stands.
     pub status: Status,
     /// Decisions only: whether it's in force, proposed or rejected.
     pub decision: DecisionState,
+    /// Notes only: the day someone last checked it still holds (`kb review`).
+    pub reviewed: Option<Date>,
+    /// Notes only: the day it stopped being true (`kb retire`); `context` leaves it out.
+    pub retired: Option<Date>,
+    /// Notes only: the note that took its place (`kb add --note --replaces`).
+    pub replaced_by: Option<u32>,
     /// When the task was created.
     pub created: Timestamp,
+    /// When it was archived by hand (`kb archive`); only a done task is archived, so moving it elsewhere clears it.
+    /// Tasks older than the brain's automatic setting count as archived too, without this: see
+    /// [`Task::is_archived`].
+    pub archived: Option<Timestamp>,
     /// Free text describing the task.
     pub description: String,
     /// Oldest first.
@@ -238,6 +264,8 @@ pub struct Unknown {
     pub meta: Vec<String>,
     /// Words of `- links:` that are neither an id nor `REPO#ID`.
     pub links: Vec<String>,
+    /// Words of `- blocked by:` that are neither an id nor `REPO#ID`.
+    pub blocked_by: Vec<String>,
     /// Other `##` sections, each from its heading line, in file order.
     pub sections: Vec<String>,
     /// `## Activity` items this version can't read (a newer version's kind of change), each with its lines.
@@ -387,10 +415,17 @@ impl Task {
             tags: Vec::new(),
             links: Vec::new(),
             repo_links: Vec::new(),
+            blocked_by: Vec::new(),
+            repo_blocked_by: Vec::new(),
+            waits_on: None,
             unknown: Unknown::default(),
             status: Status::Todo,
             decision: DecisionState::Accepted,
+            reviewed: None,
+            retired: None,
+            replaced_by: None,
             created: now,
+            archived: None,
             description: String::new(),
             comments: Vec::new(),
             history: Vec::new(),
@@ -456,6 +491,12 @@ impl Task {
         true
     }
 
+    /// What the task waits on, a URL, while it's a task not done: a done task waits for nothing, whatever the file
+    /// still says.
+    pub fn waiting(&self) -> Option<&str> {
+        self.waits_on.as_deref().filter(|_| self.is_task() && self.status != Status::Done)
+    }
+
     /// Logs that the entry was related to the entries `added` names and unrelated from those `removed` names (see
     /// [`Changed::Related`]), by someone `at` a time. Whichever side keeps the link, both entries log it.
     pub fn relate(&mut self, at: Timestamp, by: Author, added: &[String], removed: &[String]) {
@@ -474,7 +515,23 @@ impl Task {
         }
         self.history.push(StatusChange { at: now, from: self.status, to: status, by });
         self.status = status;
+        // Only a done task is archived: reopened, it's back among the others, and finished again, it starts afresh.
+        self.archived = None;
         true
+    }
+
+    /// What this entry names in other repositories: the entries it links to, then the tasks that block it.
+    pub fn repo_ties(&self) -> impl Iterator<Item = &RepoLink> {
+        self.repo_links.iter().chain(&self.repo_blocked_by)
+    }
+
+    /// Whether this is a done task kept out of the board's and the lists' way: archived by hand, or, with
+    /// `after` (the brain's automatic setting), last changed more than that long before `now`. Anything else,
+    /// whatever its age or what a file says, is not.
+    pub fn is_archived(&self, after: Option<SignedDuration>, now: Timestamp) -> bool {
+        self.is_task()
+            && self.status == Status::Done
+            && (self.archived.is_some() || after.is_some_and(|after| now - self.last_change() > after))
     }
 
     /// Whether the last session is still open.
@@ -567,6 +624,25 @@ impl Task {
         }
         thread.extend(changes.map(ThreadItem::Change));
         thread
+    }
+
+    /// Whether this is a note that was retired.
+    pub fn is_retired(&self) -> bool {
+        self.kind == Kind::Note && self.retired.is_some()
+    }
+
+    /// The day a note was last known to hold: when it was reviewed, or created if that's later (or it never was).
+    pub fn fresh_since(&self) -> Date {
+        let created = local(self.created).date();
+        self.reviewed.map_or(created, |reviewed| reviewed.max(created))
+    }
+
+    /// The day a note was last known to hold, if it's stale on `today`: a note not retired, neither created nor
+    /// reviewed in the last [`STALE_AFTER_DAYS`] days (on the 90th day it still holds; on the 91st it doesn't).
+    pub fn stale_since(&self, today: Date) -> Option<Date> {
+        let fresh = self.fresh_since();
+        let stale = self.kind == Kind::Note && self.retired.is_none() && (today - fresh).get_days() > STALE_AFTER_DAYS;
+        stale.then_some(fresh)
     }
 
     /// Whether this entry has a status, history and sessions (only tasks do).

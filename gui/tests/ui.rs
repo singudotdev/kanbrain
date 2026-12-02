@@ -2309,6 +2309,52 @@ fn only_the_done_column_offers_its_older_tasks(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn the_done_column_offers_archived_tasks_only_when_there_are_some(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["one", "two"]);
+    cx.simulate_resize(gpui::size(px(1400.), px(3000.)));
+    view.update(cx, |view, cx| {
+        for id in 1..=2 {
+            view.board.brain_mut(0).set_status(id, Status::Done).unwrap();
+        }
+        cx.notify();
+    });
+    next_frames(cx);
+    assert!(cx.debug_bounds("archived").is_none(), "nothing is archived: no button");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).archive(&[1]).unwrap();
+        cx.notify();
+    });
+    next_frames(cx);
+    let button = cx.debug_bounds("archived").expect("an archived task: a button to show it");
+    let done = cx.debug_bounds("column done").expect("the done column is drawn");
+    assert!((done.left()..done.right()).contains(&button.center().x), "in the done column");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    view.read_with(cx, |view, _| assert!(view.board.show_archived, "a click shows them"));
+    next_frames(cx);
+    let button = cx.debug_bounds("archived").expect("the button stays, to hide them again");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    view.read_with(cx, |view, _| assert!(!view.board.show_archived, "another leaves them out"));
+}
+
+#[gpui::test]
+fn the_list_layout_offers_archived_tasks_at_the_end_of_the_done_section(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["one", "two"]);
+    cx.simulate_resize(gpui::size(px(1400.), px(3000.)));
+    view.update(cx, |view, cx| {
+        for id in 1..=2 {
+            view.board.brain_mut(0).set_status(id, Status::Done).unwrap();
+        }
+        view.board.brain_mut(0).archive(&[1]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("v");
+    next_frames(cx);
+    let button = cx.debug_bounds("archived").expect("an archived task: a button to show it");
+    let done = cx.debug_bounds("collapse done").expect("the done section's header is drawn");
+    assert!(button.top() > done.bottom(), "under the done section's header, not another's");
+}
+
+#[gpui::test]
 fn the_list_layout_hints_only_at_empty_sections(cx: &mut gpui::TestAppContext) {
     let (_view, cx, _dir) = window(cx, &["a"]);
     cx.simulate_keystrokes("v");
@@ -3079,4 +3125,47 @@ fn a_word_named_on_a_button_is_capitalized() {
     assert_eq!(report::capitalized("week"), "Week");
     assert_eq!(report::capitalized("état"), "État", "by its first character, not byte");
     assert_eq!(report::capitalized(""), "");
+}
+
+#[gpui::test]
+fn a_card_and_the_details_show_what_blocks_a_task_until_it_is_done(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["Schema", "API"]);
+    assert!(cx.debug_bounds("blocked 0/2").is_none(), "nothing blocks it");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).block(2, &[1], &[]).unwrap();
+        view.board.reload().unwrap();
+        view.board.open_entry(crate::state::Key::new(0, 2));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("blocked 0/2").is_some(), "the lock and the ids are on its card");
+    assert!(cx.debug_bounds("blocked 0/1").is_none(), "not on the blocker's");
+    assert!(cx.debug_bounds("blocker 0/1").is_some(), "the details list the task it waits for");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).set_status(1, Status::Done).unwrap();
+        view.board.reload().unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("blocked 0/2").is_none(), "its blocker is done: no lock");
+    assert!(cx.debug_bounds("blocker 0/1").is_some(), "though the details still say what it waited for");
+}
+
+#[gpui::test]
+fn a_card_and_its_drawer_name_the_pull_request_a_task_waits_on(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["Ship it"]);
+    assert!(cx.debug_bounds("waiting 0/1").is_none(), "nothing awaited yet");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).set_waits_on(1, Some("https://github.com/o/r/pull/12")).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("waiting 0/1").is_some(), "it's on its card");
+    assert!(cx.debug_bounds("drawer waiting 0/1").is_none(), "the drawer is closed");
+    view.update(cx, |view, cx| {
+        view.board.open_entry(crate::state::Key::new(0, 1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("drawer waiting 0/1").is_some(), "and in its drawer");
 }
