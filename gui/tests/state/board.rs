@@ -46,6 +46,58 @@ fn opens_with_the_first_card_selected() {
 }
 
 #[test]
+fn a_minimized_column_hides_its_cards_from_the_keys_until_shown_again() {
+    let mut f = Fixture::new(&["a", "b", "c"]);
+    let offers = |board: &Board, does: &str| board.commands(&Picker::default()).iter().any(|c| c.does == does);
+    f.board.select(k(3));
+    f.press(KeyCode::Char('s'));
+    f.board.select(k(1));
+    assert_eq!(f.board.position(), Some((0, 1)), "1 in To do, under 2");
+    assert!(!offers(&f.board, "Show the minimized columns again"), "none minimized");
+    f.press(KeyCode::Char('z'));
+    assert!(f.board.is_collapsed(Status::Todo) && !f.board.is_collapsed(Status::Doing));
+    assert_eq!(f.board.column(Status::Todo).len(), 0, "its cards are out of the way");
+    assert_eq!(f.board.column_shown(Status::Todo), 2, "still counted for its strip");
+    assert_eq!(f.board.selected, Some(k(3)), "the selection leaves it, for a card shown");
+    f.press(KeyCode::Left);
+    assert_eq!(f.board.selected, Some(k(3)), "the arrows pass over it");
+    f.press(KeyCode::Char('t'));
+    assert_eq!(f.status(3), Status::Todo, "a card moves into a minimized column all the same");
+    assert_eq!(f.board.selected, None, "and the selection, with no card shown, is none");
+    // Only a task, and only on the board, is a card in a column: a note (in To do's status) or the calendar
+    // leaves it minimized.
+    let note = kanbrain_core::brain::NewEntry {
+        kind: kanbrain_core::model::Kind::Note,
+        title: "a note".into(),
+        ..kanbrain_core::brain::NewEntry::default()
+    };
+    let note = f.board.brain_mut(0).add(note).unwrap();
+    f.board.select(k(note));
+    assert!(f.board.is_collapsed(Status::Todo), "a note isn't in a column");
+    f.board.switch_tab(Tab::Calendar);
+    f.board.select(k(2));
+    assert!(f.board.is_collapsed(Status::Todo), "the calendar shows no column");
+    f.board.switch_tab(Tab::Board);
+    f.board.select(k(2));
+    assert!(!f.board.is_collapsed(Status::Todo), "going to a card in it shows it again");
+    f.press(KeyCode::Char('z'));
+    f.board.toggle_column(Status::Done);
+    assert_eq!(f.board.collapsed, [true, false, false, true]);
+    assert!(offers(&f.board, "Show the minimized columns again"));
+    f.press(KeyCode::Char('Z'));
+    assert_eq!(f.board.collapsed, [false; 4], "Z shows every one");
+    f.board.search = LineInput::new("b");
+    f.board.toggle_column(Status::Todo);
+    f.board.open_entry(k(2));
+    assert!(!f.board.is_collapsed(Status::Todo), "a link to a card in it shows it again");
+    assert_eq!(f.board.search.text(), "b", "keeping the search, which doesn't hide it");
+    f.board.search.clear();
+    f.board.toggle_column(Status::Todo);
+    f.board.quick_add(Status::Todo);
+    assert!(!f.board.is_collapsed(Status::Todo), "adding there shows the column its field is in");
+}
+
+#[test]
 fn the_list_layout_walks_every_section_with_up_and_down() {
     let mut f = Fixture::new(&["a", "b", "c"]);
     f.board.select(k(1));

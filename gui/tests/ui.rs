@@ -129,6 +129,51 @@ fn dragging_a_card_onto_a_column_moves_it(cx: &mut gpui::TestAppContext) {
     assert_eq!(moved.status, Status::Done, "the move is saved");
 }
 
+#[test]
+fn a_strip_shows_its_columns_name_one_letter_under_another() {
+    assert_eq!(board::strip_letters("To do"), ["T", "o", "d", "o"], "without the space");
+    assert_eq!(board::strip_letters("Done"), ["D", "o", "n", "e"]);
+}
+
+#[gpui::test]
+fn a_minimized_column_is_a_strip_that_takes_cards_and_is_remembered(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_in(state.path());
+    let (view, cx, dir) = window(cx, &["a", "b"]);
+    let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
+        let at = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} is drawn")).center();
+        cx.simulate_click(at, gpui::Modifiers::none());
+        cx.run_until_parked();
+    };
+    let open = cx.debug_bounds("column done").expect("the done column is drawn").size.width;
+    click(cx, "collapse done");
+    assert!(cx.debug_bounds("column done").is_none(), "no column once minimized");
+    let strip = cx.debug_bounds("strip done").expect("a strip instead");
+    assert!(strip.size.width < open / 4., "narrow: {:?} of {open:?}", strip.size.width);
+    let remembered = || std::fs::read_to_string(state.path().join("collapsed-columns")).ok();
+    assert_eq!(remembered().as_deref(), Some("done\n"), "remembered for next time");
+    // A card dropped on the strip moves there.
+    let card = cx.debug_bounds("card 0/1").expect("card 1 is drawn").center();
+    let none = gpui::Modifiers::none();
+    cx.simulate_mouse_down(card, MouseButton::Left, none);
+    cx.simulate_mouse_move(card + gpui::point(px(10.), px(10.)), MouseButton::Left, none);
+    cx.simulate_mouse_move(strip.center(), MouseButton::Left, none);
+    cx.simulate_mouse_up(strip.center(), MouseButton::Left, none);
+    let (tasks, _) = Store::at(dir.path()).unwrap().load_entries().unwrap();
+    assert_eq!(tasks.iter().find(|t| t.id == 1).unwrap().status, Status::Done, "the move is saved");
+    assert!(cx.debug_bounds("card 0/1").is_none(), "out of sight in the minimized column");
+    // Opened again, as the next session: still minimized.
+    let board = Board::open(dir.path(), None).unwrap();
+    let (_again, again) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    again.run_until_parked();
+    assert!(again.debug_bounds("strip done").is_some(), "minimized as it was left");
+    // A click on the strip shows the column again.
+    click(cx, "strip done");
+    assert!(cx.debug_bounds("card 0/1").is_some(), "its cards are back");
+    assert_eq!(remembered().as_deref(), Some(""));
+    view.read_with(cx, |view, _| assert_eq!(view.board.collapsed, [false; 4]));
+}
+
 #[gpui::test]
 fn the_list_layout_draws_rows_that_drag_onto_a_section(cx: &mut gpui::TestAppContext) {
     let (view, cx, dir) = window(cx, &["a", "b"]);

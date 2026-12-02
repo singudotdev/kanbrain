@@ -22,6 +22,8 @@ const QUESTION_CHARS: usize = 110;
 
 /// Narrowest a column gets before the board scrolls sideways.
 const COLUMN_MIN_WIDTH: f32 = 220.;
+/// How wide a minimized column's strip is: its dot, count and name, one letter under another.
+const STRIP_WIDTH: f32 = 36.;
 
 /// How thick a scrollbar's strip is: a column's padding (`p_2`, half a rem), which it's drawn in, at GPUI's default
 /// 16px rem, which the app keeps.
@@ -124,6 +126,7 @@ pub(super) fn status_header(board: &Board, status: Status, shown: usize, cx: &mu
         .child(dim_small(count))
         // Beside the count, not at the header's end: closing the details widens the board and brought the last
         // column's + under the pointer, which clicked it as the details closed.
+        .child(collapse_button(board, status, cx))
         .child(
             small(widgets::button(("add", status as usize), "+", Kind::Ghost))
                 .debug_selector(move || format!("add {}", status.as_str()))
@@ -136,8 +139,54 @@ pub(super) fn status_header(board: &Board, status: Status, shown: usize, cx: &mu
         )
 }
 
-/// A column: its name and count, the quick-add field while adding there, and its cards.
+/// The button that minimizes a column (or list section), or shows it again.
+fn collapse_button(board: &Board, status: Status, cx: &mut Context<BrainView>) -> Stateful<Div> {
+    let (label, tip) = if board.is_collapsed(status) {
+        ("▸", "Show this column again · Shortcut: Z shows every one")
+    } else {
+        ("−", "Minimize this column · Shortcut: z, on a card in it")
+    };
+    small(widgets::button(("collapse", status as usize), label, Kind::Ghost))
+        .debug_selector(move || format!("collapse {}", status.as_str()))
+        .tooltip(widgets::tooltip(tip))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.toggle_column(status))))
+}
+
+/// A minimized column: a narrow strip with its dot, how many of its tasks the search shows and its name, one letter
+/// under another. A click shows the column again; cards dropped on it move there all the same.
+fn strip(board: &Board, status: Status, cx: &mut Context<BrainView>) -> Div {
+    let name = theme::status_label(status);
+    let letters = strip_letters(name).into_iter().map(|letter| div().child(letter));
+    let shown = board.column_shown(status);
+    let strip = div()
+        .id(("strip", status as usize))
+        .debug_selector(move || format!("strip {}", status.as_str()))
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_2()
+        .py_2()
+        .cursor_pointer()
+        .hover(|style| style.bg(rgb(theme::HOVER)))
+        .tooltip(widgets::tooltip(format!("{name} · {shown} · click to show it again")))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.toggle_column(status))))
+        .child(div().size(px(8.)).rounded_full().bg(rgb(theme::status_color(status))))
+        .child(dim_small(shown.to_string()))
+        .child(div().flex().flex_col().items_center().text_size(px(12.)).text_color(rgb(DIM)).children(letters));
+    drop_target(card().relative().flex_none().w(px(STRIP_WIDTH)), status, cx).child(strip)
+}
+
+/// A minimized column's name as the strip shows it, one letter under another: its letters, without the spaces.
+pub(super) fn strip_letters(name: &str) -> Vec<String> {
+    name.chars().filter(|c| !c.is_whitespace()).map(String::from).collect()
+}
+
+/// A column: its name and count, the quick-add field while adding there, and its cards; a strip while minimized.
 fn column(board: &Board, status: Status, rows: &Rows, follow: bool, cx: &mut Context<BrainView>) -> Div {
+    if board.is_collapsed(status) {
+        return strip(board, status, cx);
+    }
     let scroll = &rows.scroll;
     let cards = board.column(status);
     let adding = quick_add(board, status, cx);

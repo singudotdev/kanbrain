@@ -278,6 +278,8 @@ impl Board {
     /// [`Self::ask_where`]).
     pub fn quick_add(&mut self, status: Status) {
         self.show_tab(Tab::Board);
+        // The field is drawn at the top of the column's cards.
+        self.collapsed[super::column_place(status)] = false;
         self.ask_where(WhereFor::QuickAdd(status));
     }
 

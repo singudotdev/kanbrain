@@ -22,6 +22,11 @@ pub fn draw(board: &Board, rows: &Rows, follow: bool, cx: &mut Context<BrainView
     let mut items: Vec<Item> = Vec::new();
     let mut follow_row = None;
     for status in COLUMNS {
+        // A minimized section is its header alone.
+        if board.is_collapsed(status) {
+            items.push(Item::Other(header(board, status, board.column_shown(status), cx).into_any_element()));
+            continue;
+        }
         let tasks = board.column(status);
         items.push(Item::Other(header(board, status, tasks.len(), cx).into_any_element()));
         let adding = quick_add(board, status, cx);

@@ -271,6 +271,9 @@ pub struct Board {
     pub mode: Mode,
     /// Whether the Done column shows every done task, not only the latest `DONE_LIMIT`.
     pub all_done: bool,
+    /// Which columns are minimized, by `COLUMNS` index: drawn as a narrow strip on the kanban board and as their
+    /// header alone in the list, their tasks out of the way of the keys too. Remembered per user (see `remembered`).
+    pub collapsed: [bool; COLUMNS.len()],
     /// The report tab's period, grouping and tag filter.
     pub report: ReportView,
     /// The calendar tab's period and filters.
@@ -317,6 +320,7 @@ impl Board {
             searches: Default::default(),
             mode: Mode::Normal,
             all_done: false,
+            collapsed: [false; COLUMNS.len()],
             report: ReportView::new(Period::current(Unit::Week)),
             calendar: CalendarView::new(Period::current(Unit::Week)),
             quit: false,
@@ -661,8 +665,46 @@ impl Board {
     }
 
     /// Tasks in a column, filtered by the scope and the search, most recently moved there first; the
-    /// Done column stops at `DONE_LIMIT` unless `all_done`.
+    /// Done column stops at `DONE_LIMIT` unless `all_done`. None while the column is minimized.
     pub fn column(&self, status: Status) -> Vec<(Key, &Task)> {
+        if self.is_collapsed(status) {
+            return Vec::new();
+        }
+        self.cards(status)
+    }
+
+    /// How many tasks [`column`](Self::column) shows, or would show if the column weren't minimized.
+    pub fn column_shown(&self, status: Status) -> usize {
+        self.cards(status).len()
+    }
+
+    /// Whether `status`'s column is minimized.
+    pub fn is_collapsed(&self, status: Status) -> bool {
+        self.collapsed[column_place(status)]
+    }
+
+    /// Minimizes `status`'s column, or shows it again; the selection leaves a column minimized.
+    pub fn toggle_column(&mut self, status: Status) {
+        let collapsed = &mut self.collapsed[column_place(status)];
+        *collapsed = !*collapsed;
+        self.keep_selection();
+    }
+
+    /// Minimizes the selected card's column.
+    pub fn collapse_selected_column(&mut self) {
+        if let Some(status) = self.selected_task().filter(|t| t.is_task()).map(|t| t.status) {
+            self.toggle_column(status);
+        }
+    }
+
+    /// Shows every minimized column again.
+    pub fn expand_columns(&mut self) {
+        self.collapsed = [false; COLUMNS.len()];
+        self.keep_selection();
+    }
+
+    /// [`column`](Self::column), minimized or not.
+    fn cards(&self, status: Status) -> Vec<(Key, &Task)> {
         let limit = if status == Status::Done && !self.all_done { DONE_LIMIT } else { usize::MAX };
         let showing = self.showing();
         let keys = &showing.columns[column_place(status)];
@@ -721,20 +763,27 @@ impl Board {
         self.selected_task().filter(|_| self.drawer)
     }
 
-    /// Selects the entry `key` names.
+    /// Selects the entry `key` names, showing its column again if it's a task minimized there on the board.
     pub fn select(&mut self, key: Key) {
-        if self.task(key).is_some() {
-            self.selected = Some(key);
+        let Some(task) = self.task(key) else { return };
+        if self.tab == Tab::Board && task.is_task() && self.is_collapsed(task.status) {
+            self.collapsed[column_place(task.status)] = false;
         }
+        self.selected = Some(key);
     }
 
-    /// Selects the entry and shows it in the drawer, switching to its tab, and clearing a search or
-    /// widening a scope that hides it.
+    /// Selects the entry and shows it in the drawer, switching to its tab, showing its column if it's minimized, and
+    /// clearing a search or widening a scope that hides it.
     pub fn open_entry(&mut self, key: Key) {
         let Some(task) = self.task(key) else { return };
         let (tab, done) = (Tab::of(task.kind), task.is_task() && task.status == Status::Done);
+        let minimized = task.is_task().then_some(task.status).filter(|&status| self.is_collapsed(status));
         self.show_tab(tab);
         self.all_done |= done;
+        // Its column shown again, before asking whether the search hides it.
+        if let Some(status) = minimized {
+            self.collapsed[column_place(status)] = false;
+        }
         if !self.in_scope(key.src) {
             self.scope.clear();
         }
