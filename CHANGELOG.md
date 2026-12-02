@@ -4,9 +4,9 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-=======
+
 ## [0.7.6] - 2026-12-02
->>>>>>> origin/main
+
 ### Changed
 
 - Kanban app: the project filter lists each project's repositories under it also when it has only one (`kanbrain`,
