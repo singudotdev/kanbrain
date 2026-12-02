@@ -74,35 +74,24 @@ fn columns_show_the_latest_move_first() {
 }
 
 #[test]
-fn a_person_runs_one_task_and_another_start_is_refused() {
-    let mut f = Fixture::with_titles(&["feature", "bug"]);
+fn any_number_of_tasks_run_at_once_whoever_starts_them() {
+    let mut f = Fixture::with_titles(&["mine", "also mine", "api", "web"]);
     f.brain.set_status(1, Status::Doing).unwrap();
-    assert_eq!(error(f.brain.set_status(2, Status::Doing)), ApiError::DoingFull(1));
-    let new = NewEntry { title: "new".into(), start: true, ..NewEntry::default() };
-    assert_eq!(error(f.brain.create(new)), ApiError::DoingFull(1));
-    let tasks = f.reloaded();
-    assert_eq!(tasks.len(), 2, "a task that can't start isn't created");
-    assert_eq!((tasks[0].status, tasks[1].status), (Status::Doing, Status::Todo), "nothing is parked to make room");
-    f.brain.set_status(1, Status::Parked).unwrap();
-    f.brain.set_status(2, Status::Doing).unwrap();
-    assert_eq!(f.brain.person_doing(), Some(2));
-}
-
-#[test]
-fn agents_start_as_many_tasks_as_they_work_on() {
-    let mut f = Fixture::with_titles(&["mine", "api", "web", "docs"]);
-    f.brain.set_status(1, Status::Doing).unwrap();
+    assert!(f.brain.set_status(2, Status::Doing).unwrap(), "a person starts a second");
+    let new = NewEntry { title: "and a third".into(), start: true, ..NewEntry::default() };
+    let third = f.brain.create(new).unwrap();
     f.brain.author = Author::Agent;
-    for id in [2, 3, 4] {
+    for id in [3, 4] {
         f.brain.set_status(id, Status::Doing).unwrap();
     }
-    assert_eq!(f.brain.running().count(), 4, "one per subagent, beside the person's");
-    assert_eq!(f.brain.person_doing(), Some(1), "only the person's counts");
+    assert_eq!(f.brain.running().count(), 5, "each with its own clock");
     f.brain.author = Author::Human;
     f.brain.set_status(4, Status::Parked).unwrap();
-    assert_eq!(error(f.brain.set_status(4, Status::Doing)), ApiError::DoingFull(1), "resumed by a person");
+    f.brain.set_status(4, Status::Doing).unwrap();
     let reopened = Brain::open(Store::at(f.dir.path()).unwrap()).unwrap();
-    assert_eq!(reopened.running().count(), 3, "loading parks none of the agents'");
+    assert_eq!(reopened.running().count(), 5, "loading parks none, and each has one session open");
+    assert!(reopened.task(third).unwrap().is_running());
+    assert!(reopened.running().all(|t| t.sessions.last().is_some_and(|s| s.end.is_none())));
 }
 
 #[test]
@@ -118,7 +107,7 @@ fn parking_for_the_day_stops_peoples_clocks_and_leaves_agents_running() {
 }
 
 #[test]
-fn loading_keeps_one_task_doing() {
+fn loading_leaves_every_task_doing() {
     let t0 = now() - SignedDuration::from_hours(2);
     let doing = |id: u32, minutes: i64| {
         let mut task = Task::new(id, format!("task {id}"), t0);
@@ -132,7 +121,7 @@ fn loading_keeps_one_task_doing() {
     }
     let brain = Brain::open(store).unwrap();
     let status = |id| brain.task(id).unwrap().status;
-    assert_eq!((status(1), status(2)), (Status::Doing, Status::Parked));
+    assert_eq!((status(1), status(2)), (Status::Doing, Status::Doing));
 }
 
 #[test]
@@ -237,8 +226,6 @@ fn moving_an_entry_renumbers_it_drops_its_links_and_keeps_the_rest() {
     from.brain.add_comment(1, "halfway").unwrap();
     from.brain.set_status(1, Status::Doing).unwrap();
     to.brain.set_status(2, Status::Doing).unwrap();
-    assert_eq!(error(from.brain.move_to(1, &mut to.brain)), ApiError::DoingFull(2), "no room there");
-    to.brain.set_status(2, Status::Parked).unwrap();
 
     assert_eq!(from.brain.move_to(1, &mut to.brain).unwrap(), 3, "the next free id there");
     let moved = &to.reloaded()[2];
@@ -966,4 +953,61 @@ fn saving_a_setting_keeps_the_ones_this_version_does_not_read() {
     assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "archive-after: 1d\nnewer: thing\n");
     f.brain.set_archive_after(None).unwrap();
     assert_eq!(std::fs::read_to_string(f.dir.path().join("settings")).unwrap(), "newer: thing\n");
+}
+
+#[test]
+fn people_are_assigned_and_taken_off_whatever_their_case() {
+    let mut f = Fixture::with_titles(&["feature", "bug"]);
+    let names = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>();
+    assert!(f.brain.assign(1, &names(&["Ana", "bo,", "@ana"])).unwrap());
+    assert_eq!(f.reloaded()[0].assigned, ["Ana", "bo"], "as typed, once, in order");
+    assert!(!f.brain.assign(1, &names(&["ANA", "BO"])).unwrap(), "already there, nothing written");
+    assert!(f.brain.assign(1, &names(&["carl"])).unwrap(), "after the others");
+    assert_eq!(f.reloaded()[0].assigned, ["Ana", "bo", "carl"]);
+    assert!(f.reloaded()[1].assigned.is_empty(), "only that entry");
+    assert!(f.brain.unassign(1, &names(&["BO", "dan"])).unwrap());
+    assert_eq!(f.reloaded()[0].assigned, ["Ana", "carl"]);
+    assert!(!f.brain.unassign(1, &names(&["bo"])).unwrap());
+    assert_eq!(error(f.brain.assign(9, &names(&["ana"]))), ApiError::NotFound(9));
+    assert_eq!(error(f.brain.unassign(9, &names(&["ana"]))), ApiError::NotFound(9));
+    let note = f.brain.add(NewEntry { kind: Kind::Note, title: "n".into(), ..NewEntry::default() }).unwrap();
+    assert!(f.brain.assign(note, &names(&["ana"])).unwrap(), "any entry, as tags");
+}
+
+#[test]
+fn an_entry_is_created_assigned_and_keeps_its_people_when_moved() {
+    let mut from = Fixture::with_titles(&[]);
+    let mut to = Fixture::with_titles(&[]);
+    let new = NewEntry {
+        title: "feature".into(),
+        assigned: vec!["Ana".into(), "ana".into(), "bo".into()],
+        ..NewEntry::default()
+    };
+    let id = from.brain.add(new).unwrap();
+    assert_eq!(from.reloaded()[0].assigned, ["Ana", "bo"]);
+    from.brain.add_comment_as(id, "mine", "@Ana").unwrap();
+    from.brain.move_to(id, &mut to.brain).unwrap();
+    let moved = &to.reloaded()[0];
+    assert_eq!(moved.assigned, ["Ana", "bo"]);
+    assert_eq!(moved.comments[0].by.as_deref(), Some("Ana"));
+}
+
+#[test]
+fn a_comment_speaks_for_one_name() {
+    let mut f = Fixture::with_titles(&["feature"]);
+    f.brain.add_comment_as(1, "plain", "ana").unwrap();
+    f.brain.add_comment(1, "no one").unwrap();
+    f.brain.author = Author::Agent;
+    f.brain.add_comment_as(1, "by an agent", "Bo").unwrap();
+    let comments = &f.reloaded()[0].comments;
+    let by: Vec<_> = comments.iter().map(|c| (c.by.as_deref(), c.author)).collect();
+    assert_eq!(by, [(Some("ana"), Author::Human), (None, Author::Human), (Some("Bo"), Author::Agent)]);
+    for bad in ["", "ana bo", "a(b"] {
+        assert_eq!(error(f.brain.add_comment_as(1, "x", bad)), ApiError::BadName(bad.into()));
+    }
+    assert_eq!(f.reloaded()[0].comments.len(), 3, "nothing written");
+    assert_eq!(error(f.brain.add_comment_as(1, " ", "ana")), ApiError::Empty("comment"));
+    assert_eq!(f.brain.all_names(), ["ana", "Bo"]);
+    f.brain.assign(1, &["ANA".into(), "al".into()]).unwrap();
+    assert_eq!(f.brain.all_names(), ["al", "ANA", "Bo"], "each once, sorted whatever the case");
 }

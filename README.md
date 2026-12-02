@@ -136,7 +136,7 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | --- | --- |
 | `kb context` | summary for agents: project card, active tasks, recent done, decisions, notes |
 | `kb add [--note\|--decision] [--tag T] [--link ID] [--body TEXT\|-] [--start] TITLE` | create a task (or note/decision) |
-| `kb start\|park\|done\|todo ID` | move a task; `start` runs its clock (a person runs one task at a time; agents, several) |
+| `kb start\|park\|done\|todo ID` | move a task; `start` runs its clock (any number of tasks can run at once) |
 | `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |
@@ -167,7 +167,7 @@ The entry commands and `list` accept `--json` (all but `wait`, `context` and `pr
 ## Key ideas
 
 - **Tasks** move across To do → Doing → Parked → Done. Every move is recorded with its date.
-- **One task of yours in Doing at a time**, per brain; agents run several
+- **Doing isn't limited**: any number of tasks run at once, each with its own clock
   ([Time tracking](docs/time-tracking.md#how-it-works)). On the board, **Park & quit** (`Q`) ends the day.
 - **Notes** record what you learned. **Decisions** record what was chosen and why, using the ADR sections Context,
   Decision and Consequences. Both link to tasks by id. A decision an agent proposes waits for you to accept or

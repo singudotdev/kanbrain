@@ -53,7 +53,7 @@ context: write commands reply with one line, like `#4 Fix login 500 (doing) #aut
 | --- | --- |
 | `kb context` | summary for agents: project card, active tasks, recent done, decisions, notes |
 | `kb add [--note\|--decision] [--tag T] [--link ID] [--body TEXT\|-] [--start] TITLE` | create a task (or note/decision) |
-| `kb start\|park\|done\|todo ID` | move a task; `start` runs its clock (a person runs one task at a time; agents, several) |
+| `kb start\|park\|done\|todo ID` | move a task; `start` runs its clock (any number of tasks can run at once) |
 | `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |

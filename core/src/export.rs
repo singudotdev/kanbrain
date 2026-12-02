@@ -56,8 +56,8 @@ fn write_report(out: &mut String, report: &Report, view: &ReportView, now: Times
         return writeln!(out, "Nothing tracked in this period.");
     }
     write_table(out, report, view.group)?;
-    if view.group == Group::Tag && report.rows.len() > 1 {
-        writeln!(out, "\n_Tasks with several tags count under each, so tag rows can add up to more than the total._")?;
+    if let Some(note) = report.rows_note(view.group) {
+        writeln!(out, "\n_{note}_")?;
     }
     if matches!(period.unit, Unit::Hour | Unit::Day) {
         write_timeline(out, report, now)?;

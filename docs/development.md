@@ -169,7 +169,7 @@ core/src/            kanbrain-core: shared by both programs
 ├── lib.rs
 ├── brain/           the domain service: every entry in the data folder and the operations on them
 │   ├── mod.rs       Brain: loading (and fixing several running sessions or doing tasks), queries, columns, backlinks, related, tags
-│   ├── actions.rs   status changes with tracking (one task in doing), create, update, delete, links, descriptions, comments, report export
+│   ├── actions.rs   status changes with tracking, create, update, delete, links, descriptions, comments, report export
 │   ├── report.rs    time per task or tag for a period, breakdown columns, timeline (ReportView, Group); totals by the clock
 │   └── calendar.rs  each day's interactions over a period: sessions, moves, comments, new entries (CalendarView, Show)
 ├── cli/             the command line

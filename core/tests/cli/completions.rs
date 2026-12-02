@@ -100,3 +100,38 @@ fn review_retire_and_replaces_are_completed_in_every_shell() {
     assert!(script(Shell::Bash, "kb").contains("--link|--replaces)"));
     assert!(fish.contains("retire"));
 }
+
+#[test]
+fn names_are_offered_after_the_options_and_commands_that_take_them() {
+    let (central, _) = (tempfile::tempdir().unwrap(), ());
+    let mut brain = Brain::open(Store::at(central.path()).unwrap()).unwrap();
+    let new =
+        crate::brain::NewEntry { title: "one".into(), assigned: vec!["bo".into(), "Ana".into()], ..Default::default() };
+    let id = brain.add(new).unwrap();
+    brain.add_comment_as(id, "hi", "ANA").unwrap();
+    let names = candidates(Candidates::Names, Store::at(central.path()).unwrap(), central.path()).unwrap();
+    assert_eq!(names, ["Ana", "bo"], "sorted, each once");
+
+    let bash = script(Shell::Bash, "kb");
+    assert!(bash.contains("--assigned|--assign|--as) reply=$(kb complete names"), "{bash}");
+    assert!(
+        bash.contains("tag|assign|unassign)") && bash.contains("reply=$(kb complete names \"${words[@]}\")"),
+        "{bash}"
+    );
+    assert!(bash.contains("--tag --assign --link") && bash.contains("--tag --assigned --archived"), "{bash}");
+    assert!(bash.contains("search) reply=\"--status --tag --assigned --since --json\""), "{bash}");
+    assert!(bash.contains("comment) reply=\"--as --json\""), "{bash}");
+    let fish = script(Shell::Fish, "kb");
+    assert!(fish.contains("-l assign -l assigned -l as -x -a '(kb complete names"), "{fish}");
+    let assign: Vec<_> = fish.lines().filter(|l| l.contains("'__kb_using assign unassign;")).collect();
+    assert_eq!(assign.len(), 2, "{fish}");
+    assert!(assign[0].contains("-eq 1") && assign[0].contains("complete ids"), "{}", assign[0]);
+    assert!(assign[1].contains("-gt 1") && assign[1].contains("complete names"), "{}", assign[1]);
+    let powershell = script(Shell::Powershell, "kb");
+    assert!(powershell.contains("$prev -in '--assigned', '--assign', '--as'"), "{powershell}");
+    assert!(
+        powershell.contains("$cmd -in 'tag', 'assign', 'unassign'") && powershell.contains("complete names @words"),
+        "{powershell}"
+    );
+    assert!(powershell.contains("'--status --tag --assigned --since --json'"), "{powershell}");
+}

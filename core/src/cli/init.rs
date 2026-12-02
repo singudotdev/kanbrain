@@ -48,7 +48,7 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   **Goal** (what and why, a line or two) and **Done when** (what the user will check).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
-  `park ID`. Doing isn't limited for you: several of your tasks can run at once. Never park, finish or move a task
+  `park ID`. Doing isn't limited: several of your tasks can run at once. Never park, finish or move a task
   you didn't start (the user's, or another session's). A pull request, issue, CI run, commit or page named in a
   comment or body goes with its markdown link, `[PR #39](URL)`, not just `PR #39` or the bare URL: the user opens it
   from the board. An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart

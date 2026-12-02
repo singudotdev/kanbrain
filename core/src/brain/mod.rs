@@ -21,7 +21,7 @@ pub use calendar::{Calendar, CalendarView, Day, Event, Show, What};
 pub use report::{Group, Report, ReportRow, ReportView, Slot};
 
 use crate::api::ApiError;
-use crate::model::{Author, Kind, RepoLink, Status, Task, now};
+use crate::model::{Author, Kind, RepoLink, Status, Task, now, same_name};
 use crate::projects::{self, ProjectInfo};
 use crate::store::{self, Skipped, Store};
 use crate::tags::TagColors;
@@ -217,10 +217,9 @@ impl Brain {
         self.repair()
     }
 
-    /// What every read of the files mends, in the files too: ids shared, several tasks doing, links to entries gone.
+    /// What every read of the files mends, in the files too: ids shared, links to entries gone.
     fn repair(&mut self) -> Result<()> {
         self.renumber_shared_ids()?;
-        self.keep_one_person_doing()?;
         self.drop_dangling_links()?;
         self.remember_highest_id()?;
         self.project = projects::info(self.store.dir(), self.central.as_deref());
@@ -246,11 +245,6 @@ impl Brain {
     /// The tasks whose clock is running: those in `doing`.
     pub fn running(&self) -> impl Iterator<Item = &Task> {
         self.tasks.iter().filter(|t| t.is_running())
-    }
-
-    /// The task in `doing` that a person started, if any: there's one at most.
-    pub fn person_doing(&self) -> Option<u32> {
-        self.tasks.iter().find(|t| t.doing_by(Author::Human)).map(|t| t.id)
     }
 
     /// Whether `task` is archived: a done task archived by hand, or last changed longer ago than the brain's
@@ -381,6 +375,16 @@ impl Brain {
         tags
     }
 
+    /// The names of all the people in use, assigned or speaking in a comment, as first typed, sorted.
+    pub fn all_names(&self) -> Vec<String> {
+        let assigned = self.tasks.iter().flat_map(|t| &t.assigned);
+        let speaking = self.tasks.iter().flat_map(|t| t.comments.iter().filter_map(|c| c.by.as_ref()));
+        let mut names: Vec<String> = assigned.chain(speaking).cloned().collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        names.dedup_by(|a, b| same_name(a, b));
+        names
+    }
+
     /// Takes the id for a new entry: one more than the highest ever given, by `last-id`, the entries in memory or
     /// the entry files there are (one that doesn't parse holds its id too), whichever is higher, since another
     /// program may have added one since this brain loaded.
@@ -457,24 +461,6 @@ impl Brain {
         let highest = self.tasks.iter().map(|t| t.id).max().unwrap_or(0);
         if highest > self.store.last_id() {
             self.store.save_last_id(highest)?;
-        }
-        Ok(())
-    }
-
-    /// `doing` holds one task started by a person: data from older versions, hand edits or a sync conflict
-    /// can leave several there, and all but the most recently started are parked. Agents' tasks are left
-    /// alone.
-    fn keep_one_person_doing(&mut self) -> Result<()> {
-        let doing = |t: &&mut Task| t.doing_by(Author::Human);
-        let Some(latest) = self.tasks.iter_mut().filter(doing).map(|t| (t.status_since(), t.id)).max() else {
-            return Ok(());
-        };
-        let now = now();
-        for task in self.tasks.iter_mut().filter(doing) {
-            if (task.status_since(), task.id) != latest {
-                task.set_status(Status::Parked, now, self.author);
-                self.store.save(task)?;
-            }
         }
         Ok(())
     }

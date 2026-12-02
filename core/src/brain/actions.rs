@@ -4,8 +4,8 @@ use super::{Brain, ReportView};
 use crate::api::ApiError;
 use crate::export;
 use crate::model::{
-    Asked, Author, Comment, DecisionState, Kind, RepoLink, Status, Task, now, one_line, sanitize_comment,
-    sanitize_description, today,
+    Asked, Author, Comment, DecisionState, Kind, RepoLink, Status, Task, now, one_line, one_name, parse_names,
+    same_name, sanitize_comment, sanitize_description, today,
 };
 use crate::projects;
 use anyhow::Result;
@@ -26,6 +26,8 @@ pub struct NewEntry {
     pub title: String,
     /// Lowercase, without `#`.
     pub tags: Vec<String>,
+    /// The people it's assigned to, as typed.
+    pub assigned: Vec<String>,
     /// Ids of related entries.
     pub links: Vec<u32>,
     /// Related entries in the project's other repositories.
@@ -99,13 +101,12 @@ impl Brain {
         }
         let id = self.add(new)?;
         self.retire(old, Some(id))?;
-        self.push_comment(old, &format!("Replaced by #{id}."), Said::Comment)?;
+        self.push_comment(old, &format!("Replaced by #{id}."), Said::Comment, None)?;
         Ok(id)
     }
 
-    /// Moves a task to `status`, recording when. `doing` starts its clock; for a person, it's refused while
-    /// `doing` holds a task a person started: making room is their call, never a side effect. Agents start
-    /// as many as they work on. Returns whether anything changed.
+    /// Moves a task to `status`, recording when. `doing` starts its clock, whoever starts it and however many tasks
+    /// are in `doing` already: each task keeps its own sessions. Returns whether anything changed.
     pub fn set_status(&mut self, id: u32, status: Status) -> Result<bool> {
         let index = self.task_index(id)?;
         if status == Status::Doing {
@@ -172,14 +173,11 @@ impl Brain {
         Ok(())
     }
 
-    /// Moves the task at `index` to `doing` and opens a session, if `doing` has room. A task already in
-    /// `doing` without a session (from an older version) starts its clock.
+    /// Moves the task at `index` to `doing` and opens a session. A task already in `doing` without a session (from
+    /// an older version) starts its clock.
     fn start_task(&mut self, index: usize) -> Result<bool> {
         if self.tasks[index].is_running() {
             return Ok(false);
-        }
-        if self.tasks[index].status != Status::Doing {
-            self.check_doing_room(self.author)?;
         }
         let now = now();
         self.tasks[index].set_status(Status::Doing, now, self.author);
@@ -206,15 +204,6 @@ impl Brain {
         projects::write_repo_card(self.store.dir(), &card)
     }
 
-    /// Refuses with [`ApiError::DoingFull`] a person starting a task while `doing` holds one a person
-    /// started; an agent always has room.
-    fn check_doing_room(&self, by: Author) -> Result<(), ApiError> {
-        match self.person_doing() {
-            Some(doing) if by == Author::Human => Err(ApiError::DoingFull(doing)),
-            _ => Ok(()),
-        }
-    }
-
     /// Parks every running task a person started, when they stop for the day. Agents' keep running: they may
     /// still be at work, and each agent closes its own.
     pub fn park_people_running(&mut self) -> Result<()> {
@@ -230,10 +219,6 @@ impl Brain {
     /// that starts from the ADR sections unless it comes with a description. The caller has checked
     /// the title and links (see `Brain::add`).
     pub(crate) fn create(&mut self, new: NewEntry) -> Result<u32> {
-        // Before anything is written: a task that can't start isn't created half-way.
-        if new.start && new.kind == Kind::Task {
-            self.check_doing_room(self.author)?;
-        }
         let mut task = Task::new(self.take_id()?, new.title, now());
         task.kind = new.kind;
         task.description = match new.description {
@@ -242,6 +227,7 @@ impl Brain {
             None => String::new(),
         };
         task.tags = new.tags;
+        task.assigned = parse_names(&new.assigned.join(" "));
         task.links = new.links;
         task.repo_links = new.repo_links;
         self.store.save(&mut task)?;
@@ -311,9 +297,9 @@ impl Brain {
 
     /// Moves the entry to `to`, another brain (another project or repository, or the central one), and
     /// returns its id there: a new one, since each brain numbers its own. Everything else comes
-    /// along (status, history, sessions, description, comments, tags) except its links, which name it by
+    /// along (status, history, sessions, description, comments, tags, assignees) except its links, which name it by
     /// its id here, so they're dropped on both sides (links to other repositories too). A running task keeps
-    /// its clock; one a person started needs room in `to`'s `doing`, as starting it there would.
+    /// its clock.
     ///
     /// The entry is saved in `to` before it's deleted here: if something fails in between, it's in both
     /// brains rather than in neither.
@@ -321,9 +307,6 @@ impl Brain {
         let index = self.index_of(id)?;
         if projects::same_dir(self.store.dir(), to.store.dir()) {
             anyhow::bail!("#{id} is already there");
-        }
-        if self.tasks[index].status == Status::Doing {
-            to.check_doing_room(self.tasks[index].started_by())?;
         }
         let mut entry = Task {
             id: to.take_id()?,
@@ -445,14 +428,53 @@ impl Brain {
 
     /// Adds a timestamped comment. Returns whether headings had to become `####`.
     pub fn add_comment(&mut self, id: u32, text: &str) -> Result<bool> {
-        self.push_comment(id, text, Said::Comment)
+        self.push_comment(id, text, Said::Comment, None)
+    }
+
+    /// Adds a comment as the person `name` (one name, as typed), whom the author (a person at the keyboard or an
+    /// agent) speaks for. Returns whether headings had to become `####`.
+    pub fn add_comment_as(&mut self, id: u32, text: &str, name: &str) -> Result<bool> {
+        let name = one_name(name).ok_or_else(|| ApiError::BadName(name.to_string()))?;
+        self.push_comment(id, text, Said::Comment, Some(name))
+    }
+
+    /// Assigns entry `id` to each of `names` (as typed), after the people it has, skipping those it has already,
+    /// whatever their case. Returns whether anyone was added.
+    pub fn assign(&mut self, id: u32, names: &[String]) -> Result<bool> {
+        let index = self.index_of(id)?;
+        let task = &mut self.tasks[index];
+        let before = task.assigned.len();
+        for name in parse_names(&names.join(" ")) {
+            if !task.is_assigned_to(&name) {
+                task.assigned.push(name);
+            }
+        }
+        let changed = task.assigned.len() != before;
+        if changed {
+            self.store.save(task)?;
+        }
+        Ok(changed)
+    }
+
+    /// Takes each of `names` off entry `id`, whatever their case. Returns whether anyone was removed.
+    pub fn unassign(&mut self, id: u32, names: &[String]) -> Result<bool> {
+        let index = self.index_of(id)?;
+        let task = &mut self.tasks[index];
+        let before = task.assigned.len();
+        let gone = parse_names(&names.join(" "));
+        task.assigned.retain(|name| !gone.iter().any(|g| same_name(g, name)));
+        let changed = task.assigned.len() != before;
+        if changed {
+            self.store.save(task)?;
+        }
+        Ok(changed)
     }
 
     /// Asks the user a question on a task and parks it, until a person answers with a comment (see
     /// [`Task::asked`]). Returns whether headings had to become `####`.
     pub fn ask(&mut self, id: u32, question: &str) -> Result<bool> {
         let index = self.task_index(id)?;
-        let demoted = self.push_comment(id, question, Said::Question)?;
+        let demoted = self.push_comment(id, question, Said::Question, None)?;
         if self.tasks[index].set_status(Status::Parked, now(), self.author) {
             self.store.save(&mut self.tasks[index])?;
         }
@@ -505,7 +527,7 @@ impl Brain {
         };
         self.tasks[index].decision = state;
         self.store.save(&mut self.tasks[index])?;
-        self.push_comment(id, &said(verdict), Said::Comment)?;
+        self.push_comment(id, &said(verdict), Said::Comment, None)?;
         // The tasks whose question is about this decision, as `propose` asks it ("Proposed decision #5, …"): a task
         // that only links it waits on something else.
         let about = format!("#{id}");
@@ -526,21 +548,21 @@ impl Brain {
             .map(|t| t.id)
             .collect();
         for task in waiting {
-            self.push_comment(task, &said(&format!("{verdict} decision #{id}, {title}")), Said::Answer)?;
+            self.push_comment(task, &said(&format!("{verdict} decision #{id}, {title}")), Said::Answer, None)?;
         }
         Ok(true)
     }
 
-    /// Adds a comment by this brain's author, saying what `said` says it is. Returns whether headings had to become
-    /// `####`.
-    fn push_comment(&mut self, id: u32, text: &str, said: Said) -> Result<bool> {
+    /// Adds a comment by this brain's author, for the person `by` if there is one, saying what `said` says it is.
+    /// Returns whether headings had to become `####`.
+    fn push_comment(&mut self, id: u32, text: &str, said: Said, by: Option<String>) -> Result<bool> {
         let index = self.index_of(id)?;
         let (body, demoted) = sanitize_comment(text);
         if body.is_empty() {
             return Err(ApiError::Empty(if said == Said::Question { "question" } else { "comment" }).into());
         }
         let (question, answer) = (said == Said::Question, said == Said::Answer);
-        let comment = Comment { question, answer, ..Comment::new(now(), body, self.author) };
+        let comment = Comment { question, answer, by, ..Comment::new(now(), body, self.author) };
         self.tasks[index].comments.push(comment);
         self.store.save(&mut self.tasks[index])?;
         Ok(demoted)

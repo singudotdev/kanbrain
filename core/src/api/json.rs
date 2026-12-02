@@ -32,6 +32,9 @@ pub struct Entry<'a> {
     pub waits_on: Option<&'a str>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
+    /// The people it's assigned to, as typed; left out when nobody.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub assigned: &'a [String],
     /// Notes only: the day it was last reviewed, `2026-11-20`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reviewed: Option<String>,
@@ -101,6 +104,9 @@ pub struct EntryComment<'a> {
     /// `agent` for an agent's; left out for a person's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author: Option<&'static str>,
+    /// The person it speaks for (`kb comment --as`), as typed; left out for none.
+    #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
+    pub by: Option<&'a str>,
     /// Whether it's a question to the user; only present when it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub question: bool,
@@ -158,6 +164,9 @@ pub struct Summary<'a> {
     pub retired: Option<String>,
     /// Lowercase, without `#`.
     pub tags: &'a [String],
+    /// The people it's assigned to, as in [`Entry`].
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub assigned: &'a [String],
 }
 
 impl<'a> Entry<'a> {
@@ -174,6 +183,7 @@ impl<'a> Entry<'a> {
             asked: asked(task),
             waits_on: task.waiting(),
             tags: &task.tags,
+            assigned: &task.assigned,
             reviewed: task.reviewed.map(|d| d.to_string()),
             retired: task.retired.map(|d| d.to_string()),
             replaced_by: task.replaced_by,
@@ -204,6 +214,7 @@ impl<'a> EntryComment<'a> {
             edited: comment.edited.map(fmt_ts),
             body: &comment.body,
             author: (comment.author != Author::Human).then(|| comment.author.as_str()),
+            by: comment.by.as_deref(),
             question: comment.question,
         }
     }
@@ -244,6 +255,7 @@ impl<'a> Summary<'a> {
             asked: asked(task),
             retired: task.retired.map(|d| d.to_string()),
             tags: &task.tags,
+            assigned: &task.assigned,
         }
     }
 }

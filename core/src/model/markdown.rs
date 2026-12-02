@@ -7,6 +7,7 @@
 //! - status: doing
 //! - archived: 2026-10-30T09:00:00+01:00
 //! - tags: prod, support
+//! - assigned: ana, bo
 //! - links: 5, 9, shop-api#3
 //! - blocked by: 3, web#4
 //! - waits on: https://github.com/you/shop/pull/12
@@ -22,7 +23,7 @@
 //!
 //! comment text
 //!
-//! ### 2026-09-24T10:45:00+02:00 (agent, question)
+//! ### 2026-09-24T10:45:00+02:00 (as ana, agent, question)
 //!
 //! a question an agent asked
 //!
@@ -48,14 +49,16 @@
 //! `## Activity` and `## Sessions` are only written once there's something in them, so files stay short. Notes and
 //! decisions have `- kind: note` / `- kind: decision` instead of `- status:`, and no History or Sessions, and a
 //! decision that isn't in force has `- decision: proposed|rejected`. What a person wrote or did carries no mark; what
-//! an agent did says `agent`. `- links:`, `- blocked by:` and `- waits on:` are only written when there is
+//! an agent did says `agent`. A comment written for a person says `as NAME` in its heading's parentheses, as
+//! `- assigned:` names the people an entry is assigned to. `- assigned:`, `- links:`, `- blocked by:` and
+//! `- waits on:` are only written when there is
 //! something, and `- archived:` only on a done task archived by hand. `shop-api#3` is entry 3 of the project's
 //! `shop-api` repository. A note may also have `- reviewed: 2026-11-20`, `- retired: 2026-12-01` and
 //! `- replaced by: 12` (dates, and an id), after the links. Other `- key:` lines, link words and `##` sections are
 //! kept and written back (see
 //! [`Unknown`]).
 
-use super::text::{check_wait_url, infallible, one_line, parse_tags};
+use super::text::{check_wait_url, infallible, one_line, one_name, parse_names, parse_tags};
 use super::time::{fmt_dur, fmt_ts, now, parse_ts};
 use super::{
     Activity, Author, Changed, Comment, DecisionState, Kind, RepoLink, Session, Status, StatusChange, Task, Unknown,
@@ -88,6 +91,9 @@ impl Task {
             writeln!(out, "- archived: {}", fmt_ts(archived))?;
         }
         writeln!(out, "- tags: {}", self.tags.join(", "))?;
+        if !self.assigned.is_empty() {
+            writeln!(out, "- assigned: {}", self.assigned.join(", "))?;
+        }
         if !self.links.is_empty() || !self.repo_links.is_empty() || !self.unknown.links.is_empty() {
             let local = self.links.iter().map(u32::to_string);
             let links: Vec<String> = local
@@ -343,6 +349,8 @@ struct Parsed<'a> {
     replaced_by: Option<u32>,
     /// From `- tags:`.
     tags: Vec<String>,
+    /// From `- assigned:`.
+    assigned: Vec<String>,
     /// From `- created:`.
     created: Option<Timestamp>,
     /// From `- archived:`.
@@ -427,6 +435,7 @@ impl<'a> Parsed<'a> {
                 Self::read_into(&mut self.replaced_by, id, &mut self.unknown, line);
             }
             "tags" => self.tags = parse_tags(value),
+            "assigned" => self.assigned = parse_names(value),
             "created" => self.created = parse_ts(value),
             "archived" => match parse_ts(value) {
                 Some(at) => self.archived = Some(at),
@@ -546,6 +555,7 @@ impl<'a> Parsed<'a> {
             waits_on: self.waits_on,
             title: self.title.unwrap_or_else(|| "untitled".into()),
             tags: self.tags,
+            assigned: self.assigned,
             status,
             decision: self.decision,
             reviewed: self.reviewed,
@@ -688,11 +698,18 @@ fn by_mark(by: Author) -> &'static str {
 /// What a comment's header says in parentheses after its time: `agent`, `question` or `answer`, words this version
 /// doesn't know, then `edited <time>`.
 fn comment_attributes(comment: &Comment) -> Vec<String> {
+    let by = comment.by.as_ref().map(|name| format!("as {name}"));
     let author = (comment.author != Author::Human).then(|| comment.author.as_str().to_string());
     let question = comment.question.then(|| "question".to_string());
     let answer = comment.answer.then(|| "answer".to_string());
     let edited = comment.edited.map(|at| format!("edited {}", fmt_ts(at)));
-    author.into_iter().chain(question).chain(answer).chain(comment.unknown.iter().cloned()).chain(edited).collect()
+    by.into_iter()
+        .chain(author)
+        .chain(question)
+        .chain(answer)
+        .chain(comment.unknown.iter().cloned())
+        .chain(edited)
+        .collect()
 }
 
 /// Parses `### <created>` or `### <created> (<attributes>)`, the attributes as [`comment_attributes`]
@@ -709,6 +726,8 @@ fn comment_header(line: &str) -> Option<Comment> {
             comment.question = true;
         } else if word == "answer" {
             comment.answer = true;
+        } else if let Some(name) = word.strip_prefix("as ").and_then(one_name) {
+            comment.by = Some(name);
         } else if let Some(author) = Author::parse(word) {
             comment.author = author;
         } else if let Some(at) = word.strip_prefix("edited ") {
