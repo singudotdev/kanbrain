@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-02
+
+### Added
+
+- `kb search` takes a filter: `--status STATUS` (again for more; tasks only), `--tag TAG` and `--since AGE|DATE`
+  (`30d`, `2w`, `12h`, or a local date such as `2026-11-01`: entries changed since then). Words are optional with a
+  filter, so `kb search --status done --since 7d` lists what was finished this week.
+- Kanban app: a column can be minimized to a narrow strip (its color, count and name) with `−` in its header or `z`
+  on a card in it, so the columns in use get the room; in the list layout its section shows only its header. A
+  click on the strip, `▸`, or `Z` for every one shows it again; cards dropped on the strip still move there.
+  Which columns are minimized is remembered per user in the app's state folder (`kanbrain-app/collapsed-columns`).
+
+### Changed
+
+- `kb search` puts the best matches first: a word found in a title weighs most, then in a tag, the description and
+  a comment, added up over the words; then tasks not done, then the newest, as before. A word starting with `--`
+  before `--` is now refused as an unknown option instead of searched for (`kb search -- --flag` searches it).
+
 ## [0.7.4] - 2026-11-25
 
 ### Changed
@@ -801,7 +819,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...HEAD
+[0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/singudotdev/kanbrain/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/singudotdev/kanbrain/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/singudotdev/kanbrain/compare/v0.7.1...v0.7.2

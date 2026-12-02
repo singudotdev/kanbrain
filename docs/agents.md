@@ -249,7 +249,7 @@ hand.
 | `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] TITLE…` | creates an entry, prints `#id title (state)` |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
-| `search WORDS…` | entries whose title, tags, description or comments contain every word, one line each, at most 20; `#tag` matches tags only |
+| `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
 | `start\|park\|done\|todo ID` | changes a task's status; `start` runs its clock ([one per brain for a person, several for an agent](time-tracking.md#how-it-works)) |
 | `comment ID TEXT…\|-` | adds a timestamped comment |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |

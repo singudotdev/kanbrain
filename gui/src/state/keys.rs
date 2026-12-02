@@ -101,6 +101,8 @@ pub enum When {
     Drawer,
     /// With the details hidden and something searched.
     Searched,
+    /// With a column minimized on the board.
+    Collapsed,
 }
 
 impl When {
@@ -130,6 +132,7 @@ impl When {
             Self::Update => board.available.is_some(),
             Self::Drawer => board.drawer,
             Self::Searched => !board.drawer && !board.search.is_empty(),
+            Self::Collapsed => board.collapsed.contains(&true),
         }
     }
 
@@ -436,6 +439,8 @@ pub const ACTIONS: &[Action] = &[
         b.all_done = !b.all_done;
         b.keep_selection();
     }),
+    letter("z", Tabs::Board, When::Card, "Minimize the selected card's column", Board::collapse_selected_column),
+    letter("Z", Tabs::Board, When::Collapsed, "Show the minimized columns again", Board::expand_columns),
     letter("w", Tabs::Entries, When::Waiting, "Go to the next task waiting for your answer", Board::next_waiting),
 ];
 

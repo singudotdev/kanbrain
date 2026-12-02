@@ -8,12 +8,13 @@ mod show;
 mod tags;
 mod wait;
 
+use crate::api::SearchFilter;
 use crate::api::text::line;
 use crate::brain::{Brain, NewEntry};
-use crate::model::{DecisionState, Kind, RepoLink, Status, one_line, parse_tags};
+use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_tags};
 use crate::store;
 use anyhow::{Context, Result, bail};
-use args::{first_id, id_and_text, new_title, rest_as_text, search_words, typed_links};
+use args::{first_id, id_and_text, new_title, rest_as_text, search_args, typed_links};
 use project::{project_args, run_project};
 use show::{print_entry, print_search};
 use std::io::Read;
@@ -34,8 +35,10 @@ pub const USAGE: &str = "\
   add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] TITLE…
             create a task (or note, decision) and print its id; `-` reads the body from stdin
   show ID   print an entry compactly: state, time, description, comments, related, history
-  search WORDS…
-            find entries by title, tags, description or comments (#tag: tags only)
+  search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
+            find entries by title, tags, description or comments (#tag: tags only), best match
+            first; only tasks in STATUS, entries tagged TAG, or changed since AGE (30d, 2w, 12h)
+            or DATE (2026-11-01)
   start|park|done|todo ID
             change a task's status (start runs its clock; a person runs one task at a time)
   comment ID TEXT…|-
@@ -88,9 +91,9 @@ pub enum EntryCommand {
     /// `show ID`.
     #[non_exhaustive]
     Show(u32),
-    /// `search WORDS…`.
+    /// `search WORDS… [--status STATUS]… [--tag TAG] [--since AGE|DATE]`.
     #[non_exhaustive]
-    Search(String),
+    Search(String, SearchFilter),
     /// `start|park|done|todo ID`.
     #[non_exhaustive]
     SetStatus(u32, Status),
@@ -220,7 +223,7 @@ impl EntryArgs {
             | EntryCommand::Project(Some(ProjectChange::Text(_, text))) => Some(text),
             EntryCommand::Resolve(_, _, reason) => reason.as_mut(),
             EntryCommand::Show(_)
-            | EntryCommand::Search(_)
+            | EntryCommand::Search(..)
             | EntryCommand::SetStatus(..)
             | EntryCommand::Wait(..)
             | EntryCommand::Rename(..)
@@ -259,12 +262,12 @@ impl EntryArgs {
             ("add", None) => EntryCommand::Add(AddArgs::parse(rest.drain(..), "add needs a title")?),
             ("show", None) => EntryCommand::Show(first_id(&mut rest)?),
             ("search", None) => {
-                match search_words(std::mem::take(&mut rest)) {
+                match search_args(std::mem::take(&mut rest), now())? {
                     // Every entry would match: `list` is for that.
-                    words if words.trim().is_empty() => {
-                        bail!("search needs words to look for, or a #tag; `kb list` lists them all")
+                    (words, filter) if words.trim().is_empty() && filter.is_empty() => {
+                        bail!("search needs words to look for, a #tag or a filter; `kb list` lists them all")
                     }
-                    words => EntryCommand::Search(words),
+                    (words, filter) => EntryCommand::Search(words, filter),
                 }
             }
             ("comment", None) => {
@@ -365,7 +368,7 @@ impl EntryArgs {
                 brain.entry(id)?;
                 id
             }
-            EntryCommand::Search(query) => return print_search(&brain, &query, json),
+            EntryCommand::Search(query, filter) => return print_search(&brain, &query, &filter, json),
             EntryCommand::SetStatus(id, status) => {
                 // On stderr, so stdout stays the entry's line for scripts.
                 if !brain.set_status(id, status)? {
