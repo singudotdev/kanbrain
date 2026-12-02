@@ -22,8 +22,7 @@ impl Board {
         }
     }
 
-    /// Moves a task to `status`. Starting one while the brain already runs a task you started is refused,
-    /// saying which: nothing is parked for it. Agents' tasks don't count.
+    /// Moves a task to `status`; starting one runs its clock beside any others in doing.
     pub fn set_status(&mut self, key: Key, status: Status) {
         let name = self.entry_name(key);
         match self.brain_mut(key.src).set_status(key.id, status) {
@@ -32,7 +31,7 @@ impl Board {
                 self.notify(format!("{name} {title} → {}", status.as_str()));
             }
             Ok(false) => self.notify(format!("{name} is already {}", status.as_str())),
-            // The refusal names the task already running (`#2 is in doing`), in the same brain.
+            // Only a brain that can't be written to refuses.
             Err(e) => {
                 let at = self.source_label(key.src).map_or_default(|label| format!("{label} "));
                 self.notify(format!("{at}{e:#}"));

@@ -118,7 +118,56 @@ pub fn script(shell: Shell, program: &str) -> String {
         (Status::names(" "), Unit::names(" "), Group::names(" "), Shell::names(" "));
     let function = format!("_{}", program.replace('-', "_"));
     let project = PROJECT;
-    let bash = format!(
+    let bash = bash_script(program);
+    match shell {
+        Shell::Bash => bash,
+        Shell::Zsh => format!("autoload -U +X bashcompinit && bashcompinit\n{bash}"),
+        Shell::Fish => format!(
+            r#"{words}complete -c {program} -f
+complete -c {program} -n 'test (count (_{function}_words)) -eq 0' -a '{commands}'
+complete -c {program} -l project -x -a '({program} complete projects)'
+complete -c {program} -n '_{function}_using add list report search' -l tag -x -a '({program} complete tags (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using add list search comment' -l assign -l assigned -l as -x -a '({program} complete names (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using assign unassign; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using assign unassign; and test (count (_{function}_words)) -gt 1' -a '({program} complete names (commandline -opc)[2..])'
+complete -c {program} -l json
+complete -c {program} -n '_{function}_using {BY_ID}' -a '({program} complete ids (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -gt 1' -a '({program} complete tags (commandline -opc)[2..] | sed "s/^/+/; p; s/^+/-/")'
+complete -c {program} -n '_{function}_using add' -l link -l replaces -x -a '({program} complete ids (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using add' -l note -l decision -l start -l body
+complete -c {program} -n '_{function}_using list' -a '{statuses} all notes decisions'
+complete -c {program} -n '_{function}_using list' -l archived -d 'with the archived tasks'
+complete -c {program} -n '_{function}_using archive' -l after -x -a 'off'
+complete -c {program} -n '_{function}_using search' -l status -x -a '{statuses}'
+complete -c {program} -n '_{function}_using search' -l since -x
+complete -c {program} -n '_{function}_using report' -a '{units}'
+complete -c {program} -n '_{function}_using report' -l save
+complete -c {program} -n '_{function}_using report' -l group -x -a '{groups}'
+complete -c {program} -n '_{function}_using project; and test (count (_{function}_words)) -eq 1' -a '{project}'
+complete -c {program} -n '_{function}_using project' -l purge
+complete -c {program} -n '_{function}_using init' -l all -d 'in every registered project'
+complete -c {program} -n '_{function}_using init' -l repo -x
+complete -c {program} -n '_{function}_using init' -l agent -x -a 'codex'
+complete -c {program} -n '_{function}_using deinit' -l purge
+complete -c {program} -n '_{function}_using wait' -l timeout -x
+complete -c {program} -n '_{function}_using await' -l clear
+complete -c {program} -n '_{function}_using completions' -a '{shells}'
+"#,
+            words = fish_words(&function),
+        ),
+        Shell::Powershell => powershell(program, &commands, (&statuses, &units, &groups, &shells)),
+    }
+}
+
+/// Bash's script, which zsh loads through its bash compatibility.
+fn bash_script(program: &str) -> String {
+    let commands = COMMANDS.join(" ");
+    let (statuses, units, groups, shells) =
+        (Status::names(" "), Unit::names(" "), Group::names(" "), Shell::names(" "));
+    let function = format!("_{}", program.replace('-', "_"));
+    let project = PROJECT;
+    format!(
         r#"{function}() {{
     local cur=${{COMP_WORDS[COMP_CWORD]}} prev=${{COMP_WORDS[COMP_CWORD-1]}}
     local words=("${{COMP_WORDS[@]:1:COMP_CWORD-1}}") cmd="" i
@@ -179,46 +228,7 @@ pub fn script(shell: Shell, program: &str) -> String {
 complete -F {function} {program}
 "#,
         by_id = BY_ID.replace(' ', "|"),
-    );
-    match shell {
-        Shell::Bash => bash,
-        Shell::Zsh => format!("autoload -U +X bashcompinit && bashcompinit\n{bash}"),
-        Shell::Fish => format!(
-            r#"{words}complete -c {program} -f
-complete -c {program} -n 'test (count (_{function}_words)) -eq 0' -a '{commands}'
-complete -c {program} -l project -x -a '({program} complete projects)'
-complete -c {program} -n '_{function}_using add list report search' -l tag -x -a '({program} complete tags (commandline -opc)[2..])'
-complete -c {program} -n '_{function}_using add list search comment' -l assign -l assigned -l as -x -a '({program} complete names (commandline -opc)[2..])'
-complete -c {program} -n '_{function}_using assign unassign; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
-complete -c {program} -n '_{function}_using assign unassign; and test (count (_{function}_words)) -gt 1' -a '({program} complete names (commandline -opc)[2..])'
-complete -c {program} -l json
-complete -c {program} -n '_{function}_using {BY_ID}' -a '({program} complete ids (commandline -opc)[2..])'
-complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
-complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -gt 1' -a '({program} complete tags (commandline -opc)[2..] | sed "s/^/+/; p; s/^+/-/")'
-complete -c {program} -n '_{function}_using add' -l link -l replaces -x -a '({program} complete ids (commandline -opc)[2..])'
-complete -c {program} -n '_{function}_using add' -l note -l decision -l start -l body
-complete -c {program} -n '_{function}_using list' -a '{statuses} all notes decisions'
-complete -c {program} -n '_{function}_using list' -l archived -d 'with the archived tasks'
-complete -c {program} -n '_{function}_using archive' -l after -x -a 'off'
-complete -c {program} -n '_{function}_using search' -l status -x -a '{statuses}'
-complete -c {program} -n '_{function}_using search' -l since -x
-complete -c {program} -n '_{function}_using report' -a '{units}'
-complete -c {program} -n '_{function}_using report' -l save
-complete -c {program} -n '_{function}_using report' -l group -x -a '{groups}'
-complete -c {program} -n '_{function}_using project; and test (count (_{function}_words)) -eq 1' -a '{project}'
-complete -c {program} -n '_{function}_using project' -l purge
-complete -c {program} -n '_{function}_using init' -l all -d 'in every registered project'
-complete -c {program} -n '_{function}_using init' -l repo -x
-complete -c {program} -n '_{function}_using init' -l agent -x -a 'codex'
-complete -c {program} -n '_{function}_using deinit' -l purge
-complete -c {program} -n '_{function}_using wait' -l timeout -x
-complete -c {program} -n '_{function}_using await' -l clear
-complete -c {program} -n '_{function}_using completions' -a '{shells}'
-"#,
-            words = fish_words(&function),
-        ),
-        Shell::Powershell => powershell(program, &commands, (&statuses, &units, &groups, &shells)),
-    }
+    )
 }
 
 /// PowerShell's script, which goes as bash's does. Where it offers nothing (`search`'s words, a prefix nothing has),

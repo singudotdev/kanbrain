@@ -562,7 +562,7 @@ impl Brain {
             return Err(ApiError::Empty(if said == Said::Question { "question" } else { "comment" }).into());
         }
         let (question, answer) = (said == Said::Question, said == Said::Answer);
-        let comment = Comment { question, answer, by, ..Comment::new(now(), body, self.author) };
+        let comment = Comment { by, question, answer, ..Comment::new(now(), body, self.author) };
         self.tasks[index].comments.push(comment);
         self.store.save(&mut self.tasks[index])?;
         Ok(demoted)

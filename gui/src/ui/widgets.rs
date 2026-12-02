@@ -267,6 +267,27 @@ pub fn tag_chips(board: &Board, tags: &[String]) -> Div {
     div().flex().flex_wrap().gap_1().children(tags.iter().map(|tag| tag_chip(board, tag)))
 }
 
+/// A person an entry is assigned to as a chip, `@ana`: round and in purple, apart from the tags' squarer chips in their
+/// own colors. `label` reads the name, e.g. as text the mouse selects.
+pub fn person_chip(label: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .px_2()
+        .rounded_full()
+        .bg(rgba((theme::PURPLE << 8) | 0x26))
+        .text_color(rgb(theme::PURPLE))
+        .text_size(px(12.))
+        .whitespace_nowrap()
+        .child(label)
+}
+
+/// People as chips in a row that wraps.
+pub fn people_chips(people: &[String]) -> Div {
+    div().flex().flex_wrap().gap_1().children(people.iter().map(|name| person_chip(format!("@{name}"))))
+}
+
 /// A bordered panel.
 pub fn card() -> Div {
     div().flex().flex_col().min_h_0().rounded_lg().border_1().border_color(rgb(BORDER)).bg(rgb(theme::SURFACE))

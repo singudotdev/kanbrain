@@ -332,8 +332,11 @@ pub const ACTIONS: &[Action] = &[
     letter("n", Tabs::Every, When::Always, "New task (a note or decision on their tabs)", |b| {
         b.new_entry(Status::Todo);
     }),
-    letter("/", Tabs::Every, When::Always, "Search titles and tags; #tag matches tags only", |b| b.mode = Mode::Search),
+    letter("/", Tabs::Every, When::Always, "Search titles and tags; #tag matches tags only, @name people", |b| {
+        b.mode = Mode::Search;
+    }),
     letter("#", Tabs::Every, When::Always, "Filter by tags", Board::open_tags),
+    letter("@", Tabs::Every, When::Always, "Filter by the people things are assigned to", Board::open_people),
     named(KeyCode::Esc, "esc", Tabs::Every, When::Drawer, "Close the details", escape),
     named(KeyCode::Esc, "esc", Tabs::Every, When::Searched, "Clear the search", escape),
     letter("P", Tabs::Every, When::Always, "Filter by projects", Board::open_scopes),

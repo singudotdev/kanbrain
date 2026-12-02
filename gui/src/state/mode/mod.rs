@@ -40,6 +40,8 @@ pub enum Mode {
     Menu(super::MenuPicker),
     /// Choosing the tag every tab is filtered by, from a list filtered by a search.
     Tags(Picker),
+    /// Choosing the person every tab is filtered by (whom things are assigned to), from a list filtered by a search.
+    People(Picker),
     /// What a project is and how it's doing: its description, its repositories and their tasks.
     /// The index is one of its repositories' brains.
     ManageProject(usize),
@@ -72,6 +74,7 @@ impl Mode {
             | Self::Where(_)
             | Self::Scopes(_)
             | Self::Tags(_)
+            | Self::People(_)
             | Self::ManageProject(_)
             | Self::Palette(_)
             | Self::AddProject(_)
@@ -159,6 +162,7 @@ impl Mode {
             | Self::Where(_)
             | Self::Scopes(_)
             | Self::Tags(_)
+            | Self::People(_)
             | Self::Palette(_)) => other,
             Self::AddProject(add) => {
                 let back = match add.back {

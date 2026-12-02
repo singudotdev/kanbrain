@@ -54,7 +54,8 @@ context: write commands reply with one line, like `#4 Fix login 500 (doing) #aut
 | `kb context` | summary for agents: project card, active tasks, recent done, decisions, notes |
 | `kb add [--note\|--decision] [--tag T] [--link ID] [--body TEXT\|-] [--start] TITLE` | create a task (or note/decision) |
 | `kb start\|park\|done\|todo ID` | move a task; `start` runs its clock (any number of tasks can run at once) |
-| `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
+| `kb comment ID [--as NAME] TEXT` | add a timestamped comment (`-` reads from stdin); `--as NAME` says which person it speaks for |
+| `kb assign\|unassign ID NAME…` | assign an entry to people, or take them off it (`kb add --assign NAME`, `kb list\|search --assigned NAME`) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |
 | `kb await ID URL\|--clear` | record the pull request a task waits on (or clear it); `kb` checks nothing, `context` reminds the agent to |
@@ -69,7 +70,7 @@ context: write commands reply with one line, like `#4 Fix login 500 (doing) #aut
 | `kb project [describe\|notes TEXT\|-]` | show or rewrite the project's description and this repository's role |
 | `kb project rename\|repo\|move\|remove` | rename the project or this repository, move it to another project, or remove the project |
 | `kb show ID` | one entry in full: status, time, description, comments, links, history |
-| `kb search WORDS…` | find entries by words; `#tag` matches tags only |
+| `kb search WORDS…` | find entries by words; `#tag` matches tags only, `@name` the people assigned |
 | `kb list [doing\|todo\|parked\|done\|all] [notes] [decisions] [--tag T] [--json]` | print tasks as markdown |
 | `kb status` | the running tasks and their clocks, for status bars |
 | `kb report [hour\|day\|week\|month] [--group task\|tag] [--tag T] [--save]` | tracked time as markdown |

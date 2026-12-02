@@ -88,7 +88,7 @@ impl Dropdown<'_> {
             .shadow_lg()
             .text_size(px(13.))
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                if matches!(this.board.mode, Mode::Scopes(_) | Mode::Tags(..)) {
+                if matches!(this.board.mode, Mode::Scopes(_) | Mode::Tags(..) | Mode::People(..)) {
                     this.act(cx, |b| b.mode = Mode::Normal);
                 }
             }))

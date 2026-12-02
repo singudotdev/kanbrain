@@ -27,6 +27,8 @@ pub struct Index {
     related: HashMap<u32, Vec<u32>>,
     /// Every tag in use, with how many tasks, notes and decisions carry it (in `Kind::ALL` order).
     tags: BTreeMap<String, [usize; Kind::ALL.len()]>,
+    /// Every person something is assigned to, by lowercase name, with how many tasks, notes and decisions they have.
+    people: People,
     /// How many tasks, notes and decisions there are, in `Kind::ALL` order.
     kinds: [usize; Kind::ALL.len()],
     /// How many tasks aren't done.
@@ -45,6 +47,9 @@ impl Index {
             index.kinds[task.kind.position()] += 1;
             for tag in &task.tags {
                 index.tags.entry(tag.clone()).or_default()[task.kind.position()] += 1;
+            }
+            for name in &task.assigned {
+                add_person(&mut index.people, name, &uses_of(task.kind));
             }
         }
         index.archived = tasks.iter().filter(|t| brain.is_archived(t)).map(|t| t.id).collect();
@@ -114,6 +119,23 @@ fn related_rank(kind: Kind) -> u8 {
     }
 }
 
+/// The people things are assigned to, by lowercase name (the same person whatever the case): each as first typed, with
+/// how many tasks, notes and decisions they have (in `Kind::ALL` order).
+pub type People = BTreeMap<String, (String, [usize; Kind::ALL.len()])>;
+
+/// How many of each kind: one of `kind`.
+fn uses_of(kind: Kind) -> [usize; Kind::ALL.len()] {
+    let mut uses = [0; Kind::ALL.len()];
+    uses[kind.position()] = 1;
+    uses
+}
+
+/// Counts `uses` more for `name`, among `people`.
+fn add_person(people: &mut People, name: &str, uses: &[usize; Kind::ALL.len()]) {
+    let person = people.entry(name.to_lowercase()).or_insert_with(|| (name.to_string(), Default::default()));
+    person.1.iter_mut().zip(uses).for_each(|(all, n)| *all += n);
+}
+
 /// What the board shows of the brains in scope, through the search: what frames draw, and the counts beside it.
 #[derive(Debug, Default)]
 pub struct Showing {
@@ -128,6 +150,8 @@ pub struct Showing {
     pub entries: [Rc<[Key]>; 2],
     /// Every tag in use in scope, with how many tasks, notes and decisions carry it.
     pub tags: BTreeMap<String, [usize; Kind::ALL.len()]>,
+    /// Every person something in scope is assigned to, with how many tasks, notes and decisions they have.
+    pub people: People,
     /// How many tasks, notes and decisions are in scope.
     pub kinds: [usize; Kind::ALL.len()],
     /// How many tasks in scope aren't done.
@@ -182,6 +206,9 @@ impl Showing {
             for (tag, uses) in &index.tags {
                 let all = showing.tags.entry(tag.clone()).or_default();
                 all.iter_mut().zip(uses).for_each(|(all, n)| *all += n);
+            }
+            for (name, uses) in index.people.values() {
+                add_person(&mut showing.people, name, uses);
             }
             showing.kinds.iter_mut().zip(&index.kinds).for_each(|(all, n)| *all += n);
             showing.active += index.active;

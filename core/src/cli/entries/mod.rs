@@ -458,22 +458,9 @@ impl EntryArgs {
                 unchanged(brain.set_status(id, status)?, &format!("#{id} was already {}", status.as_str()));
                 id
             }
-            EntryCommand::Comment(id, text, None) => {
-                brain.add_comment(id, &text.read()?)?;
-                id
-            }
-            EntryCommand::Comment(id, text, Some(name)) => {
-                brain.add_comment_as(id, &text.read()?, &name)?;
-                id
-            }
-            EntryCommand::Assign(id, names) => {
-                unchanged(brain.assign(id, &names)?, &format!("#{id} was already assigned to them"));
-                id
-            }
-            EntryCommand::Unassign(id, names) => {
-                unchanged(brain.unassign(id, &names)?, &format!("#{id} wasn't assigned to them"));
-                id
-            }
+            EntryCommand::Comment(id, text, by) => comment(&mut brain, id, text, by.as_deref())?,
+            EntryCommand::Assign(id, names) => assign(&mut brain, id, &names, true)?,
+            EntryCommand::Unassign(id, names) => assign(&mut brain, id, &names, false)?,
             EntryCommand::Ask(id, text) => {
                 brain.ask(id, &text.read()?)?;
                 id
@@ -650,6 +637,26 @@ fn retire(brain: &mut Brain, id: u32, why: Option<Text>) -> Result<()> {
         brain.add_comment(id, &why)?;
     }
     Ok(())
+}
+
+/// Comments on entry `id`, for the person `by` if there is one; returns `id`.
+fn comment(brain: &mut Brain, id: u32, text: Text, by: Option<&str>) -> Result<u32> {
+    match by {
+        Some(name) => brain.add_comment_as(id, &text.read()?, name)?,
+        None => brain.add_comment(id, &text.read()?)?,
+    };
+    Ok(id)
+}
+
+/// Assigns entry `id` to `names`, or with `add` false takes them off it, saying on stderr when nothing changed;
+/// returns `id`.
+fn assign(brain: &mut Brain, id: u32, names: &[String], add: bool) -> Result<u32> {
+    if add {
+        unchanged(brain.assign(id, names)?, &format!("#{id} was already assigned to them"));
+    } else {
+        unchanged(brain.unassign(id, names)?, &format!("#{id} wasn't assigned to them"));
+    }
+    Ok(id)
 }
 
 /// The context to print, after updating the hooks of the project it is in.

@@ -1121,6 +1121,106 @@ fn a_card_shows_its_tags_only_when_it_has_some(cx: &mut gpui::TestAppContext) {
     assert!(cx.debug_bounds("tags 0/1").is_some(), "the tags are on its card");
 }
 
+/// Assigns task `id` of the window's first brain to `names` and has the window read it.
+fn assign(view: &gpui::Entity<BrainView>, cx: &mut gpui::VisualTestContext, id: u32, names: &[&str]) {
+    view.update(cx, |view, cx| {
+        let names: Vec<String> = names.iter().map(|n| (*n).to_string()).collect();
+        view.board.brain_mut(0).assign(id, &names).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_card_and_the_details_show_the_people_a_task_is_assigned_to(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["Rate-limit login"]);
+    assert!(cx.debug_bounds("people 0/1").is_none(), "nobody, no row for them");
+    assign(&view, cx, 1, &["ana", "Bo"]);
+    let chips = cx.debug_bounds("people 0/1").expect("the people are on its card");
+    let tags = cx.debug_bounds("tags 0/1");
+    assert!(tags.is_none(), "no tags, though: people aren't tags");
+    assert!(chips.size.width > px(40.), "{chips:?}");
+    assert!(cx.debug_bounds("drawer people 0/1").is_none(), "no details open yet");
+    view.update(cx, |view, cx| {
+        view.board.selected = Some(crate::state::Key::new(0, 1));
+        view.board.drawer = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("drawer people 0/1").is_some(), "the details show them too");
+}
+
+#[gpui::test]
+fn the_list_and_the_notes_show_people_too(cx: &mut gpui::TestAppContext) {
+    use kanbrain_core::brain::NewEntry;
+    let (view, cx, _dir) = window(cx, &["Rate-limit login"]);
+    view.update(cx, |view, cx| {
+        let brain = view.board.brain_mut(0);
+        let note = brain.add(NewEntry { kind: Kind::Note, title: "How".into(), ..NewEntry::default() }).unwrap();
+        brain.assign(note, &["carl".to_string()]).unwrap();
+        view.board.layout = crate::state::Layout::List;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("row people 0/1").is_none(), "nobody on the task");
+    assign(&view, cx, 1, &["ana"]);
+    assert!(cx.debug_bounds("row people 0/1").is_some(), "on the task's row");
+    cx.simulate_keystrokes("2");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("entry 0/2 people").is_some(), "and on the note's");
+}
+
+#[gpui::test]
+fn the_people_filter_appears_once_someone_is_assigned_and_opens_with_its_key_or_a_click(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a", "b"]);
+    assert!(cx.debug_bounds("people-filter").is_none(), "nobody is assigned: nothing to filter by");
+    assign(&view, cx, 1, &["ana"]);
+    let button = cx.debug_bounds("people-filter").expect("the people filter is drawn beside the tags'").center();
+    let tags = cx.debug_bounds("tag-filter").expect("the tag filter is drawn");
+    assert!(tags.right() <= button.x, "to its right: {tags:?} {button:?}");
+    cx.simulate_click(button, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| assert!(matches!(view.board.mode, crate::state::Mode::People(_))));
+    // Everyone is row 0, ana row 1.
+    let ana = cx.debug_bounds("assignee 1").expect("the dropdown lists the people").center();
+    cx.simulate_click(ana, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.board.search.text(), "@ana");
+        assert!(matches!(view.board.mode, crate::state::Mode::People(_)), "it stays open");
+        assert_eq!(view.board.column(Status::Todo).len(), 1, "only the task assigned to ana");
+    });
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("people-filter").is_some(), "it stays while the search names someone");
+    cx.simulate_keystrokes("@");
+    view.read_with(cx, |view, _| assert!(matches!(view.board.mode, crate::state::Mode::People(_)), "the key opens it"));
+}
+
+#[gpui::test]
+fn buttons_clicked_while_searching_open_the_people_dropdown_instead_of_typing(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    assign(&view, cx, 1, &["ana"]);
+    cx.simulate_keystrokes("/ l o g");
+    let button = cx.debug_bounds("people-filter").expect("drawn").center();
+    cx.simulate_click(button, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.board.search.text(), "log", "no @ typed into the search");
+        assert!(matches!(view.board.mode, crate::state::Mode::People(_)));
+    });
+}
+
+#[test]
+fn a_comment_says_whom_it_speaks_for() {
+    use kanbrain_core::model::Comment;
+    let at = kanbrain_core::model::now();
+    let when = when(at);
+    let mut comment = Comment::new(at, "x".into(), Author::Human);
+    comment.by = Some("ana".into());
+    assert_eq!(drawer::comment_label(&comment), format!("as ana · {when}"));
+    comment.author = Author::Agent;
+    assert_eq!(drawer::comment_label(&comment), format!("Agent comment · as ana · {when}"));
+    comment.edited = Some(at);
+    assert_eq!(drawer::comment_label(&comment), format!("Agent comment · as ana · {when} · edited {when}"));
+}
+
 #[test]
 fn a_tags_uses_name_only_the_kinds_it_is_on() {
     assert_eq!(topbar::uses([2, 1, 0]), "2 tasks · 1 note");

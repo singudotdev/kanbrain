@@ -103,7 +103,7 @@ fn review_retire_and_replaces_are_completed_in_every_shell() {
 
 #[test]
 fn names_are_offered_after_the_options_and_commands_that_take_them() {
-    let (central, _) = (tempfile::tempdir().unwrap(), ());
+    let central = tempfile::tempdir().unwrap();
     let mut brain = Brain::open(Store::at(central.path()).unwrap()).unwrap();
     let new =
         crate::brain::NewEntry { title: "one".into(), assigned: vec!["bo".into(), "Ana".into()], ..Default::default() };

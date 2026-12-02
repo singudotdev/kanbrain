@@ -906,7 +906,7 @@ fn people_are_assigned_listed_and_speak_in_comments() {
     let shown = ok(&run(&["show", "1"]));
     assert!(shown.contains(" · as bo\n\non it"), "{shown}");
     assert!(ok(&run(&["show", "1", "--json"])).contains(r#""as":"bo""#));
-    assert!(!run(&["comment", "1", "--as", "bo bo", "x"]).status.success(), "one name");
+    assert!(!run(&["comment", "1", "--as", "bo al", "x"]).status.success(), "one name");
     assert!(!run(&["comment", "1", "--as"]).status.success());
     assert!(ok(&run(&["context"])).contains("- #1 Fix login @Ana @bo"));
 }
