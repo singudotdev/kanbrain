@@ -113,6 +113,24 @@ fn each_axis(area: Stateful<Div>) -> Stateful<Div> {
 pub(super) fn status_header(board: &Board, status: Status, shown: usize, cx: &mut Context<BrainView>) -> Div {
     let total = board.column_total(status);
     let count = if shown == total { total.to_string() } else { format!("{shown} of {total}") };
+    let tip = if board.is_collapsed(status) {
+        "Show this column again · Shortcut: Z shows every one"
+    } else {
+        "Minimize this column · Shortcut: z, on a card in it"
+    };
+    // The dot, name and count are one target: a click on them minimizes the column (or shows it again).
+    let name = div()
+        .id(("collapse", status as usize))
+        .debug_selector(move || format!("collapse {}", status.as_str()))
+        .flex()
+        .items_center()
+        .gap_2()
+        .cursor_pointer()
+        .tooltip(widgets::tooltip(tip))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.toggle_column(status))))
+        .child(div().size(px(8.)).rounded_full().bg(rgb(theme::status_color(status))))
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(theme::status_label(status)))
+        .child(dim_small(count));
     div()
         .flex()
         .items_center()
@@ -121,12 +139,9 @@ pub(super) fn status_header(board: &Board, status: Status, shown: usize, cx: &mu
         .py_2()
         .border_b_1()
         .border_color(rgb(BORDER))
-        .child(div().size(px(8.)).rounded_full().bg(rgb(theme::status_color(status))))
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(theme::status_label(status)))
-        .child(dim_small(count))
-        // Beside the count, not at the header's end: closing the details widens the board and brought the last
+        // Beside the name, not at the header's end: closing the details widens the board and brought the last
         // column's + under the pointer, which clicked it as the details closed.
-        .child(collapse_button(board, status, cx))
+        .child(name)
         .child(
             small(widgets::button(("add", status as usize), "+", Kind::Ghost))
                 .debug_selector(move || format!("add {}", status.as_str()))
@@ -137,19 +152,6 @@ pub(super) fn status_header(board: &Board, status: Status, shown: usize, cx: &mu
                 }))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.new_entry(status)))),
         )
-}
-
-/// The button that minimizes a column (or list section), or shows it again.
-fn collapse_button(board: &Board, status: Status, cx: &mut Context<BrainView>) -> Stateful<Div> {
-    let (label, tip) = if board.is_collapsed(status) {
-        ("▸", "Show this column again · Shortcut: Z shows every one")
-    } else {
-        ("−", "Minimize this column · Shortcut: z, on a card in it")
-    };
-    small(widgets::button(("collapse", status as usize), label, Kind::Ghost))
-        .debug_selector(move || format!("collapse {}", status.as_str()))
-        .tooltip(widgets::tooltip(tip))
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.toggle_column(status))))
 }
 
 /// A minimized column: a narrow strip with its dot, how many of its tasks the search shows and its name, one letter

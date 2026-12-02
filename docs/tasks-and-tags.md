@@ -27,10 +27,10 @@ row through every section, and `shift+←` `shift+→` move the selected task to
 
 ### Minimizing a column
 
-`−` in a column's header (or `z` on a card in it) minimizes the column to a narrow strip with its color, how many
+A click on a column's name in its header (or `z` on a card in it) minimizes the column to a narrow strip with its color, how many
 tasks it has and its name, so the columns you're working in get the room. In the list, the section shows only its
 header. A minimized column's cards are out of the way of the arrow keys too, but cards dragged onto the strip still
-move there. A click on the strip, or `▸` in the header, shows it again, and `Z` shows every one; going to a card in
+move there. A click on the strip, or on its name in the header, shows it again, and `Z` shows every one; going to a card in
 it (from a link, or `w`) shows it too. Which columns are minimized is remembered for next time, for you alone, in the
 app's state folder (`kanbrain-app/collapsed-columns`), next to the details' width: not in a brain, which is shared.
 
