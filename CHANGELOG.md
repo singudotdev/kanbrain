@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
 ### Added
 
 - Dependencies between tasks: `kb block ID BY…` makes a task wait for others (ids here, or `REPO#ID` in another
@@ -861,7 +863,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...v0.8.0
 [0.7.6]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/singudotdev/kanbrain/compare/v0.7.3...v0.7.4
