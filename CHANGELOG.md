@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- Kanban app: a column is minimized by clicking its name in the header (or `z`), as it is shown again by clicking
+  its strip; the `−` button is gone.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed
