@@ -90,7 +90,8 @@ Either way, this sets up everything an agent needs:
    and after compaction, remind it to describe an undescribed project and to comment on the task it started, tell
    it of your comments on a task it's working on with its next step, and send it to `kb` when it tries to write the
    brain's files itself. Upgrading refreshes them in every project: the installer and `kb update` run
-   `kb init --all`, and `kb context` adds a release's new hooks with the next session.
+   `kb init --all`, and `kb context` adds a release's new hooks with the next session. For Codex, a `.codex/`
+   folder (or `kb init --agent codex`) makes it write `.codex/hooks.json` too; trust them in Codex's `/hooks`.
 
 To stop a repository being a project, run `kb deinit` in it, or `kb --project NAME deinit` from
 anywhere. This unregisters it and removes the section, but keeps `.brain/` and its data.

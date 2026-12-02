@@ -45,18 +45,42 @@ named_enum! {
     }
 }
 
-/// What to print for `event`, given the JSON Claude Code sent (`input`) and the central brain: `None` when there's
+/// Which agent's hooks call `kb hook`: the JSON it sends and the answers it takes differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent {
+    /// Claude Code, whose hooks run `kb hook EVENT`.
+    Claude,
+    /// Codex, whose hooks run `kb hook EVENT --codex`: see [Codex hooks](https://developers.openai.com/codex/hooks).
+    /// Its `PreToolUse` input for a file write is `apply_patch`'s (`tool_input.command` is the patch), and its `Stop`
+    /// takes context only as `decision: "block"` (plain text there is invalid), which continues the turn once.
+    Codex,
+}
+
+/// What to print for `event`, given the JSON `agent` sent (`input`) and the central brain: `None` when there's
 /// nothing to remind or refuse, as for `prompt` and `stop` outside a project. Malformed input reads as empty, so a
 /// hook never breaks a session: `prompt`, `stop` and `tool` fall back to the folder it runs in, `here`, and let the
 /// turn or the tool call go on; `edit`, with no path, refuses nothing.
-pub fn respond(event: HookEvent, input: &str, central: &Path, here: &Path) -> Option<String> {
+pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, here: &Path) -> Option<String> {
     let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
     let cwd = input["cwd"].as_str().map_or_else(|| here.to_path_buf(), PathBuf::from);
-    match event {
-        HookEvent::Edit => refuse_brain_write(&written(input["tool_input"]["file_path"].as_str()?, &cwd), central),
-        HookEvent::Tool => tell_of_comments(&cwd),
-        HookEvent::Prompt | HookEvent::Stop => remind(event, &input, &cwd, central),
+    match (event, agent) {
+        (HookEvent::Edit, Agent::Claude) => {
+            refuse_brain_write(&written(input["tool_input"]["file_path"].as_str()?, &cwd), central)
+        }
+        (HookEvent::Edit, Agent::Codex) => patched_files(input["tool_input"]["command"].as_str()?)
+            .find_map(|file| refuse_brain_write(&written(file, &cwd), central)),
+        (HookEvent::Tool, _) => tell_of_comments(&cwd),
+        (HookEvent::Prompt | HookEvent::Stop, _) => remind(event, agent, &input, &cwd, central),
     }
+}
+
+/// The files an `apply_patch` patch writes, from its `*** Add File:`, `*** Update File:`, `*** Delete File:` and
+/// `*** Move to:` lines. Those headers are `apply_patch`'s own format, which
+/// [Codex hooks](https://developers.openai.com/codex/hooks) doesn't describe: it says only that `tool_input.command`
+/// holds the patch.
+fn patched_files(patch: &str) -> impl Iterator<Item = &str> {
+    const HEADERS: [&str; 4] = ["*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "];
+    patch.lines().filter_map(|line| HEADERS.iter().find_map(|h| line.strip_prefix(h))).map(str::trim)
 }
 
 /// `edit`'s answer to an agent about to write `file`: refused, and sent to `kb`, when it's in a brain's folder.
@@ -150,7 +174,7 @@ fn real_path(file: &Path) -> Option<PathBuf> {
 }
 
 /// `prompt`'s and `stop`'s reminders, for the project the session runs in (`cwd`).
-fn remind(event: HookEvent, input: &Value, cwd: &Path, central: &Path) -> Option<String> {
+fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &Path) -> Option<String> {
     let dir = store::find_project(cwd)?;
     let project = projects::info(&dir, Some(central))?;
     let missing = missing(&project).join("; and ");
@@ -187,10 +211,15 @@ fn remind(event: HookEvent, input: &Value, cwd: &Path, central: &Path) -> Option
     }));
     // As additional context rather than `decision: "block"`: the turn goes on all the same, but
     // Claude Code shows it as a reminder instead of a hook error.
+    // Codex takes no context at `Stop`, only `decision: "block"`, whose reason it gives the agent to go on with.
     (!reminders.is_empty()).then(|| {
-        json!({
-            "hookSpecificOutput": { "hookEventName": "Stop", "additionalContext": reminders.join("\n") },
-        })
+        let reminders = reminders.join("\n");
+        match agent {
+            Agent::Claude => {
+                json!({ "hookSpecificOutput": { "hookEventName": "Stop", "additionalContext": reminders } })
+            }
+            Agent::Codex => json!({ "decision": "block", "reason": reminders }),
+        }
         .to_string()
     })
 }

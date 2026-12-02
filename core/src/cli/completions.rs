@@ -159,7 +159,7 @@ pub fn script(shell: Shell, program: &str) -> String {
                 search) reply="--status --tag --since --json" ;;
                 report) reply="{units} --group --tag --save" ;;
                 project) reply="{project}" ;;
-                init) reply="--all --repo" ;;
+                init) reply="--all --repo --agent" ;;
                 deinit) reply="--purge" ;;
                 completions) reply="{shells}" ;;
             esac
@@ -197,6 +197,7 @@ complete -c {program} -n '_{function}_using project; and test (count (_{function
 complete -c {program} -n '_{function}_using project' -l purge
 complete -c {program} -n '_{function}_using init' -l all -d 'in every registered project'
 complete -c {program} -n '_{function}_using init' -l repo -x
+complete -c {program} -n '_{function}_using init' -l agent -x -a 'codex'
 complete -c {program} -n '_{function}_using deinit' -l purge
 complete -c {program} -n '_{function}_using wait' -l timeout -x
 complete -c {program} -n '_{function}_using await' -l clear
@@ -256,7 +257,7 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     elseif ($cmd -eq 'search') {{ '--status --tag --since --json' -split ' ' }}
     elseif ($cmd -eq 'report') {{ '{units} --group --tag --save' -split ' ' }}
     elseif ($cmd -eq 'project') {{ '{project}' -split ' ' }}
-    elseif ($cmd -eq 'init') {{ '--all --repo' -split ' ' }}
+    elseif ($cmd -eq 'init') {{ '--all --repo --agent' -split ' ' }}
     elseif ($cmd -eq 'deinit') {{ '--purge' }}
     elseif ($cmd -eq 'completions') {{ '{shells}' -split ' ' }}
     [Console]::OutputEncoding = $encoding

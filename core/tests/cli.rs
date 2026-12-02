@@ -11,16 +11,22 @@ fn commands() {
     assert!(parse(&["--track"]).is_err());
     assert_eq!(parse(&["path"]).unwrap(), Command::Path);
     assert_eq!(parse(&["status"]).unwrap(), Command::Status);
-    assert_eq!(parse(&["init"]).unwrap(), Command::Init(None, None));
-    assert_eq!(parse(&["init", "api"]).unwrap(), Command::Init(Some("api".into()), None));
+    assert_eq!(parse(&["init"]).unwrap(), Command::Init(None, None, false));
+    assert_eq!(parse(&["init", "api"]).unwrap(), Command::Init(Some("api".into()), None, false));
     assert_eq!(parse(&["init", "--all"]).unwrap(), Command::InitAll);
     assert_eq!(parse(&["deinit"]).unwrap(), Command::Deinit(false));
     assert_eq!(parse(&["deinit", "--purge"]).unwrap(), Command::Deinit(true));
     assert_eq!(
         parse(&["init", "--repo", "web", "shop"]).unwrap(),
-        Command::Init(Some("shop".into()), Some("web".into()))
+        Command::Init(Some("shop".into()), Some("web".into()), false)
     );
-    assert_eq!(parse(&["hook", "stop"]).unwrap(), Command::Hook(hook::HookEvent::Stop));
+    assert_eq!(parse(&["hook", "stop"]).unwrap(), Command::Hook(hook::HookEvent::Stop, hook::Agent::Claude));
+    assert_eq!(parse(&["hook", "stop", "--codex"]).unwrap(), Command::Hook(hook::HookEvent::Stop, hook::Agent::Codex));
+    assert!(parse(&["hook", "stop", "--other"]).is_err());
+    assert_eq!(parse(&["init", "--agent", "codex"]).unwrap(), Command::Init(None, None, true));
+    assert_eq!(parse(&["init", "api", "--agent", "codex"]).unwrap(), Command::Init(Some("api".into()), None, true));
+    assert!(parse(&["init", "--agent", "claude"]).is_err());
+    assert!(parse(&["init", "--agent"]).is_err());
     assert!(parse(&["hook", "nope"]).is_err());
     let (project, rest) = take_project(["list", "--project", "api", "done"].map(String::from).to_vec()).unwrap();
     assert_eq!((project.as_deref(), rest), (Some("api"), vec!["list".to_string(), "done".to_string()]));

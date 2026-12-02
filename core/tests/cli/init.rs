@@ -202,7 +202,7 @@ fn deinit_takes_out_hooks_an_older_kanbrain_took_as_its_own_by_their_path() {
 #[test]
 fn a_hook_that_looks_like_kanbrains_is_said_on_one_line() {
     let hook = claude::Edited { event: "Stop", command: "date\n/usr/bin/kb hook stop\r".into(), hook: "kb hook stop" };
-    let said = looks_like_kanbrains(&hook, "kanbrain left it in place");
+    let said = looks_like_kanbrains(&hook, claude::SETTINGS, "kanbrain left it in place");
     assert_eq!(
         said,
         ".claude/settings.local.json: a hook for Stop runs `date\\n/usr/bin/kb hook stop\\r`, which looks like \
@@ -696,4 +696,50 @@ fn init_rewrites_a_verbatim_registration_a_released_version_wrote_plain() {
     let text = fs::read_to_string(&registry).unwrap();
     let lines: Vec<_> = text.lines().filter(|line| line.starts_with("- ")).collect();
     assert_eq!(lines, [format!("- shop: {}", &verbatim.to_str().unwrap()[4..])], "{text}");
+}
+
+#[test]
+fn codex_hooks_are_written_only_with_a_codex_folder_or_when_asked_and_said_to_need_trust() {
+    let (root, central) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let hooks = root.path().join(".codex/hooks.json");
+    init(root.path(), Some("shop"), None, central.path()).unwrap();
+    assert!(!hooks.exists(), "Claude-only repositories get no file they don't use");
+
+    let said = codex_lines(root.path());
+    assert!(hooks.is_file() && said.len() == 2);
+    assert!(said.iter().all(|(changed, _)| *changed), "{said:?}");
+    assert!(said[0].1.starts_with("added kanbrain's hooks to .codex/hooks.json: Codex reads `kb context`"), "{said:?}");
+    assert!(said[1].1.contains("until you trust its hooks: open `/hooks` in Codex"), "{said:?}");
+    let again = codex_lines(root.path());
+    assert_eq!(again, [(false, ".codex/hooks.json already has kanbrain's hooks".to_string())], "no trust to ask for");
+
+    // With the folder there, init writes them too, and `init --all` brings them back as well as the section.
+    let (other, central2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::create_dir(other.path().join(".codex")).unwrap();
+    let steps = init(other.path(), Some("blog"), None, central2.path()).unwrap();
+    assert!(steps.iter().any(|l| l.contains("added kanbrain's hooks to .codex/hooks.json")), "{steps:?}");
+    assert!(steps.iter().any(|l| l.contains("/hooks")), "{steps:?}");
+    let file = other.path().join(".codex/hooks.json");
+    fs::write(&file, "{}").unwrap();
+    let done = init_all(central2.path()).unwrap();
+    assert!(done.iter().any(|l| l.starts_with("blog: added kanbrain's hooks to .codex/hooks.json")), "{done:?}");
+    assert!(fs::read_to_string(&file).unwrap().contains("kb hook stop --codex"));
+
+    // `deinit` takes them out, and the folder they emptied.
+    let dir = projects::canonical(&other.path().join(".brain")).unwrap();
+    let done = deinit(&dir, central2.path()).unwrap();
+    assert!(done.iter().any(|l| l.line.contains("removed .codex/hooks.json: it only held the hooks")), "{done:?}");
+    assert!(!file.exists());
+}
+
+#[test]
+fn a_codex_hook_that_looks_like_kanbrains_is_said_with_its_own_file() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join(".codex/hooks.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let text = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"cd /x && kb hook stop --codex"}]}]}}"#;
+    fs::write(&file, text).unwrap();
+    let said = codex_lines(root.path());
+    let told = ".codex/hooks.json: a hook for Stop runs `cd /x && kb hook stop --codex`";
+    assert!(said.iter().any(|(_, l)| l.starts_with(told)), "{said:?}");
 }
