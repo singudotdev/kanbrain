@@ -1,14 +1,56 @@
 //! The arguments of the entry commands: ids, text words, titles and links.
 
 use super::Text;
-use crate::model::{RepoLink, not_a_link, parse_links};
-use anyhow::{Result, anyhow, bail};
+use crate::api::SearchFilter;
+use crate::model::{RepoLink, Status, not_a_link, parse_links, parse_ts};
+use anyhow::{Context, Result, anyhow, bail};
+use jiff::{SignedDuration, Timestamp};
 
-/// The words `search` looks for, without the first `--`, which only ends the options: `kb search -- --` looks for
-/// `--`.
-pub(super) fn search_words(mut words: Vec<String>) -> String {
-    drop_options_end(&mut words);
-    words.join(" ")
+/// The words `search` looks for and its filter: `--status STATUS` (again for more), `--tag TAG` and
+/// `--since AGE|DATE`, before the first `--`, which only ends the options: `kb search -- --` looks for `--`.
+pub(super) fn search_args(words: Vec<String>, now: Timestamp) -> Result<(String, SearchFilter)> {
+    let mut filter = SearchFilter::default();
+    let mut found = Vec::new();
+    let mut words = words.into_iter();
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--" => found.extend(words.by_ref()),
+            "--status" => {
+                let value = words.next().context("--status needs a status")?;
+                let status = Status::parse(&value)
+                    .ok_or_else(|| anyhow!("`{value}` isn't a status: {}", Status::names(", ")))?;
+                if !filter.statuses.contains(&status) {
+                    filter.statuses.push(status);
+                }
+            }
+            "--tag" => filter.tag = crate::cli::tag_option(&mut words)?,
+            "--since" => {
+                let value = words.next().context("--since needs an age (30d, 2w, 12h) or a date (2026-11-01)")?;
+                filter.since = Some(since(&value, now)?);
+            }
+            other if other.starts_with("--") => bail!("unknown search option `{other}`"),
+            _ => found.push(word),
+        }
+    }
+    Ok((found.join(" "), filter))
+}
+
+/// The moment `--since` names: an age back from `now` in hours, days or weeks (`12h`, `30d`, `2w`), or a local date
+/// or time, as a time is typed in a file (`2026-11-01`, `2026-11-01 14:30`), a date from its start.
+fn since(value: &str, now: Timestamp) -> Result<Timestamp> {
+    let age = value.strip_suffix(['h', 'd', 'w']).and_then(|n| n.parse::<u32>().ok()).map(|n| {
+        let hours_each = match value.as_bytes().last() {
+            Some(b'h') => 1,
+            Some(b'd') => 24,
+            _ => 24 * 7,
+        };
+        SignedDuration::from_hours(i64::from(n) * hours_each)
+    });
+    let at = match age {
+        Some(age) => now.checked_sub(age).ok(),
+        None => parse_ts(value).or_else(|| parse_ts(&format!("{value} 00:00"))),
+    };
+    at.ok_or_else(|| anyhow!("`{value}` isn't an age (30d, 2w, 12h) or a date (2026-11-01) for --since"))
 }
 
 /// Takes the first `--` out of `words`: it only says where options end (see `cli::options`), and the text is what

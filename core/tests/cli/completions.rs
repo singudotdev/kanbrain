@@ -75,6 +75,8 @@ fn fish_goes_by_the_command_word_and_offers_tag_the_id_then_signed_tags() {
     let option: Vec<_> = script.lines().filter(|l| l.contains(" -l tag ")).collect();
     assert_eq!(
         option,
-        ["complete -c kb -n '__kb_using add list report' -l tag -x -a '(kb complete tags (commandline -opc)[2..])'"]
+        [
+            "complete -c kb -n '__kb_using add list report search' -l tag -x -a '(kb complete tags (commandline -opc)[2..])'"
+        ]
     );
 }

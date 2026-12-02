@@ -7,10 +7,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `kb search` takes a filter: `--status STATUS` (again for more; tasks only), `--tag TAG` and `--since AGE|DATE`
+  (`30d`, `2w`, `12h`, or a local date such as `2026-11-01`: entries changed since then). Words are optional with a
+  filter, so `kb search --status done --since 7d` lists what was finished this week.
 - Kanban app: a column can be minimized to a narrow strip (its color, count and name) with `−` in its header or `z`
   on a card in it, so the columns in use get the room; in the list layout its section shows only its header. A
   click on the strip, `▸`, or `Z` for every one shows it again; cards dropped on the strip still move there.
   Which columns are minimized is remembered per user in the app's state folder (`kanbrain-app/collapsed-columns`).
+
+### Changed
+
+- `kb search` puts the best matches first: a word found in a title weighs most, then in a tag, the description and
+  a comment, added up over the words; then tasks not done, then the newest, as before. A word starting with `--`
+  before `--` is now refused as an unknown option instead of searched for (`kb search -- --flag` searches it).
 
 ## [0.7.4] - 2026-11-25
 

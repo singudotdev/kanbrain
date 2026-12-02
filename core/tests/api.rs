@@ -55,9 +55,52 @@ fn search_reads_descriptions_and_comments() {
     let task = brain.add(NewEntry { tags: vec!["prod".into()], ..new(Kind::Task, "Fix login") }).unwrap();
     brain.add_comment(task, "token refresh was the culprit").unwrap();
     let ids = |query: &str| brain.search(query).iter().map(|t| t.id).collect::<Vec<_>>();
-    assert_eq!(ids("token"), [task, note], "newest first");
+    assert_eq!(ids("token"), [note, task], "found in a description before in a comment");
     assert_eq!(ids("#pro"), [task]);
     assert_eq!(ids("expire 5"), [note]);
+}
+
+#[test]
+fn search_ranks_where_its_words_are_then_open_tasks_then_newest() {
+    let (mut brain, _dir) = brain();
+    let in_comment = brain.add(new(Kind::Task, "Rate limit")).unwrap();
+    brain.add_comment(in_comment, "the cache misses").unwrap();
+    let older = brain.add(new(Kind::Task, "Cache warmup")).unwrap();
+    let done = brain.add(new(Kind::Task, "Cache eviction")).unwrap();
+    brain.set_status(done, Status::Done).unwrap();
+    let in_tag = brain.add(NewEntry { tags: vec!["cache".into()], ..new(Kind::Task, "Speed up") }).unwrap();
+    let in_description = brain.add(NewEntry { description: Some("cache keys".into()), ..new(Kind::Note, "Keys") });
+    let in_description = in_description.unwrap();
+    let ids = |brain: &Brain, query: &str| brain.search(query).iter().map(|t| t.id).collect::<Vec<_>>();
+    let found = ids(&brain, "cache");
+    assert_eq!(found, [older, done, in_tag, in_description, in_comment], "a done task after an older open one");
+    // Each word's weight adds up: two in tags (3 + 3) before one in the title and one in a comment (4 + 1).
+    let title_and_comment = brain.add(new(Kind::Task, "Misses")).unwrap();
+    brain.add_comment(title_and_comment, "in the hot path").unwrap();
+    let two_tags = brain.add(NewEntry { tags: vec!["misses".into(), "hot-path".into()], ..new(Kind::Task, "x") });
+    assert_eq!(ids(&brain, "misses hot"), [two_tags.unwrap(), title_and_comment]);
+}
+
+#[test]
+fn search_filters_by_status_tag_and_last_change() {
+    let (mut brain, _dir) = brain();
+    let todo = brain.add(NewEntry { tags: vec!["app".into()], ..new(Kind::Task, "Login form") }).unwrap();
+    let done = brain.add(NewEntry { tags: vec!["application".into()], ..new(Kind::Task, "Login API") }).unwrap();
+    brain.set_status(done, Status::Done).unwrap();
+    let note = brain.add(NewEntry { tags: vec!["app".into()], ..new(Kind::Note, "Login cookies") }).unwrap();
+    let ids =
+        |query: &str, filter: SearchFilter| brain.search_with(query, &filter).iter().map(|t| t.id).collect::<Vec<_>>();
+    let statuses = |statuses: &[Status]| SearchFilter { statuses: statuses.to_vec(), ..SearchFilter::default() };
+    assert_eq!(ids("login", statuses(&[Status::Done])), [done]);
+    assert_eq!(ids("login", statuses(&[Status::Todo, Status::Done])), [todo, done], "notes have no status");
+    let tag = SearchFilter { tag: Some("app".into()), ..SearchFilter::default() };
+    assert_eq!(ids("login", tag.clone()), [note, todo], "the tag itself, not one starting with it");
+    assert_eq!(ids("", tag), [note, todo], "no words: every entry the filter keeps");
+    let since = |at| SearchFilter { since: Some(at), ..SearchFilter::default() };
+    let last = brain.entry(note).unwrap().last_change();
+    assert!(ids("", since(last)).contains(&note), "changed at the moment given");
+    assert_eq!(ids("", since(last + SignedDuration::from_secs(1))), [] as [u32; 0]);
+    assert!(SearchFilter::default().is_empty() && !since(last).is_empty());
 }
 
 #[test]
@@ -489,5 +532,5 @@ fn search_says_how_many_more_matched_than_it_lists() {
     brain.add(new(Kind::Task, "Login once more")).unwrap();
     let capped = brain.search_text("login");
     assert_eq!(capped.lines().count(), SEARCH_LIMIT + 1, "{capped}");
-    assert!(capped.ends_with("- … 2 more: add words to narrow it down\n"), "{capped}");
+    assert!(capped.ends_with("- … 2 more: add words or a filter to narrow it down\n"), "{capped}");
 }

@@ -1,7 +1,9 @@
+use super::args::search_args;
 use super::project::project_text;
 use super::wait::{Watch, minutes, read_for, settled};
 use super::*;
 use crate::api::ApiError;
+use crate::model::parse_ts;
 use crate::model::{Author, Changed};
 use crate::projects::ProjectInfo;
 
@@ -25,6 +27,40 @@ fn add_takes_options_anywhere_and_the_rest_as_title() {
 }
 
 #[test]
+fn search_takes_its_filter_before_a_double_dash() {
+    let now = parse_ts("2026-11-30 12:00").unwrap();
+    let args = |words: &[&str]| search_args(words.iter().map(|w| (*w).to_string()).collect(), now);
+    let words = ["login", "--status", "done", "--status", "parked", "--status", "done", "--tag", "#App", "500"];
+    let (words, filter) = args(&[&words[..], &["--since", "2d"]].concat()).unwrap();
+    assert_eq!(words, "login 500");
+    assert_eq!(filter.statuses, [Status::Done, Status::Parked], "each once, in the order given");
+    assert_eq!(filter.tag.as_deref(), Some("app"));
+    assert_eq!(filter.since, parse_ts("2026-11-28 12:00"));
+    let since = |value: &str| args(&["--since", value]).unwrap().1.since;
+    assert_eq!(since("12h"), parse_ts("2026-11-30 00:00"));
+    assert_eq!(since("1w"), parse_ts("2026-11-23 12:00"));
+    assert_eq!(since("2026-11-01"), parse_ts("2026-11-01 00:00"), "a date from its start");
+    assert_eq!(since("2026-11-01 14:30"), parse_ts("2026-11-01 14:30"));
+    let (words, filter) = args(&["--", "--status", "done"]).unwrap();
+    assert_eq!((words.as_str(), filter.is_empty()), ("--status done", true));
+    let bad: [&[&str]; 8] = [
+        &["--status", "finished"],
+        &["--status"],
+        &["--since", "soon"],
+        &["--since", "3m"],
+        &["--since", "d"],
+        &["--since"],
+        &["--tag", "a,b"],
+        &["--verbose"],
+    ];
+    for words in bad {
+        assert!(args(words).is_err(), "{words:?}");
+    }
+    assert!(parse(&["search", "--status", "doing"]).is_ok(), "a filter alone searches");
+    assert!(parse(&["search"]).is_err(), "everything would match");
+}
+
+#[test]
 fn ids_text_and_stdin() {
     assert_eq!(parse(&["done", "#4"]).unwrap().command, EntryCommand::SetStatus(4, Status::Done));
     assert_eq!(
@@ -40,7 +76,11 @@ fn ids_text_and_stdin() {
     assert!(parse(&["show", "4", "5"]).is_err());
     assert!(parse(&["comment", "4"]).is_err());
     assert!(parse(&["search", " "]).is_err(), "everything would match");
-    assert_eq!(parse(&["search", "--", "--", "x"]).unwrap().command, EntryCommand::Search("-- x".into()), "the first");
+    assert_eq!(
+        parse(&["search", "--", "--", "x"]).unwrap().command,
+        EntryCommand::Search("-- x".into(), SearchFilter::default()),
+        "the first"
+    );
     // A word that isn't a link is said, not left out.
     let error = |args: &[&str]| parse(args).unwrap_err().to_string();
     assert!(error(&["link", "2", "abc", "3"]).contains("`abc` isn't an entry id"));

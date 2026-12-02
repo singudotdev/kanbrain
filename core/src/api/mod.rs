@@ -13,6 +13,7 @@ pub mod text;
 use crate::brain::{Brain, NewEntry};
 use crate::model::{Kind, RepoLink, Status, Task, now, one_line};
 use anyhow::Result;
+use jiff::Timestamp;
 use std::fmt;
 
 /// Why an operation by id was refused, as the CLI prints it.
@@ -154,13 +155,55 @@ impl Brain {
     }
 
     /// Entries matching every whitespace-separated term in their title, tags, description or comments
-    /// (`#term` matches a tag prefix only), case-insensitive; tasks not done first, then newest first.
+    /// (`#term` matches a tag prefix only), case-insensitive: [`search_with`](Self::search_with) without a filter.
     pub fn search(&self, query: &str) -> Vec<&Task> {
+        self.search_with(query, &SearchFilter::default())
+    }
+
+    /// [`search`](Self::search) among the entries `filter` keeps, best match first: the most found in titles, then
+    /// tags, descriptions and comments; then tasks not done; then newest first. No term at all keeps every entry the
+    /// filter does.
+    pub fn search_with(&self, query: &str, filter: &SearchFilter) -> Vec<&Task> {
         let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        let mut found: Vec<&Task> =
-            self.tasks.iter().filter(|t| terms.iter().all(|term| t.has_term(term, true))).collect();
-        found.sort_by_key(|t| (t.is_task() && t.status == Status::Done, std::cmp::Reverse(t.id)));
-        found
+        let mut found: Vec<(u32, &Task)> = self
+            .tasks
+            .iter()
+            .filter(|t| filter.keeps(t))
+            .filter_map(|t| {
+                let mut weights = terms.iter().map(|term| t.term_weight(term));
+                weights.try_fold(0, |sum, weight| (weight > 0).then_some(sum + weight)).map(|score| (score, t))
+            })
+            .collect();
+        found.sort_by_key(|&(score, t)| {
+            (std::cmp::Reverse(score), t.is_task() && t.status == Status::Done, std::cmp::Reverse(t.id))
+        });
+        found.into_iter().map(|(_, t)| t).collect()
+    }
+}
+
+/// Which entries a search looks among: every condition given must hold.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SearchFilter {
+    /// Tasks in one of these statuses (notes and decisions have none, so they're left out); empty: any entry.
+    pub statuses: Vec<Status>,
+    /// Entries with this tag, lowercase and without `#`.
+    pub tag: Option<String>,
+    /// Entries changed at or after this moment (see [`Task::last_change`]).
+    pub since: Option<Timestamp>,
+}
+
+impl SearchFilter {
+    /// Whether `task` is among those searched.
+    fn keeps(&self, task: &Task) -> bool {
+        (self.statuses.is_empty() || task.is_task() && self.statuses.contains(&task.status))
+            && self.tag.as_ref().is_none_or(|tag| task.tags.contains(tag))
+            && self.since.is_none_or(|since| task.last_change() >= since)
+    }
+
+    /// Whether it keeps every entry.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
     }
 }
 
