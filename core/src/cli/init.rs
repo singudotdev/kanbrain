@@ -87,8 +87,9 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   one's role too: `project notes -`. How to build, test and run this repository, and its code style, go in this
   file, outside this section: add them as you learn them.
 - Also: `show ID` (one entry in full), `describe ID TEXT`, `rename ID TITLE`, `tag ID +TAG -TAG` (add or remove
-  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project); `-` reads text from
-  stdin. Never edit the files in `.brain/` by hand: `kb` keeps them consistent.";
+  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project), `block ID BY…` (the
+  task waits until they're done, and `context` lists it apart; `unblock` frees it); `-` reads text from stdin.
+  Never edit the files in `.brain/` by hand: `kb` keeps them consistent.";
 
 /// [`init_steps`], each step as its line.
 #[deprecated(since = "0.6.3", note = "use `init_steps`, which says what each line is")]

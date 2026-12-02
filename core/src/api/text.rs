@@ -168,6 +168,23 @@ impl Brain {
                 writeln!(out, "- {repo}{}", line(other))?;
             }
         }
+        let blockers = self.blockers(task);
+        if !blockers.is_empty() {
+            writeln!(out, "\n## Blocked by\n")?;
+            for blocker in blockers {
+                writeln!(out, "- {}", blocker.said())?;
+            }
+        }
+        let (blocks, elsewhere) = (self.blocks(task.id), self.repo_blocks(task.id));
+        if !blocks.is_empty() || !elsewhere.is_empty() {
+            writeln!(out, "\n## Blocks\n")?;
+            for other in blocks {
+                writeln!(out, "- {}", line(other))?;
+            }
+            for (repo, other) in &elsewhere {
+                writeln!(out, "- {repo}{}", line(other))?;
+            }
+        }
         if !task.history.is_empty() {
             let skipped = task.history.len().saturating_sub(HISTORY_LIMIT);
             let heading = if skipped > 0 {

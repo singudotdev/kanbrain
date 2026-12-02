@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Dependencies between tasks: `kb block ID BY…` makes a task wait for others (ids here, or `REPO#ID` in another
+  repository of the project) and `kb unblock ID BY…` frees it. It's blocked, in a `- blocked by:` line of its file,
+  while any of them isn't done. `show` lists what blocks a task and what it blocks, `context` lists blocked tasks
+  apart (not as ready) with what blocks them, `--json` gains `blocked_by`, and the board marks a blocked card with a
+  lock and the blockers' ids. Older versions keep the line, so nothing is lost.
+
 ## [0.7.6] - 2026-12-02
 
 ### Changed

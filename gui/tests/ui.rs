@@ -3080,3 +3080,27 @@ fn a_word_named_on_a_button_is_capitalized() {
     assert_eq!(report::capitalized("état"), "État", "by its first character, not byte");
     assert_eq!(report::capitalized(""), "");
 }
+
+#[gpui::test]
+fn a_card_and_the_details_show_what_blocks_a_task_until_it_is_done(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["Schema", "API"]);
+    assert!(cx.debug_bounds("blocked 0/2").is_none(), "nothing blocks it");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).block(2, &[1], &[]).unwrap();
+        view.board.reload().unwrap();
+        view.board.open_entry(crate::state::Key::new(0, 2));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("blocked 0/2").is_some(), "the lock and the ids are on its card");
+    assert!(cx.debug_bounds("blocked 0/1").is_none(), "not on the blocker's");
+    assert!(cx.debug_bounds("blocker 0/1").is_some(), "the details list the task it waits for");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).set_status(1, Status::Done).unwrap();
+        view.board.reload().unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("blocked 0/2").is_none(), "its blocker is done: no lock");
+    assert!(cx.debug_bounds("blocker 0/1").is_some(), "though the details still say what it waited for");
+}

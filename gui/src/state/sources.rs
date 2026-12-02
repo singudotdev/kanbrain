@@ -10,7 +10,7 @@ use anyhow::Result;
 use kanbrain_core::brain::{Brain, Calendar, CalendarView, Report, ReportView};
 use kanbrain_core::cli::{self, StepKind};
 use kanbrain_core::migrate::TooNew;
-use kanbrain_core::model::{Author, RepoLink, Task};
+use kanbrain_core::model::{Author, RepoLink, Status, Task};
 use kanbrain_core::projects::{self, Repo};
 use kanbrain_core::store::{BrainLock, PROJECT_DIR, Store};
 use std::cell::OnceCell;
@@ -508,6 +508,27 @@ impl Board {
     /// core's `Brain::repo_related`, but from the brains already loaded, since it's drawn every frame.
     pub fn repo_related(&self, key: Key) -> Vec<Key> {
         self.showing().repo_related.get(&key).cloned().unwrap_or_default()
+    }
+
+    /// The tasks blocking the one at `key` (its `- blocked by:`) that are on the board, each named as `kb` names it:
+    /// `#3`, or `api#4` in another repository. Done or not; one deleted or in a repository not loaded is left out.
+    pub fn blockers(&self, key: Key) -> Vec<(Key, String)> {
+        let Some(task) = self.task(key) else { return Vec::new() };
+        let here = task.blocked_by.iter().filter_map(|&id| Some((self.resolve(key.src, None, id)?, format!("#{id}"))));
+        let there = task
+            .repo_blocked_by
+            .iter()
+            .filter_map(|link| Some((self.resolve(key.src, Some(&link.repo), link.id)?, link.to_string())));
+        here.chain(there).collect()
+    }
+
+    /// The blockers of the task at `key` that still block it: not done, and none for a task that is done itself.
+    pub fn open_blockers(&self, key: Key) -> Vec<(Key, String)> {
+        if !self.task(key).is_some_and(|t| t.is_task() && t.status != Status::Done) {
+            return Vec::new();
+        }
+        let blocks = |k: Key| self.task(k).is_some_and(|t| t.is_task() && t.status != Status::Done);
+        self.blockers(key).into_iter().filter(|&(blocker, _)| blocks(blocker)).collect()
     }
 
     /// The brains whose entries one in the brain at `src` can be related to: its own, then the other

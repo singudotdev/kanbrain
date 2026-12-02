@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "rename",
     "tag",
     "link",
+    "block",
+    "unblock",
     "project",
     "context",
     "list",
@@ -41,9 +43,10 @@ const COMMANDS: &[&str] = &[
     "completions",
 ];
 
-/// The commands whose first argument is an entry's id; `link` takes more after it. `tag` is apart: the id, then signed
-/// tags.
-const BY_ID: &str = "show start park done todo comment ask wait propose accept reject describe rename link";
+/// The commands whose first argument is an entry's id; `link`, `block` and `unblock` take more after it. `tag` is
+/// apart: the id, then signed tags.
+const BY_ID: &str =
+    "show start park done todo comment ask wait propose accept reject describe rename link block unblock";
 
 named_enum! {
     /// A shell `completions` writes a script for.

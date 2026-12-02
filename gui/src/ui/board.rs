@@ -279,6 +279,7 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
     let id = task.id;
     let selected = board.selected == Some(key);
     let running = task.running_for(now);
+    let blockers: Vec<String> = board.open_blockers(key).into_iter().map(|(_, name)| name).collect();
     let footer = div()
         .flex()
         .items_center()
@@ -286,6 +287,18 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
         .text_size(px(11.))
         .text_color(rgb(DIM))
         .child(meta(board, key, task, now))
+        .when(!blockers.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_color(rgb(theme::YELLOW))
+                    .debug_selector(move || format!("blocked {}/{id}", key.src))
+                    .child(widgets::lock(theme::YELLOW))
+                    .child(blockers.join(", ")),
+            )
+        })
         .children(running.map(|r| clock(r, theme::running_color(task))));
     let card = div()
         // Ids repeat across brains, so the element's id names the brain too: two cards with one id

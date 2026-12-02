@@ -534,3 +534,136 @@ fn search_says_how_many_more_matched_than_it_lists() {
     assert_eq!(capped.lines().count(), SEARCH_LIMIT + 1, "{capped}");
     assert!(capped.ends_with("- … 2 more: add words or a filter to narrow it down\n"), "{capped}");
 }
+
+#[test]
+fn a_task_is_blocked_while_any_blocker_isnt_done_and_context_says_so() {
+    let (mut brain, _dir) = brain();
+    let (a, b, c) = (1, 2, 3);
+    for title in ["schema", "api", "ui"] {
+        brain.add(new(Kind::Task, title)).unwrap();
+    }
+    let note = brain.add(new(Kind::Note, "a note")).unwrap();
+    assert!(brain.block(c, &[a, b], &[]).unwrap(), "added");
+    assert!(!brain.block(c, &[b, a], &[]).unwrap(), "nothing new");
+    assert_eq!(brain.entry(c).unwrap().blocked_by, [a, b]);
+    assert!(brain.entry(a).unwrap().blocked_by.is_empty(), "only the blocked task says so");
+    assert_eq!(brain.blocks(a).iter().map(|t| t.id).collect::<Vec<_>>(), [c]);
+    assert_eq!(error(brain.block(c, &[c], &[])), ApiError::SelfBlock(c));
+    assert_eq!(error(brain.block(c, &[note], &[])), ApiError::NotBlockable(note, Kind::Note));
+    assert_eq!(error(brain.block(note, &[a], &[])), ApiError::NotBlockable(note, Kind::Note));
+    assert_eq!(error(brain.block(c, &[99], &[])), ApiError::NotFound(99));
+    assert_eq!(error(brain.block(99, &[a], &[])), ApiError::NotFound(99));
+    assert_eq!(error(brain.unblock(note, &[a], &[])), ApiError::NotBlockable(note, Kind::Note));
+    assert_eq!(error(brain.unblock(99, &[a], &[])), ApiError::NotFound(99));
+
+    let context = brain.context_markdown();
+    let blocked = "## Tasks: blocked, not ready\n\n- #3 ui\n  blocked by: #1 schema (todo) · #2 api (todo)\n";
+    assert!(context.contains(blocked), "{context}");
+    assert!(context.contains("## Tasks: todo\n\n- #2 api\n- #1 schema\n"), "not offered as ready: {context}");
+
+    brain.set_status(a, Status::Done).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains("- #3 ui\n  blocked by: #2 api (todo)\n"), "only what still blocks: {context}");
+    assert_eq!(brain.open_blockers(brain.entry(c).unwrap()).len(), 1);
+    assert_eq!(brain.blockers(brain.entry(c).unwrap()).len(), 2, "show lists the done one too");
+    brain.set_status(b, Status::Done).unwrap();
+    let context = brain.context_markdown();
+    assert!(!context.contains("blocked") && context.contains("## Tasks: todo\n\n- #3 ui\n"), "{context}");
+
+    // A task already in doing is listed where it is, with what blocks it; done, it isn't blocked any more.
+    brain.set_status(a, Status::Todo).unwrap();
+    brain.set_status(c, Status::Doing).unwrap();
+    assert!(brain.context_markdown().contains("## Tasks: doing\n\n- #3 ui · running"), "kept in its column");
+    assert!(brain.context_markdown().contains("\n  blocked by: #1 schema (todo)\n"));
+    brain.set_status(c, Status::Done).unwrap();
+    assert!(brain.open_blockers(brain.entry(c).unwrap()).is_empty(), "nothing to wait for once done");
+    assert!(!brain.context_markdown().contains("blocked by"));
+
+    assert!(brain.unblock(c, &[a], &[]).unwrap());
+    assert!(!brain.unblock(c, &[a], &[]).unwrap(), "already free");
+    assert_eq!(brain.entry(c).unwrap().blocked_by, [b]);
+    let reloaded = Brain::open(Store::at(brain.store.dir()).unwrap()).unwrap();
+    assert_eq!(reloaded.entry(c).unwrap().blocked_by, [b], "written to the file");
+}
+
+#[test]
+fn show_and_json_say_what_blocks_a_task_and_what_it_blocks() {
+    let (mut brain, _dir) = brain();
+    let first = brain.add(new(Kind::Task, "schema")).unwrap();
+    let second = brain.add(new(Kind::Task, "api")).unwrap();
+    brain.block(second, &[first], &[]).unwrap();
+    let blocked = brain.entry_text(second).unwrap();
+    assert!(blocked.contains("\n## Blocked by\n\n- #1 schema (todo)\n"), "{blocked}");
+    assert!(!blocked.contains("## Blocks"), "{blocked}");
+    let blocking = brain.entry_text(first).unwrap();
+    assert!(blocking.contains("\n## Blocks\n\n- #2 api (todo)\n"), "{blocking}");
+    assert!(!blocking.contains("## Blocked by"), "{blocking}");
+
+    let json = |brain: &Brain, id| serde_json::to_value(json::Entry::new(brain, brain.entry(id).unwrap())).unwrap();
+    let (blocked, blocking) = (json(&brain, second), json(&brain, first));
+    assert_eq!((&blocked["blocked_by"], &blocked["blocked"]), (&serde_json::json!([first]), &true.into()));
+    assert_eq!(blocking["blocks"], serde_json::json!([second]));
+    for empty in ["blocked_by", "repo_blocked_by", "blocked"] {
+        assert!(blocking.get(empty).is_none(), "{empty} is left out when empty");
+    }
+    assert!(blocked.get("blocks").is_none() && blocked.get("repo_blocked_by").is_none());
+    brain.set_status(first, Status::Done).unwrap();
+    let freed = json(&brain, second);
+    assert!(freed.get("blocked").is_none(), "no longer blocked");
+    assert_eq!(freed["blocked_by"], serde_json::json!([first]), "though it still names it");
+}
+
+#[test]
+fn tasks_are_blocked_by_tasks_of_other_repositories_of_the_project() {
+    use crate::projects;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (api, web) = (code.path().join("api/.brain"), code.path().join("web/.brain"));
+    for dir in [&api, &web] {
+        std::fs::create_dir_all(dir).unwrap();
+        projects::register(central.path(), "shop", dir).unwrap();
+        projects::write_repo_card(
+            dir,
+            &projects::RepoCard { project: "shop".into(), repo: None, notes: String::new() },
+        )
+        .unwrap();
+    }
+    let open = |dir: &std::path::Path| Brain::open_in(Store::at(dir).unwrap(), central.path()).unwrap();
+    let total = open(&api).add(new(Kind::Task, "expose the cart total")).unwrap();
+    let mut web_brain = open(&web);
+    let cart = web_brain.add(new(Kind::Task, "show the cart total")).unwrap();
+    let to_api = |id| vec![RepoLink { repo: "api".into(), id }];
+    assert!(web_brain.block(cart, &[], &to_api(total)).unwrap());
+    assert!(!web_brain.block(cart, &[], &to_api(total)).unwrap(), "once");
+    let error = |result: anyhow::Result<bool>| result.unwrap_err().downcast::<ApiError>().unwrap();
+    assert_eq!(error(web_brain.block(cart, &[], &to_api(9))), ApiError::NotFoundIn(to_api(9).remove(0)));
+    let blog = vec![RepoLink { repo: "blog".into(), id: 1 }];
+    assert_eq!(error(web_brain.block(cart, &[], &blog)), ApiError::NoRepo("blog".into()));
+    assert_eq!(web_brain.entry(cart).unwrap().repo_blocked_by, to_api(total));
+
+    let context = web_brain.context_markdown();
+    let blocked =
+        "## Tasks: blocked, not ready\n\n- #1 show the cart total\n  blocked by: api#1 expose the cart total (todo)\n";
+    assert!(context.contains(blocked), "{context}");
+    let text = web_brain.entry_text(cart).unwrap();
+    assert!(text.contains("\n## Blocked by\n\n- api#1 expose the cart total (todo)\n"), "{text}");
+    let api_text = open(&api).entry_text(total).unwrap();
+    assert!(api_text.contains("\n## Blocks\n\n- web#1 show the cart total (todo)\n"), "{api_text}");
+    let blocks = open(&api).repo_blocks(total);
+    assert_eq!(blocks.iter().map(|(repo, t)| (repo.as_str(), t.id)).collect::<Vec<_>>(), [("web", cart)]);
+    let json = serde_json::to_value(json::Entry::new(&web_brain, web_brain.entry(cart).unwrap())).unwrap();
+    assert_eq!((&json["repo_blocked_by"], &json["blocked"]), (&serde_json::json!(["api#1"]), &true.into()));
+
+    // Done there, it blocks no more; unreadable, it still blocks; deleted there, it's dropped on the next load.
+    open(&api).set_status(total, Status::Done).unwrap();
+    assert!(!web_brain.context_markdown().contains("blocked by"), "done in api");
+    assert!(web_brain.entry_text(cart).unwrap().contains("- api#1 expose the cart total (done)\n"));
+    open(&api).set_status(total, Status::Todo).unwrap();
+    std::fs::rename(&api, code.path().join("api-away")).unwrap();
+    let away = web_brain.context_markdown();
+    assert!(away.contains("  blocked by: api#1 (can't be read)\n"), "{away}");
+    std::fs::rename(code.path().join("api-away"), &api).unwrap();
+    let path = open(&api).entry(total).unwrap().path.clone().unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(open(&web).entry(cart).unwrap().repo_blocked_by.is_empty(), "the deleted blocker is dropped");
+    assert!(!web_brain.unblock(cart, &[], &to_api(9)).unwrap(), "not blocked by it");
+}

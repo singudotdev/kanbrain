@@ -1,6 +1,6 @@
 //! The arguments of the entry commands: ids, text words, titles and links.
 
-use super::Text;
+use super::{EntryCommand, Text};
 use crate::api::SearchFilter;
 use crate::model::{RepoLink, Status, not_a_link, parse_links, parse_ts};
 use anyhow::{Context, Result, anyhow, bail};
@@ -113,4 +113,15 @@ pub(super) fn rest_as_text(args: &mut Vec<String>, needs: &str) -> Result<Text> 
         [dash] if dash == "-" => Ok(Text::Stdin),
         _ => Ok(Text::Given(words.join(" "))),
     }
+}
+
+/// `block ID BY…` or `unblock ID BY…` (`name` says which): the task's id, then the blockers' ids here and
+/// `REPO#ID` in the project's other repositories.
+pub(super) fn block_args(name: &str, mut words: Vec<String>) -> Result<EntryCommand> {
+    let id = first_id(&mut words)?;
+    let (by, repo_by) = typed_links(&words.join(" "))?;
+    if by.is_empty() && repo_by.is_empty() {
+        bail!("{name} needs the ids of the tasks that block it");
+    }
+    Ok(if name == "block" { EntryCommand::Block(id, by, repo_by) } else { EntryCommand::Unblock(id, by, repo_by) })
 }

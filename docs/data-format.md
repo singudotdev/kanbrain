@@ -130,6 +130,7 @@ Raised to 30s, monitoring.
 | `- kind:` | `note` or `decision`; tasks have no `kind` line. Notes and decisions have no `status`, `History` or `Sessions` |
 | `- decision:` | decisions only: `proposed` (waiting for a person to accept or reject it) or `rejected`. Without it a decision is accepted, in force |
 | `- tags:` | comma or space separated, may be empty |
+| `- blocked by:` | ids of the tasks this one waits for, e.g. `3, web#4` (`web#4` is task 4 of the project's `web` repository); only written when there are any, and only on the blocked task: what a task blocks is worked out from the others. The task is blocked while any of them isn't done. Older versions keep the line as an unknown key and write it back |
 | `- links:` | ids of related entries, e.g. `3, 12`; only written when there are links. Ids are shared by tasks, notes and decisions. `shop-api#3` is entry 3 of the project's `shop-api` repository |
 | `- created:` | creation time |
 | `## Description` | free text about the task, kept as is. Edit it with `m` in the kanban app |
@@ -183,6 +184,7 @@ The `- status:` line decides where the task stands; the history is only the reco
 | a `running` session that isn't the last one | closed at the start of the next session |
 | a `running` session on a task that isn't `doing` | closed at the task's latest status change |
 | `- links:` to an entry that no longer exists (e.g. its file was deleted by hand) | removed |
+| `- blocked by:` a task that no longer exists (here, or in another repository that can be read) | removed, as links are |
 | `- links:` to another repository's entry that no longer exists (e.g. its file was deleted by hand) | removed. Only once that repository can be read: while its folder is missing (an unmounted disk, say) links to it are kept, and `show` and the app leave them out |
 | several tasks a person started in `doing` (e.g. from a sync) | the most recently started stays; the others are moved to `parked`, with a history line. Tasks an agent started stay |
 | missing `created` | the time of the first history line, or now |

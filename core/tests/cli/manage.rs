@@ -38,12 +38,15 @@ fn renaming_a_repository_rewrites_its_siblings_links() {
     let mut web_brain = brain(central.path(), &web);
     let header = web_brain.add(NewEntry { title: "Show the total".into(), ..NewEntry::default() }).unwrap();
     web_brain.link(header, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
+    web_brain.block(header, &[], &[RepoLink { repo: "api".into(), id: target }]).unwrap();
 
     let done = rename_repo(central.path(), &api, "backend").unwrap();
     assert!(done.iter().any(|l| l.contains("rewrote the links to it in 1 entry of")), "{done:?}");
     assert_eq!(names(central.path()), ["shop/backend", "shop/web"]);
     let links = brain(central.path(), &web).entry(header).unwrap().repo_links.clone();
     assert_eq!(links, [RepoLink { repo: "backend".into(), id: target }]);
+    let blockers = brain(central.path(), &web).entry(header).unwrap().repo_blocked_by.clone();
+    assert_eq!(blockers, links, "blockers are renamed with the links");
     assert!(rename_repo(central.path(), &api, "web").is_err(), "the project has one");
     assert!(rename_repo(central.path(), &api, "two words").is_err());
     rename_repo(central.path(), &api, "api").unwrap();

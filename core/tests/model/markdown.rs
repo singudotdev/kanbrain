@@ -269,6 +269,10 @@ fn random_task(rng: &mut Rng, id: u32) -> Task {
         })
         .collect();
     task.repo_links.dedup();
+    if rng.below(3) == 0 {
+        task.blocked_by = vec![1 + u32::try_from(rng.below(50)).unwrap()];
+        task.repo_blocked_by = vec![RepoLink { repo: "api".into(), id: 1 + u32::try_from(rng.below(9)).unwrap() }];
+    }
     if rng.below(4) > 0 {
         task.description = sanitize_description(&rng.text(5)).0;
     }
@@ -311,6 +315,7 @@ fn every_entry_the_api_can_make_reads_back_as_written() {
         let fields = |t: &Task| (t.id, t.kind, t.title.clone(), t.status, t.decision, t.tags.clone(), t.links.clone());
         assert_eq!(fields(&read), fields(&task), "\n{written}");
         assert_eq!(read.repo_links, task.repo_links, "\n{written}");
+        assert_eq!((&read.blocked_by, &read.repo_blocked_by), (&task.blocked_by, &task.repo_blocked_by));
         assert_eq!(read.description, task.description, "\n{written}");
         assert_eq!(read.comments, task.comments, "\n{written}");
         assert_eq!(read.history, task.history, "\n{written}");
@@ -464,4 +469,27 @@ fn text_a_person_wrote_in_an_activity_section_is_kept() {
     let again = task.to_markdown();
     assert!(again.contains(&format!("## Activity\n\n{prose}\n- not a change\n")), "{again}");
     assert_eq!(Task::from_markdown(&again).unwrap().unknown.activity, task.unknown.activity, "and kept again");
+}
+
+#[test]
+fn blockers_are_written_after_the_links_read_from_every_line_and_unknown_words_kept() {
+    let mut task = Task::new(7, "Wire the form".into(), parse_ts("2026-01-01 09:00").unwrap());
+    task.links = vec![2];
+    task.blocked_by = vec![3, 5];
+    task.repo_blocked_by = vec![RepoLink { repo: "web".into(), id: 4 }];
+    let written = task.to_markdown();
+    assert!(written.contains("- links: 2\n- blocked by: 3, 5, web#4\n- created:"), "{written}");
+    let without = Task::new(8, "Free".into(), task.created).to_markdown();
+    assert!(!without.contains("blocked"), "only written when there are blockers: {without}");
+
+    let text = "# Blocked\n\n- id: 3\n- blocked by: 1, #2\n- blocked by: 2, api#9, later (soon)\n\n## Description\n";
+    let read = Task::from_markdown(text).unwrap();
+    assert_eq!(read.blocked_by, [1, 2], "both lines, once each");
+    assert_eq!(read.repo_blocked_by, [RepoLink { repo: "api".into(), id: 9 }]);
+    assert!(read.links.is_empty() && read.unknown.meta.is_empty(), "it isn't a link or an unknown key");
+    let again = read.to_markdown();
+    assert!(again.contains("- blocked by: 1, 2, api#9, later, (soon)\n"), "words it can't read are kept: {again}");
+
+    // A version before this one keeps the line as an unknown key and writes it back where it was read.
+    assert_eq!(Task::from_markdown(&again).unwrap().blocked_by, [1, 2]);
 }
