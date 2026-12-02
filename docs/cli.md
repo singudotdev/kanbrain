@@ -31,8 +31,10 @@
   kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] TITLE…
                create a task (or note, decision) and print its id; `-` reads the body from stdin
   kb show ID   print an entry compactly: state, time, description, comments, related, history
-  kb search WORDS…
-               find entries by title, tags, description or comments (#tag: tags only)
+  kb search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
+               find entries by title, tags, description or comments (#tag: tags only), best match
+               first; only tasks in STATUS, entries tagged TAG, or changed since AGE (30d, 2w, 12h)
+               or DATE (2026-11-01)
   kb start|park|done|todo ID
                change a task's status (start runs its clock; a person runs one task at a time)
   kb comment ID TEXT…|-

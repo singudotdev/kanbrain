@@ -1,5 +1,6 @@
 //! Printing an entry (`show`, and each command's confirmation) and search results.
 
+use crate::api::SearchFilter;
 use crate::api::json::{Entry, Summary};
 use crate::api::text::line;
 use crate::brain::Brain;
@@ -48,12 +49,12 @@ pub(super) fn print_entry(brain: &Brain, id: u32, json: bool, full: bool) -> Res
 }
 
 /// Prints search results, one `- #id title (state) #tag` line each, or every match as JSON.
-pub(super) fn print_search(brain: &Brain, query: &str, json: bool) -> Result<()> {
+pub(super) fn print_search(brain: &Brain, query: &str, filter: &SearchFilter, json: bool) -> Result<()> {
     if json {
-        let summaries: Vec<Summary> = brain.search(query).into_iter().map(Summary::new).collect();
+        let summaries: Vec<Summary> = brain.search_with(query, filter).into_iter().map(Summary::new).collect();
         println!("{}", serde_json::to_string(&summaries)?);
     } else {
-        print!("{}", brain.search_text(query));
+        print!("{}", brain.search_text_with(query, filter));
     }
     Ok(())
 }
