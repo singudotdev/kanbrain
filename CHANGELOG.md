@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-04
+
 ### Added
 
 - The kanban app edits people: the new and edit forms have a **People** field after the tags, with each person as a
@@ -907,7 +909,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/singudotdev/kanbrain/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...v0.8.0
 [0.7.6]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...v0.7.6
