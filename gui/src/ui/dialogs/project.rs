@@ -2,12 +2,12 @@
 //! buttons to rename the project or a repository, move or remove a repository, add one, and remove the project.
 
 use super::{WIDE_WIDTH, dialog};
-use crate::state::{Board, COLUMNS, Key, Target};
+use crate::state::{Board, COLUMNS, Target};
 use crate::text::event::KeyCode;
 use crate::ui::markdown;
-use crate::ui::shown::{self, Selectable};
+use crate::ui::shown;
 use crate::ui::theme::{self, Line};
-use crate::ui::widgets::{Kind, button, dim, dim_small, section, small, tooltip};
+use crate::ui::widgets::{Kind, button, dim_small, section, small, tooltip};
 use crate::ui::{BrainView, action};
 use gpui::{ClickEvent, Context, Div, ElementId, ScrollHandle, Stateful, div, prelude::*, px, rgb};
 use kanbrain_core::model::{fmt_clock, fmt_dur, now, worked};
@@ -56,7 +56,7 @@ pub(super) fn draw(
                 ),
             ],
         ))
-        .child(described(
+        .child(markdown::described(
             board,
             markdown::written_for_project(board, src),
             format!("project {src} description"),
@@ -132,7 +132,7 @@ fn repo_block(
         .child(dim_small(shown::text(board, format!("repo {repo} folder"), Line::raw(root), cx)))
         .child(div().text_size(px(12.)).child(counts))
         .children(running)
-        .child(described(
+        .child(markdown::described(
             board,
             markdown::written_in(board, repo),
             format!("repo {repo} notes"),
@@ -158,24 +158,6 @@ fn manage_button(
     small(button(ElementId::Name(format!("{id} {at}").into()), label, Kind::Ghost))
         .tooltip(tooltip(tip))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| act(b, at))))
-}
-
-/// `text` as markdown, the entries its references name found by `resolve`, the text `id` the mouse selects, or `empty`
-/// dimmed when there's none.
-fn described(
-    board: &Board,
-    resolve: impl Fn(Option<&str>, u32) -> Option<Key>,
-    id: String,
-    text: &str,
-    empty: &'static str,
-    cx: &mut Context<BrainView>,
-) -> Div {
-    if text.is_empty() {
-        return dim(empty);
-    }
-    let mut shown = Selectable::new(board, id.clone());
-    let drawn = markdown::render(id, text, resolve, &mut shown, cx);
-    shown.finish(drawn, cx)
 }
 
 /// The dialog's keys, under its repositories: with `several`, the arrows choose which one they act on.

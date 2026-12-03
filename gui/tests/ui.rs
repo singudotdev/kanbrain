@@ -406,7 +406,7 @@ fn buttons_clicked_while_searching_act_instead_of_typing(cx: &mut gpui::TestAppC
 #[gpui::test]
 fn the_form_links_by_clicking_and_saves_with_its_button(cx: &mut gpui::TestAppContext) {
     let (view, cx, _dir) = window(cx, &["a", "b"]);
-    cx.simulate_keystrokes("n x tab tab");
+    cx.simulate_keystrokes("n x tab tab tab");
     let option = cx.debug_bounds("link option 0").expect("the related field lists the entries").center();
     cx.simulate_click(option, gpui::Modifiers::none());
     view.read_with(cx, |view, _| {
@@ -551,6 +551,7 @@ fn every_dropdown_with_a_search_scrolls_past_its_most_rows(cx: &mut gpui::TestAp
     for id in 1..=9 {
         let mut task = Task::new(id, format!("task {id}"), now());
         task.tags = vec![format!("tag{id}")];
+        task.assigned = vec![format!("person{id}")];
         store.save(&mut task).unwrap();
     }
     for i in 1..=9 {
@@ -579,6 +580,8 @@ fn every_dropdown_with_a_search_scrolls_past_its_most_rows(cx: &mut gpui::TestAp
     cx.simulate_keystrokes("escape n up");
     assert!((rows_shown(cx, "project option 0") - form_rows).abs() < 1., "the form's project field");
     cx.simulate_keystrokes("tab tab tab");
+    assert!((rows_shown(cx, "person option 0") - form_rows).abs() < 1., "the form's people field");
+    cx.simulate_keystrokes("tab");
     assert!((rows_shown(cx, "link option 0") - form_rows).abs() < 1., "the form's related field");
     cx.simulate_keystrokes("escape ?");
     assert!((rows_shown(cx, "command 0") - 12.).abs() < 1., "the command palette, the longest");
@@ -1227,10 +1230,42 @@ fn a_tags_uses_name_only_the_kinds_it_is_on() {
     assert_eq!(topbar::uses([0, 0, 1]), "1 decision");
 }
 
-#[test]
-fn the_project_card_shows_a_descriptions_first_line_that_isnt_blank() {
-    assert_eq!(topbar::first_line("\n  \nSells things.\nMore."), "Sells things.");
-    assert_eq!(topbar::first_line(""), "");
+#[gpui::test]
+fn the_project_card_draws_its_description_as_markdown_clamped_to_a_few_lines(cx: &mut gpui::TestAppContext) {
+    let central = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap().keep().join(".brain");
+    Store::at(&dir).unwrap().save(&mut Task::new(1, "a task".into(), now())).unwrap();
+    kanbrain_core::projects::register(central.path(), "shop", &dir).unwrap();
+    let card =
+        |notes: &str| kanbrain_core::projects::RepoCard { project: "shop".into(), repo: None, notes: notes.into() };
+    kanbrain_core::projects::write_repo_card(&dir, &card("Role **bold**.")).unwrap();
+    let mut board = Board::open(central.path(), None).unwrap();
+    board.set_scope(crate::state::Scope::Project("shop".into()));
+    let (view, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("text card project 1").is_none(), "nothing described: nothing to select");
+    view.update(cx, |view, cx| {
+        let src = view.board.project_src().unwrap();
+        let project = view.board.brain_mut(src).project.as_mut().unwrap();
+        project.description = "# Shop\n\n- one\n- two\n\nSee `code`\n\nl1\n\nl2\n\nl3\n\nl4\n\nl5".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let drawn = cx.debug_bounds("text card project 1").expect("the description is drawn, selectable");
+    assert!(drawn.size.height <= gpui::px(60.), "clamped to a few lines: {drawn:?}");
+    triple_click(cx, "text card project 1");
+    let first = copied(cx).expect("the first paragraph is selected");
+    assert_eq!(first, "Shop", "the heading drawn without its #");
+    assert!(cx.debug_bounds("button edit-project").is_some());
+    assert!(cx.debug_bounds("text card repo 1").is_none(), "a project shows no repository's role");
+    view.update(cx, |view, cx| {
+        view.board.set_scope(crate::state::Scope::Repo(1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    triple_click(cx, "text card repo 1");
+    assert_eq!(copied(cx).as_deref(), Some("Role bold."), "the role drawn as markdown");
+    assert!(cx.debug_bounds("button edit-repo-notes").is_some());
 }
 
 #[test]
@@ -3268,4 +3303,75 @@ fn a_card_and_its_drawer_name_the_pull_request_a_task_waits_on(cx: &mut gpui::Te
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("drawer waiting 0/1").is_some(), "and in its drawer");
+}
+
+#[gpui::test]
+fn the_form_lists_the_people_and_says_when_the_name_typed_is_new_or_held(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into(), "bo".into()]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("n x tab tab");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_none() && cx.debug_bounds("held person").is_none(), "nothing typed");
+    let bo = cx.debug_bounds("person option 1").expect("the people drop down under the field").center();
+    cx.simulate_click(bo, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| {
+        let Mode::Form(form) = &view.board.mode else { panic!("the form stays open") };
+        assert_eq!(form.people, ["bo"]);
+    });
+    cx.run_until_parked();
+    let chip = cx.debug_bounds("form person bo").expect("each name a chip");
+    let field = cx.debug_bounds("people").expect("the box to type one");
+    assert!(chip.bottom() <= field.top(), "above the box: {chip:?} over {field:?}");
+    cx.simulate_keystrokes("b O");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("held person").is_some(), "bo is on it already, whatever the case");
+    cx.simulate_keystrokes("backspace backspace z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_some(), "nobody assigned has z");
+    let x = cx.debug_bounds("unassign bo").expect("each with its ×").center();
+    cx.simulate_click(x, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| {
+        let Mode::Form(form) = &view.board.mode else { panic!("the form stays open") };
+        assert_eq!(form.people.len(), 0);
+    });
+}
+
+#[gpui::test]
+fn the_form_says_a_name_is_new_only_when_one_is_typed_and_not_held_with_nobody_assigned(cx: &mut gpui::TestAppContext) {
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    cx.simulate_keystrokes("n x tab tab");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_none(), "nothing typed yet");
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_some(), "nobody is assigned anything: z is a new name");
+    cx.simulate_keystrokes(",");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("held person").is_some(), "z is on it already");
+    assert!(cx.debug_bounds("new person").is_none(), "so it isn't new");
+}
+
+#[gpui::test]
+fn the_forms_people_list_follows_its_highlight(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        let names: Vec<String> = (1..=9).map(|i| format!("person{i}")).collect();
+        view.board.brain_mut(0).assign(1, &names).unwrap();
+        cx.notify();
+    });
+    // Nine people, six rows shown: the last highlighted is scrolled to.
+    cx.simulate_keystrokes("n tab tab");
+    (0..9).for_each(|_| cx.simulate_keystrokes("down"));
+    next_frames(cx);
+    let list = cx.debug_bounds("person-options-list").expect("the people drop down under the field");
+    let bottom_row = cx.debug_bounds("person option 8").expect("the last row is drawn");
+    assert!(
+        bottom_row.bottom() <= list.bottom() + px(1.),
+        "the highlight scrolled into view: {bottom_row:?} in {list:?}"
+    );
 }

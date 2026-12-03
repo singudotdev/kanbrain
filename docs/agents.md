@@ -351,8 +351,8 @@ comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rej
 decisions, the four links, `archived` unless the done task is archived, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
-it, `"as": "ana"` when it speaks for a person (`kb comment --as`) and `"question": true` when it's one; an entry assigned to people has `assigned` (`["ana", "bo"]`), left out when it has none. A change in `activity` says what it `changed` (`title`, `tags`, `related` or
-`description`), with `from` and `to` for a title and what was `added` and `removed` for the others (related entries
-as `- links:` writes them, strings: `"5"`, `"web#1"`), and
+it, `"as": "ana"` when it speaks for a person (`kb comment --as`) and `"question": true` when it's one; an entry assigned to people has `assigned` (`["ana", "bo"]`), left out when it has none. A change in `activity` says what it `changed` (`title`, `tags`, `assigned`, `related` or
+`description`), with `from` and `to` for a title and what was `added` and `removed` for the others (people as
+typed, related entries as `- links:` writes them, strings: `"5"`, `"web#1"`), and
 `"author": "agent"` when an agent made it. `search --json`, `list --json` and `tag OLD NEW --json` print every match (every entry renamed) as
 `{ id, kind, title, status, decision, archived, asked, retired, tags }`, all on one line.

@@ -975,6 +975,35 @@ fn people_are_assigned_and_taken_off_whatever_their_case() {
 }
 
 #[test]
+fn assigning_is_logged_by_every_path_with_who_made_it() {
+    let mut f = Fixture::with_titles(&["feature"]);
+    let names = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>();
+    let assigned =
+        |added: &[&str], removed: &[&str]| Changed::Assigned { added: words(added), removed: words(removed) };
+    f.brain.assign(1, &names(&["Ana", "bo"])).unwrap();
+    f.brain.assign(1, &names(&["ana"])).unwrap();
+    f.brain.author = Author::Agent;
+    f.brain.unassign(1, &names(&["BO", "dan"])).unwrap();
+    f.brain.unassign(1, &names(&["bo"])).unwrap();
+    assert!(f.brain.set_assigned(1, &names(&["carl", "Ana"])).unwrap());
+    assert!(!f.brain.set_assigned(1, &names(&["carl", "Ana"])).unwrap(), "as it is: nothing written or logged");
+    let on_disk = f.reloaded();
+    assert_eq!(on_disk[0].assigned, ["carl", "Ana"], "as given, in order");
+    let logged = changes(&on_disk[0]);
+    assert_eq!(logged[0], (Author::Human, assigned(&["Ana", "bo"], &[])), "once, as the first");
+    // The agent's, which a second boundary between them may split in two: together, who it took off and put on.
+    let (mut added, mut removed) = (Vec::new(), Vec::new());
+    for (by, change) in &logged[1..] {
+        let Changed::Assigned { added: more, removed: fewer } = change else { panic!("{change:?}") };
+        assert_eq!(*by, Author::Agent);
+        added.extend(more.clone());
+        removed.extend(fewer.clone());
+    }
+    assert_eq!((added, removed), (words(&["carl"]), words(&["bo"])), "dan was never on it, Ana stayed");
+    assert_eq!(error(f.brain.set_assigned(9, &names(&["ana"]))), ApiError::NotFound(9));
+}
+
+#[test]
 fn an_entry_is_created_assigned_and_keeps_its_people_when_moved() {
     let mut from = Fixture::with_titles(&[]);
     let mut to = Fixture::with_titles(&[]);

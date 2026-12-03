@@ -392,12 +392,14 @@ fn show_lists_changes_among_the_comments_by_time() {
     task.set_tags(vec!["ux".into()], at(1), Author::Human);
     task.comments.push(crate::model::Comment::new(at(2), "why".into(), Author::Human));
     task.relate(at(3), Author::Agent, &["shop-api#3".into()], &[]);
+    task.set_assigned(&["Ana".into()], at(4), Author::Human);
     let text = brain.entry_text(id).unwrap();
     let thread = "\n## Comments and changes\n\n\
                   - 2026-10-16 10:01 changed the title from \"Fix login\" to \"Fix the login\" (agent)\n\
                   - 2026-10-16 10:01 added the tag #ux\n\n\
                   ### 2026-10-16 10:02\n\nwhy\n\n\
-                  - 2026-10-16 10:03 related it to shop-api#3 (agent)\n";
+                  - 2026-10-16 10:03 related it to shop-api#3 (agent)\n\
+                  - 2026-10-16 10:04 assigned it to @Ana\n";
     assert!(text.contains(thread), "{text}");
     brain.tasks[0].comments.clear();
     assert!(brain.entry_text(id).unwrap().contains("\n## Changes\n\n- 2026-10-16 10:01 changed the title"));
@@ -408,6 +410,7 @@ fn show_lists_changes_among_the_comments_by_time() {
         {"at": fmt_ts(at(1)), "author": "agent", "changed": "title", "from": "Fix login", "to": "Fix the login"},
         {"at": fmt_ts(at(1)), "changed": "tags", "added": ["ux"]},
         {"at": fmt_ts(at(3)), "author": "agent", "changed": "related", "added": ["shop-api#3"]},
+        {"at": fmt_ts(at(4)), "changed": "assigned", "added": ["Ana"]},
     ]);
     assert_eq!(json["activity"], expected);
     // `show` lists only the latest changes, as History's (the JSON, every one): an entry's every tag and link toggled
@@ -416,7 +419,7 @@ fn show_lists_changes_among_the_comments_by_time() {
         brain.tasks[0].set_description(minute.to_string(), at(minute), Author::Human);
     }
     let text = brain.entry_text(id).unwrap();
-    assert!(text.contains("\n## Changes (latest 10 of 13 changes)\n\n- 2026-10-16 10:10 changed the description\n"));
+    assert!(text.contains("\n## Changes (latest 10 of 14 changes)\n\n- 2026-10-16 10:10 changed the description\n"));
     assert!(
         !text.contains("changed the title") && !text.contains("added the tag") && !text.contains("related it"),
         "{text}"

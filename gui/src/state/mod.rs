@@ -899,6 +899,8 @@ enum Changed {
     Title,
     /// An entry's tags.
     Tags,
+    /// The people an entry is assigned to.
+    People,
     /// The entries related to an entry.
     Related,
     /// A task's status.
@@ -917,6 +919,7 @@ impl Changed {
         match self {
             Self::Title => "title",
             Self::Tags => "tags",
+            Self::People => "people",
             Self::Related => "related entries",
             Self::Status => "status",
             Self::Description => "description",
