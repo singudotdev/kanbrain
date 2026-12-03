@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The kanban app draws a project's description and a repository's role as formatted markdown in the top bar, as it
+  does task descriptions and comments (headings, lists, code, links, emphasis), clamped to about three lines; Manage
+  project shows it in full, and Edit still opens the editor.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added
