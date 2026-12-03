@@ -345,3 +345,27 @@ fn patched_files_are_the_headers_of_a_patch() {
     assert_eq!(patched_files(patch).collect::<Vec<_>>(), ["a.txt", "b.txt", "c.txt", "d.txt"]);
     assert_eq!(patched_files("+*** Add File: a.txt\n").count(), 0);
 }
+
+#[test]
+fn the_hooks_stay_silent_in_an_unregistered_copy_of_a_brain() {
+    let (central, code, root) = project();
+    let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    brain.author = Author::Agent;
+    let new = crate::brain::NewEntry { title: "Cache sessions".into(), start: true, ..Default::default() };
+    let task = brain.add(new).unwrap();
+    brain.author = Author::Human;
+    brain.add_comment(task, "use Redis").unwrap();
+    let copy = code.path().join("copy");
+    std::fs::create_dir_all(copy.join(".brain")).unwrap();
+    for file in std::fs::read_dir(root.join(".brain")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
+        std::fs::copy(&file, copy.join(".brain").join(file.file_name().unwrap())).unwrap();
+    }
+    // The registered folder is told; its copy, which can't answer, is not.
+    assert!(hook(HookEvent::Stop, &input(&root, false), central.path()).is_some());
+    assert!(tool(&root, central.path()).is_some());
+    assert!(hook(HookEvent::Prompt, &input(&root, false), central.path()).is_some());
+    for event in [HookEvent::Stop, HookEvent::Prompt] {
+        assert_eq!(hook(event, &input(&copy, false), central.path()), None);
+    }
+    assert_eq!(tool(&copy, central.path()), None);
+}
