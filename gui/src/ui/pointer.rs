@@ -34,6 +34,8 @@ pub enum TextBox {
     ScopeSearch,
     /// A tag dropdown's search box.
     TagSearch,
+    /// The people dropdown's search box.
+    PeopleSearch,
     /// The command palette's search box.
     PaletteSearch,
     /// The search box of "which project?".
@@ -63,6 +65,7 @@ impl TextBox {
             Self::LinkSearch => "link-search",
             Self::ScopeSearch => "scope-search",
             Self::TagSearch => "tag-search",
+            Self::PeopleSearch => "people-search",
             Self::WhereSearch => "where-search",
             Self::PaletteSearch => "palette-search",
             Self::ProjectName => "project-name",
@@ -233,6 +236,7 @@ fn focus(this: &mut BrainView, which: TextBox) {
         | TextBox::LinkSearch
         | TextBox::ScopeSearch
         | TextBox::TagSearch
+        | TextBox::PeopleSearch
         | TextBox::WhereSearch
         | TextBox::PaletteSearch
         | TextBox::ProjectName

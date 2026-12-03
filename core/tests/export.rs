@@ -73,3 +73,34 @@ fn a_days_timeline_lists_each_session_in_local_time_with_the_gaps_between() {
         ]
     );
 }
+
+#[test]
+fn a_note_says_why_rows_may_add_up_to_more_than_the_total() {
+    let row = |label: &str, minutes: i64| ReportRow {
+        label: label.into(),
+        tags: Vec::new(),
+        total: SignedDuration::from_mins(minutes),
+        cells: Vec::new(),
+    };
+    let report = |total: i64, rows: Vec<ReportRow>| Report {
+        total: SignedDuration::from_mins(total),
+        rows,
+        columns: Vec::new(),
+        column_totals: Vec::new(),
+        timeline: Vec::new(),
+    };
+    let now = crate::model::now();
+    // Two tasks in doing at once: 60 and 90 minutes over 100 by the clock.
+    let overlapping = report(100, vec![row("#1 a", 60), row("#2 b", 90)]);
+    let markdown = to_markdown(&overlapping, &view(Unit::Week, Group::Task, None), now);
+    assert!(markdown.contains("\n_Tasks that ran at the same time each count their own time, so task rows can add up to more than the total, which counts that time once._\n"), "{markdown}");
+    let one_after_the_other = report(150, vec![row("#1 a", 60), row("#2 b", 90)]);
+    let markdown = to_markdown(&one_after_the_other, &view(Unit::Week, Group::Task, None), now);
+    assert!(!markdown.contains("at the same time"), "{markdown}");
+    assert_eq!(one_after_the_other.rows_note(Group::Task), None);
+    assert_eq!(report(60, vec![row("#1 a", 60)]).rows_note(Group::Tag), None, "one tag row says nothing");
+    let by_tag = report(100, vec![row("#a", 60), row("#b", 90)]);
+    let markdown = to_markdown(&by_tag, &view(Unit::Week, Group::Tag, None), now);
+    assert!(markdown.contains("\n_Tasks with several tags count under each, so tag rows can add up"), "{markdown}");
+    assert!(by_tag.rows_note(Group::Task).is_some(), "its rows add up to more as well");
+}

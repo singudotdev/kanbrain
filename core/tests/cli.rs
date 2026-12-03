@@ -65,6 +65,7 @@ fn list_options() {
             statuses: vec![Status::Doing, Status::Done],
             kinds: vec![],
             tag: Some("prod".into()),
+            assigned: None,
             archived: false,
             json: false
         }
@@ -76,6 +77,43 @@ fn list_options() {
     assert!(parse(&["list", "paused"]).is_err());
     assert!(parse(&["list", "--tag"]).is_err());
     assert!(parse(&["list", "--tag", "a b"]).is_err(), "one tag, not the first of several");
+    assert_eq!(list(&["list", "--assigned", "@Ana"]).assigned.as_deref(), Some("Ana"), "as typed, without the @");
+    assert!(parse(&["list", "--assigned"]).is_err());
+    assert!(parse(&["list", "--assigned", "ana bo"]).is_err(), "one name, not the first of several");
+}
+
+#[test]
+fn list_shows_and_filters_by_the_people_assigned() {
+    let mut fix = Task::new(1, "Fix login".into(), now());
+    fix.tags = vec!["prod".into()];
+    fix.assigned = vec!["Ana".into(), "bo".into()];
+    let mut note = Task::new(2, "Token TTL".into(), now());
+    note.kind = Kind::Note;
+    note.assigned = vec!["ana".into()];
+    let docs = Task::new(3, "Write docs".into(), now());
+    let tasks = [fix, note, docs];
+    let all = ListArgs {
+        statuses: Status::ALL.to_vec(),
+        kinds: vec![Kind::Note],
+        tag: None,
+        assigned: None,
+        archived: false,
+        json: false,
+    };
+    assert_eq!(
+        list_markdown(&tasks, &all, |_| false),
+        "## todo\n\n- #3 Write docs\n- #1 Fix login #prod @Ana @bo\n\n## notes\n\n- #2 Token TTL @ana\n"
+    );
+    let bo = ListArgs { assigned: Some("BO".into()), ..all };
+    assert_eq!(list_markdown(&tasks, &bo, |_| false), "## todo\n\n- #1 Fix login #prod @Ana @bo\n");
+    let ana = ListArgs { assigned: Some("ANA".into()), ..bo };
+    assert_eq!(
+        list_markdown(&tasks, &ana, |_| false),
+        "## todo\n\n- #1 Fix login #prod @Ana @bo\n\n## notes\n\n- #2 Token TTL @ana\n"
+    );
+    let json: serde_json::Value = serde_json::from_str(&list_json(&tasks, &ana, |_| false).unwrap()).unwrap();
+    assert_eq!(json[0]["assigned"], serde_json::json!(["Ana", "bo"]));
+    assert_eq!(json[1]["assigned"], serde_json::json!(["ana"]));
 }
 
 #[test]
@@ -88,7 +126,14 @@ fn list_output() {
     old.set_status(Status::Done, now(), Author::Human);
     let tasks = [fix, docs, old];
 
-    let all = ListArgs { statuses: Status::ALL.to_vec(), kinds: vec![], tag: None, archived: false, json: false };
+    let all = ListArgs {
+        statuses: Status::ALL.to_vec(),
+        kinds: vec![],
+        tag: None,
+        assigned: None,
+        archived: false,
+        json: false,
+    };
     assert_eq!(
         list_markdown(&tasks, &all, |_| false),
         "## doing\n\n- #1 Fix login #prod #support\n\n## todo\n\n- #2 Write docs\n\n## done\n\n- #3 Old thing\n"
@@ -105,7 +150,14 @@ fn list_leaves_archived_tasks_out_unless_asked() {
     old.set_status(Status::Done, now(), Author::Human);
     let tasks = [done, old];
     let archived = |t: &Task| t.id == 2;
-    let all = ListArgs { statuses: Status::ALL.to_vec(), kinds: vec![], tag: None, archived: false, json: false };
+    let all = ListArgs {
+        statuses: Status::ALL.to_vec(),
+        kinds: vec![],
+        tag: None,
+        assigned: None,
+        archived: false,
+        json: false,
+    };
     assert_eq!(list_markdown(&tasks, &all, archived), "## done\n\n- #1 Shipped\n");
     let with = ListArgs { archived: true, ..all };
     assert_eq!(list_markdown(&tasks, &with, archived), "## done\n\n- #2 Shipped long ago\n- #1 Shipped\n");
@@ -128,8 +180,14 @@ fn list_notes_and_decisions() {
     rejected.kind = Kind::Decision;
     rejected.decision = crate::model::DecisionState::Rejected;
     let tasks = [task, note, decision, rejected];
-    let docs =
-        ListArgs { statuses: vec![], kinds: vec![Kind::Note, Kind::Decision], tag: None, archived: false, json: false };
+    let docs = ListArgs {
+        statuses: vec![],
+        kinds: vec![Kind::Note, Kind::Decision],
+        tag: None,
+        assigned: None,
+        archived: false,
+        json: false,
+    };
     assert_eq!(
         list_markdown(&tasks, &docs, |_| false),
         "## notes\n\n- #2 Token TTL #auth\n\n## decisions\n\n- #4 Refresh client-side · rejected\n- #3 Refresh server-side\n"

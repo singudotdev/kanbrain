@@ -624,6 +624,11 @@ impl Board {
         self.showing().tags.keys().cloned().collect()
     }
 
+    /// Every person the scope's entries are assigned to, as first typed, sorted whatever the case.
+    pub fn all_people(&self) -> Vec<String> {
+        self.showing().people.values().map(|(name, _)| name.clone()).collect()
+    }
+
     /// The tasks whose clocks run, in every brain whatever the scope shows.
     pub fn running(&self) -> impl Iterator<Item = (Key, &Task)> {
         self.sources.iter().enumerate().flat_map(|(src, s)| s.brain().running().map(move |t| (Key::new(src, t.id), t)))

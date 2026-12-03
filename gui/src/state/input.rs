@@ -91,6 +91,10 @@ impl Board {
                 let count = self.tag_candidates(&picker).len();
                 self.pick(picker, key, count, |p| p, Mode::Tags, Self::choose_tag);
             }
+            Mode::People(picker) => {
+                let count = self.people_candidates(&picker).len();
+                self.pick(picker, key, count, |p| p, Mode::People, Self::choose_person);
+            }
             Mode::ManageProject(src) => self.key_manage_project(src, key),
             Mode::Palette(picker) => self.key_palette(picker, key),
             Mode::AddProject(add) => self.key_add_project(add, key),
@@ -266,13 +270,24 @@ impl Board {
     /// in the scope (tasks on the board and the report, notes, decisions, or anything on the
     /// calendar) whose name contains every word of its search.
     pub fn tag_candidates(&self, picker: &Picker) -> Vec<Option<String>> {
-        let tags = self.all_tags().into_iter().filter(|t| self.tab_uses(t)).filter(|t| picker.matches(t)).map(Some);
-        std::iter::once(None).filter(|_| picker.is_empty()).chain(tags).collect()
+        let tags =
+            self.all_tags().into_iter().filter(|t| self.tab_uses(self.tag_uses(t))).filter(|t| picker.matches(t));
+        std::iter::once(None).filter(|_| picker.is_empty()).chain(tags.map(Some)).collect()
     }
 
-    /// Whether something the tab shows carries `tag`.
-    fn tab_uses(&self, tag: &str) -> bool {
-        let uses = self.tag_uses(tag);
+    /// The people the dropdown offers, as [`tag_candidates`](Self::tag_candidates) offers tags: "everyone" first
+    /// (`None`), then those something the tab shows is assigned to, whose name contains every word of its search.
+    pub fn people_candidates(&self, picker: &Picker) -> Vec<Option<String>> {
+        let people = self
+            .all_people()
+            .into_iter()
+            .filter(|name| self.tab_uses(self.person_uses(name)))
+            .filter(|name| picker.matches(name));
+        std::iter::once(None).filter(|_| picker.is_empty()).chain(people.map(Some)).collect()
+    }
+
+    /// Whether something the tab shows is among `uses`, the counts of tasks, notes and decisions.
+    fn tab_uses(&self, uses: [usize; Kind::ALL.len()]) -> bool {
         let kind = match self.tab {
             Tab::Calendar => return uses.iter().any(|&n| n > 0),
             Tab::Report => Kind::Task,
@@ -285,6 +300,19 @@ impl Board {
     /// that isn't on any card is.
     pub fn tag_uses(&self, tag: &str) -> [usize; Kind::ALL.len()] {
         self.showing().tags.get(tag).copied().unwrap_or_default()
+    }
+
+    /// How many tasks, notes and decisions in the scope are assigned to `name`, whatever its case, in that order.
+    pub fn person_uses(&self, name: &str) -> [usize; Kind::ALL.len()] {
+        self.showing().people.get(&name.to_lowercase()).map_or_default(|(_, uses)| *uses)
+    }
+
+    /// Opens the people dropdown, on the first person the search filters by.
+    pub fn open_people(&mut self) {
+        let chosen = self.search_people();
+        let at = |name: &Option<String>| name.as_ref().is_some_and(|n| chosen.contains(&n.to_lowercase()));
+        let sel = self.people_candidates(&Picker::default()).iter().position(at);
+        self.mode = Mode::People(Picker::at(sel.unwrap_or(0)));
     }
 
     /// Opens the tag dropdown, on the first tag the search filters by.
@@ -304,11 +332,27 @@ impl Board {
         picker.sel = index;
         let Mode::Tags(picker) = &self.mode else { return };
         let Some(candidate) = self.tag_candidates(picker).into_iter().nth(index) else { return };
+        self.toggle_in_search('#', candidate);
+    }
+
+    /// [`choose_tag`](Self::choose_tag) for the people dropdown: a person is added as `@name`, or taken out if it's
+    /// there; "everyone" takes every `@name` out.
+    pub fn choose_person(&mut self, index: usize) {
+        let Mode::People(picker) = &mut self.mode else { return };
+        picker.sel = index;
+        let Mode::People(picker) = &self.mode else { return };
+        let Some(candidate) = self.people_candidates(picker).into_iter().nth(index) else { return };
+        self.toggle_in_search('@', candidate);
+    }
+
+    /// Adds `candidate`, preceded by `mark`, to the words of the search, or takes it out if it's there (whatever the
+    /// case); with `None`, takes out every word that starts with `mark`.
+    fn toggle_in_search(&mut self, mark: char, candidate: Option<String>) {
         let words = self.search.text().split_whitespace().map(str::to_string);
         let text: Vec<String> = match candidate {
-            None => words.filter(|w| !w.starts_with('#')).collect(),
-            Some(tag) => {
-                let term = format!("#{tag}");
+            None => words.filter(|w| !w.starts_with(mark)).collect(),
+            Some(name) => {
+                let term = format!("{mark}{name}");
                 let mut words: Vec<String> = words.collect();
                 if words.iter().any(|w| w.eq_ignore_ascii_case(&term)) {
                     words.retain(|w| !w.eq_ignore_ascii_case(&term));
@@ -488,10 +532,11 @@ impl Board {
             Mode::Form(form) => form.active_mut().map(Typing::Line),
             Mode::QuickAdd(add) => Some(Typing::Line(&mut add.title)),
             Mode::Links(picker) => Some(Typing::Line(&mut picker.rows.search)),
-            Mode::Scopes(picker) | Mode::Tags(picker) | Mode::Where(WherePicker { picker, .. }) => {
-                Some(Typing::Line(&mut picker.search))
-            }
-            Mode::Palette(picker) => Some(Typing::Line(&mut picker.search)),
+            Mode::Scopes(picker)
+            | Mode::Tags(picker)
+            | Mode::People(picker)
+            | Mode::Where(WherePicker { picker, .. })
+            | Mode::Palette(picker) => Some(Typing::Line(&mut picker.search)),
             Mode::AddProject(add) => Some(Typing::Line(&mut add.picker.search)),
             Mode::Manage(manage) => manage.picker_mut().map(|picker| Typing::Line(&mut picker.search)),
             // The conflicts show in the text's place: nothing types into the text, unseen.

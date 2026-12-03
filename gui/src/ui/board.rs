@@ -4,7 +4,7 @@
 use super::offscreen::Rows;
 use super::pointer::TextBox;
 use super::theme::{self, BORDER, DIM, TEXT};
-use super::widgets::{self, Kind, card, dim, dim_small, small, state_pill, tag_chips};
+use super::widgets::{self, Kind, card, dim, dim_small, people_chips, small, state_pill, tag_chips};
 use super::{BrainView, menu, scrollbar, truncate_words};
 use crate::state::{Board, COLUMNS, Key, Mode};
 use gpui::{
@@ -275,7 +275,7 @@ pub(super) fn empty_hint(board: &Board, status: Status) -> String {
     .to_string()
 }
 
-/// A card: id (and brain, when several are shown), age in its column, title, tags, and what it
+/// A card: id (and brain, when several are shown), age in its column, title, tags, people, and what it
 /// carries (comments, links, time).
 fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mut Context<BrainView>) -> Stateful<Div> {
     let id = task.id;
@@ -352,6 +352,11 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
         .when(!task.tags.is_empty(), |d| {
             d.child(
                 tag_chips(board, &task.tags).mt_1p5().debug_selector(move || format!("tags {}/{}", key.src, key.id)),
+            )
+        })
+        .when(!task.assigned.is_empty(), |d| {
+            d.child(
+                people_chips(&task.assigned).mt_1p5().debug_selector(move || format!("people {}/{}", key.src, key.id)),
             )
         })
         .children(asked(task).map(|d| d.mt_1p5().debug_selector(move || format!("asked {}/{}", key.src, key.id))))

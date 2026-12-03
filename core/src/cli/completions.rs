@@ -31,6 +31,8 @@ const COMMANDS: &[&str] = &[
     "describe",
     "rename",
     "tag",
+    "assign",
+    "unassign",
     "link",
     "block",
     "unblock",
@@ -49,7 +51,7 @@ const COMMANDS: &[&str] = &[
 ];
 
 /// The commands whose first argument is an entry's id; `link`, `block` and `unblock` take more after it. `tag` is
-/// apart: the id, then signed tags.
+/// apart: the id, then signed tags; `assign` and `unassign` take the id, then names.
 const BY_ID: &str = "show start park done todo comment ask wait await propose accept reject review retire describe rename link block unblock archive unarchive";
 
 named_enum! {
@@ -78,6 +80,8 @@ named_enum! {
         Projects => "projects",
         /// Every tag in use in the brain.
         Tags => "tags",
+        /// Every person's name assigned to an entry or named in a comment of the brain.
+        Names => "names",
     }
 }
 
@@ -100,6 +104,7 @@ pub fn candidates(what: Candidates, store: Store, central: &Path) -> Result<Vec<
             names
         }
         Candidates::Tags => Brain::read_only(store)?.all_tags(),
+        Candidates::Names => Brain::read_only(store)?.all_names(),
     })
 }
 
@@ -113,64 +118,7 @@ pub fn script(shell: Shell, program: &str) -> String {
         (Status::names(" "), Unit::names(" "), Group::names(" "), Shell::names(" "));
     let function = format!("_{}", program.replace('-', "_"));
     let project = PROJECT;
-    let bash = format!(
-        r#"{function}() {{
-    local cur=${{COMP_WORDS[COMP_CWORD]}} prev=${{COMP_WORDS[COMP_CWORD-1]}}
-    local words=("${{COMP_WORDS[@]:1:COMP_CWORD-1}}") cmd="" i
-    for ((i = 1; i < COMP_CWORD; i++)); do
-        case ${{COMP_WORDS[i]}} in
-            --project) ((i++)) ;;
-            -*) ;;
-            *) cmd=${{COMP_WORDS[i]}}; break ;;
-        esac
-    done
-    local reply
-    case $prev in
-        --project) reply=$({program} complete projects) ;;
-        --tag) reply=$({program} complete tags "${{words[@]}}") ;;
-        --group) reply="{groups}" ;;
-        --status) reply="{statuses}" ;;
-        --since) reply="" ;;
-        --after) reply="off" ;;
-        --link|--replaces) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
-        *)
-            case $cmd in
-                "") reply="{commands} --project" ;;
-                tag)
-                    # The id first, then +TAG and -TAG; options don't count as either.
-                    local given=0 j
-                    for ((j = i + 1; j < COMP_CWORD; j++)); do
-                        case ${{COMP_WORDS[j]}} in
-                            --project) ((j++)) ;;
-                            --*) ;;
-                            *) ((given++)) ;;
-                        esac
-                    done
-                    if ((given == 0)); then
-                        reply=$({program} complete ids "${{words[@]}}" | cut -f1)
-                    else
-                        reply=$({program} complete tags "${{words[@]}}" | sed 's/^/+/; p; s/^+/-/')
-                    fi
-                    ;;
-                archive) reply="--after $({program} complete ids "${{words[@]}}" | cut -f1)" ;;
-                {by_id}) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
-                add) reply="--note --decision --tag --link --replaces --body --start --json" ;;
-                list) reply="{statuses} all notes decisions --tag --archived --json" ;;
-                search) reply="--status --tag --since --json" ;;
-                report) reply="{units} --group --tag --save" ;;
-                project) reply="{project}" ;;
-                init) reply="--all --repo --agent" ;;
-                deinit) reply="--purge" ;;
-                completions) reply="{shells}" ;;
-            esac
-            ;;
-    esac
-    COMPREPLY=($(compgen -W "$reply" -- "$cur"))
-}}
-complete -F {function} {program}
-"#,
-        by_id = BY_ID.replace(' ', "|"),
-    );
+    let bash = bash_script(program);
     match shell {
         Shell::Bash => bash,
         Shell::Zsh => format!("autoload -U +X bashcompinit && bashcompinit\n{bash}"),
@@ -179,6 +127,9 @@ complete -F {function} {program}
 complete -c {program} -n 'test (count (_{function}_words)) -eq 0' -a '{commands}'
 complete -c {program} -l project -x -a '({program} complete projects)'
 complete -c {program} -n '_{function}_using add list report search' -l tag -x -a '({program} complete tags (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using add list search comment' -l assign -l assigned -l as -x -a '({program} complete names (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using assign unassign; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using assign unassign; and test (count (_{function}_words)) -gt 1' -a '({program} complete names (commandline -opc)[2..])'
 complete -c {program} -l json
 complete -c {program} -n '_{function}_using {BY_ID}' -a '({program} complete ids (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using tag; and test (count (_{function}_words)) -eq 1' -a '({program} complete ids (commandline -opc)[2..])'
@@ -209,6 +160,77 @@ complete -c {program} -n '_{function}_using completions' -a '{shells}'
     }
 }
 
+/// Bash's script, which zsh loads through its bash compatibility.
+fn bash_script(program: &str) -> String {
+    let commands = COMMANDS.join(" ");
+    let (statuses, units, groups, shells) =
+        (Status::names(" "), Unit::names(" "), Group::names(" "), Shell::names(" "));
+    let function = format!("_{}", program.replace('-', "_"));
+    let project = PROJECT;
+    format!(
+        r#"{function}() {{
+    local cur=${{COMP_WORDS[COMP_CWORD]}} prev=${{COMP_WORDS[COMP_CWORD-1]}}
+    local words=("${{COMP_WORDS[@]:1:COMP_CWORD-1}}") cmd="" i
+    for ((i = 1; i < COMP_CWORD; i++)); do
+        case ${{COMP_WORDS[i]}} in
+            --project) ((i++)) ;;
+            -*) ;;
+            *) cmd=${{COMP_WORDS[i]}}; break ;;
+        esac
+    done
+    local reply
+    case $prev in
+        --project) reply=$({program} complete projects) ;;
+        --tag) reply=$({program} complete tags "${{words[@]}}") ;;
+        --assigned|--assign|--as) reply=$({program} complete names "${{words[@]}}") ;;
+        --group) reply="{groups}" ;;
+        --status) reply="{statuses}" ;;
+        --since) reply="" ;;
+        --after) reply="off" ;;
+        --link|--replaces) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
+        *)
+            case $cmd in
+                "") reply="{commands} --project" ;;
+                tag|assign|unassign)
+                    # The id first, then +TAG and -TAG, or names; options don't count as either.
+                    local given=0 j
+                    for ((j = i + 1; j < COMP_CWORD; j++)); do
+                        case ${{COMP_WORDS[j]}} in
+                            --project) ((j++)) ;;
+                            --*) ;;
+                            *) ((given++)) ;;
+                        esac
+                    done
+                    if ((given == 0)); then
+                        reply=$({program} complete ids "${{words[@]}}" | cut -f1)
+                    elif [[ $cmd == tag ]]; then
+                        reply=$({program} complete tags "${{words[@]}}" | sed 's/^/+/; p; s/^+/-/')
+                    else
+                        reply=$({program} complete names "${{words[@]}}")
+                    fi
+                    ;;
+                archive) reply="--after $({program} complete ids "${{words[@]}}" | cut -f1)" ;;
+                {by_id}) reply=$({program} complete ids "${{words[@]}}" | cut -f1) ;;
+                add) reply="--note --decision --tag --assign --link --replaces --body --start --json" ;;
+                comment) reply="--as --json" ;;
+                list) reply="{statuses} all notes decisions --tag --assigned --archived --json" ;;
+                search) reply="--status --tag --assigned --since --json" ;;
+                report) reply="{units} --group --tag --save" ;;
+                project) reply="{project}" ;;
+                init) reply="--all --repo --agent" ;;
+                deinit) reply="--purge" ;;
+                completions) reply="{shells}" ;;
+            esac
+            ;;
+    esac
+    COMPREPLY=($(compgen -W "$reply" -- "$cur"))
+}}
+complete -F {function} {program}
+"#,
+        by_id = BY_ID.replace(' ', "|"),
+    )
+}
+
 /// PowerShell's script, which goes as bash's does. Where it offers nothing (`search`'s words, a prefix nothing has),
 /// PowerShell offers file names instead, which is left as it is: no match can stand for none.
 fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): (&str, &str, &str, &str)) -> String {
@@ -236,25 +258,28 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     elseif ($prev -eq '--tag') {{ & {program} complete tags @words 2>$null }}
     elseif ($prev -eq '--group') {{ '{groups}' -split ' ' }}
     elseif ($prev -eq '--status') {{ '{statuses}' -split ' ' }}
+    elseif ($prev -in '--assigned', '--assign', '--as') {{ & {program} complete names @words 2>$null }}
     elseif ($prev -eq '--since') {{ }}
     elseif ($prev -eq '--after') {{ 'off' }}
     elseif ($prev -in '--link', '--replaces') {{ & {program} complete ids @words 2>$null }}
     elseif ($cmd -eq '') {{ '{commands} --project' -split ' ' }}
-    elseif ($cmd -eq 'tag') {{
-        # The id first, then +TAG and -TAG; options don't count as either.
+    elseif ($cmd -in 'tag', 'assign', 'unassign') {{
+        # The id first, then +TAG and -TAG, or names; options don't count as either.
         $given = 0
         for ($j = $i + 1; $j -lt $words.Count; $j++) {{
             if ($words[$j] -eq '--project') {{ $j++ }}
             elseif ($words[$j] -notlike '--*') {{ $given++ }}
         }}
         if ($given -eq 0) {{ & {program} complete ids @words 2>$null }}
-        else {{ & {program} complete tags @words 2>$null | ForEach-Object {{ "+$_"; "-$_" }} }}
+        elseif ($cmd -eq 'tag') {{ & {program} complete tags @words 2>$null | ForEach-Object {{ "+$_"; "-$_" }} }}
+        else {{ & {program} complete names @words 2>$null }}
     }}
     elseif ($cmd -eq 'archive') {{ '--after'; & {program} complete ids @words 2>$null }}
     elseif ($cmd -in '{by_id}') {{ & {program} complete ids @words 2>$null }}
-    elseif ($cmd -eq 'add') {{ '--note --decision --tag --link --replaces --body --start --json' -split ' ' }}
-    elseif ($cmd -eq 'list') {{ '{statuses} all notes decisions --tag --archived --json' -split ' ' }}
-    elseif ($cmd -eq 'search') {{ '--status --tag --since --json' -split ' ' }}
+    elseif ($cmd -eq 'add') {{ '--note --decision --tag --assign --link --replaces --body --start --json' -split ' ' }}
+    elseif ($cmd -eq 'comment') {{ '--as --json' -split ' ' }}
+    elseif ($cmd -eq 'list') {{ '{statuses} all notes decisions --tag --assigned --archived --json' -split ' ' }}
+    elseif ($cmd -eq 'search') {{ '--status --tag --assigned --since --json' -split ' ' }}
     elseif ($cmd -eq 'report') {{ '{units} --group --tag --save' -split ' ' }}
     elseif ($cmd -eq 'project') {{ '{project}' -split ' ' }}
     elseif ($cmd -eq 'init') {{ '--all --repo --agent' -split ' ' }}

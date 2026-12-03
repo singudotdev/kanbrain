@@ -6,14 +6,12 @@ week or month. There's nothing to turn on, and nothing extra to do: moving cards
 ## How it works
 
 - **Moving a task to Doing starts its clock**: a **session** opens. Every task in Doing has its own clock running.
-- **You run one task at a time, per brain.** Starting another while one of yours is in Doing is refused, saying
-  which: park or finish it first. Nothing is parked for you. The central brain and each project repository have
-  their own Doing, so tasks in different projects can run at once. If files edited by hand or synced from another
-  machine leave several of yours in one brain's Doing, the most recently started stays and the others are parked
-  when the files are read.
-- **Agents aren't limited.** An agent that splits its work between subagents runs one task per subagent, beside
-  yours. Running tasks are marked in **cyan** when you started them and in **green** when an agent did (the card's
-  border, its clock). Each task tracks its own time; totals count by the clock (see [Reports](#reports)).
+- **Doing isn't limited.** Starting a task while others are in Doing simply works, for you and for agents: nothing is
+  refused or parked for you, in any project. An agent that splits its work between subagents runs one task per
+  subagent. Running tasks are marked in **cyan** when you started them and in **green** when an agent did (the
+  card's border, its clock). Each task keeps its own sessions, so two tasks in Doing at once both count their own
+  time: add up the task rows and the result can exceed the wall clock. Totals count by the clock (see
+  [Reports](#reports)).
 - **Moving a task out of Doing** (to Parked, Done or To do), or deleting it, stops its clock.
 - **Closing the window doesn't stop the clock.** The open session is on disk, so time keeps counting while the board
   is closed, and when an agent works through the command line. Use **Park & quit** to stop your clocks for the day;
@@ -64,7 +62,7 @@ The **Report** tab (`4`) shows the tracked time of the **current week**, **group
 - **Totals count by the clock.** Each task row shows that task's own time, but time several tasks ran at once
   (yours beside an agent's, or an agent's subagents) counts **once** in the total, the column totals, each tag's
   row, the calendar's days and the projects row's **Today**: a task of 1 h and one of 2 h that overlapped for 30
-  minutes took 2 h 30 m. So task rows can add up to more than the total.
+  minutes took 2 h 30 m. So task rows can add up to more than the total, which itself never exceeds the wall clock.
 - A task with several tags counts under **each** of them when grouping by tag, so tag rows can add up to more than
   the total too.
 - In the day and hour views, gaps of **5 minutes or more** between sessions are shown as `untracked`.

@@ -8,15 +8,17 @@ mod show;
 mod tags;
 mod wait;
 
+pub(super) use args::name_option;
+
 use crate::api::SearchFilter;
 use crate::api::text::line;
 use crate::brain::{Brain, NewEntry};
-use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_tags};
+use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_names, parse_tags};
 use crate::store;
 use anyhow::{Context, Result, bail};
 use args::{
-    archive_command, await_command, block_args, first_id, id_and_text, new_title, propose_args, replaced_id,
-    rest_as_text, retire_args, search_args, typed_links,
+    archive_command, assign_args, await_command, block_args, comment_args, first_id, id_and_text, new_title,
+    propose_args, replaced_id, rest_as_text, retire_args, search_args, typed_links,
 };
 use jiff::SignedDuration;
 use project::{project_args, run_project};
@@ -30,14 +32,14 @@ use wait::{wait, wait_timeout};
 /// out in a project, whose agents have the commands in the section `init` wrote.
 const CONTEXT_USAGE: &str = "\
 Commands: `kb show ID` (everything about an entry), `search WORDS`, \
-`add [--note|--decision] [--tag T] [--link ID] [--body TEXT|-] TITLE`, \
-`comment ID TEXT|-`, `ask ID TEXT|-`, `wait ID`, `start|park|done|todo ID`, \
+`add [--note|--decision] [--tag T] [--assign NAME] [--link ID] [--body TEXT|-] TITLE`, \
+`comment ID [--as NAME] TEXT|-`, `assign|unassign ID NAME…`, `ask ID TEXT|-`, `wait ID`, `start|park|done|todo ID`, \
 `review ID`, `retire ID [WHY]`, `link ID OTHER…` (`REPO#ID` in another repository), `block ID BY…` (a task waits for \
 others: `unblock` frees it). Add `--json` for JSON.";
 
 /// Usage lines for these commands, appended to the main usage text.
 pub const USAGE: &str = "\
-  add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
+  add [--note|--decision] [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
             create a task (or note, decision) and print its id; `-` reads the body from stdin;
             `--note --replaces ID` retires note ID, linked to the new one
   archive|unarchive ID…
@@ -47,14 +49,18 @@ pub const USAGE: &str = "\
             archive done tasks automatically once their last change is older than AGE (30d, 2w,
             12h), saved in this brain's settings; off stops it; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
-  search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
+  search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
             find entries by title, tags, description or comments (#tag: tags only), best match
-            first; only tasks in STATUS, entries tagged TAG, or changed since AGE (30d, 2w, 12h)
-            or DATE (2026-11-01)
+            first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
+            AGE (30d, 2w, 12h) or DATE (2026-11-01)
   start|park|done|todo ID
-            change a task's status (start runs its clock; a person runs one task at a time)
-  comment ID TEXT…|-
-            add a comment, e.g. progress notes
+            change a task's status (start runs its clock; any number of tasks can be in doing)
+  comment ID [--as NAME] TEXT…|-
+            add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
+            forge, say), as typed
+  assign|unassign ID NAME…
+            assign an entry to people (names as typed, compared whatever their case), or take them
+            off it; list, search and the board filter by them
   ask ID TEXT…|-
             ask the user a question on a task and park it until a person answers with a comment
   wait ID [--timeout MINUTES]
@@ -63,7 +69,7 @@ pub const USAGE: &str = "\
   await ID URL|--clear
             record that a task waits on a pull request (or issue) at URL, which `context` and `show`
             name until it's done; kb checks nothing: whoever reads it looks at the page
-  propose ID [--tag TAG]… [--link ID]… [--body TEXT|-] TITLE…
+  propose ID [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT|-] TITLE…
             propose a decision for a task: linked to it, which asks about it and is parked
   accept ID [TEXT…|-]
   reject ID TEXT…|-
@@ -113,15 +119,21 @@ pub enum EntryCommand {
     /// `show ID`.
     #[non_exhaustive]
     Show(u32),
-    /// `search WORDS… [--status STATUS]… [--tag TAG] [--since AGE|DATE]`.
+    /// `search WORDS… [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]`.
     #[non_exhaustive]
     Search(String, SearchFilter),
     /// `start|park|done|todo ID`.
     #[non_exhaustive]
     SetStatus(u32, Status),
-    /// `comment ID TEXT…|-`.
+    /// `comment ID [--as NAME] TEXT…|-`: the comment, and the person it speaks for, if any.
     #[non_exhaustive]
-    Comment(u32, Text),
+    Comment(u32, Text, Option<String>),
+    /// `assign ID NAME…`: people the entry is assigned to.
+    #[non_exhaustive]
+    Assign(u32, Vec<String>),
+    /// `unassign ID NAME…`.
+    #[non_exhaustive]
+    Unassign(u32, Vec<String>),
     /// `ask ID TEXT…|-`: a question to the user, parking the task.
     #[non_exhaustive]
     Ask(u32, Text),
@@ -260,6 +272,8 @@ pub struct AddArgs {
     pub title: String,
     /// `--tag`, repeatable.
     pub tags: Vec<String>,
+    /// `--assign`, repeatable.
+    pub assigned: Vec<String>,
     /// `--link`, repeatable: ids here.
     pub links: Vec<u32>,
     /// `--link REPO#ID`: entries of the project's other repositories.
@@ -277,7 +291,7 @@ impl EntryArgs {
     pub fn read_stdin(&mut self) -> Result<()> {
         let text = match &mut self.command {
             EntryCommand::Add(args) | EntryCommand::Propose(_, args) => args.body.as_mut(),
-            EntryCommand::Comment(_, text)
+            EntryCommand::Comment(_, text, _)
             | EntryCommand::Ask(_, text)
             | EntryCommand::Describe(_, text)
             | EntryCommand::Project(Some(ProjectChange::Text(_, text))) => Some(text),
@@ -290,6 +304,8 @@ impl EntryArgs {
             | EntryCommand::Await(..)
             | EntryCommand::Rename(..)
             | EntryCommand::Tag(..)
+            | EntryCommand::Assign(..)
+            | EntryCommand::Unassign(..)
             | EntryCommand::RenameTag(..)
             | EntryCommand::Link(..)
             | EntryCommand::Block(..)
@@ -337,10 +353,8 @@ impl EntryArgs {
                     (words, filter) => EntryCommand::Search(words, filter),
                 }
             }
-            ("comment", None) => {
-                let (id, text) = id_and_text(&mut rest, "comment needs its text")?;
-                EntryCommand::Comment(id, text)
-            }
+            ("comment", None) => comment_args(&mut rest)?,
+            ("assign" | "unassign", None) => assign_args(name, std::mem::take(&mut rest))?,
             ("ask", None) => {
                 let (id, text) = id_and_text(&mut rest, "ask needs the question")?;
                 EntryCommand::Ask(id, text)
@@ -414,7 +428,7 @@ impl EntryArgs {
     pub(crate) fn alone(&self) -> Option<u32> {
         match self.command {
             _ if self.json => None,
-            EntryCommand::Comment(id, _)
+            EntryCommand::Comment(id, ..)
             | EntryCommand::Ask(id, _)
             | EntryCommand::Describe(id, _)
             | EntryCommand::Review(id)
@@ -444,10 +458,9 @@ impl EntryArgs {
                 unchanged(brain.set_status(id, status)?, &format!("#{id} was already {}", status.as_str()));
                 id
             }
-            EntryCommand::Comment(id, text) => {
-                brain.add_comment(id, &text.read()?)?;
-                id
-            }
+            EntryCommand::Comment(id, text, by) => comment(&mut brain, id, text, by.as_deref())?,
+            EntryCommand::Assign(id, names) => assign(&mut brain, id, &names, true)?,
+            EntryCommand::Unassign(id, names) => assign(&mut brain, id, &names, false)?,
             EntryCommand::Ask(id, text) => {
                 brain.ask(id, &text.read()?)?;
                 id
@@ -542,6 +555,7 @@ impl AddArgs {
                 "--start" => add.start = true,
                 "--replaces" => add.replaces = Some(replaced_id(args.next())?),
                 "--tag" => add.tags.extend(parse_tags(&args.next().context("--tag needs a value")?)),
+                "--assign" => add.assigned.extend(parse_names(&args.next().context("--assign needs a name")?)),
                 "--link" => {
                     let (links, repo_links) = typed_links(&args.next().context("--link needs an id")?)?;
                     add.links.extend(links);
@@ -576,6 +590,7 @@ impl AddArgs {
             kind: self.kind,
             title: self.title,
             tags: self.tags,
+            assigned: self.assigned,
             links: self.links,
             repo_links: self.repo_links,
             description: self.body.map(Text::read).transpose()?,
@@ -622,6 +637,26 @@ fn retire(brain: &mut Brain, id: u32, why: Option<Text>) -> Result<()> {
         brain.add_comment(id, &why)?;
     }
     Ok(())
+}
+
+/// Comments on entry `id`, for the person `by` if there is one; returns `id`.
+fn comment(brain: &mut Brain, id: u32, text: Text, by: Option<&str>) -> Result<u32> {
+    match by {
+        Some(name) => brain.add_comment_as(id, &text.read()?, name)?,
+        None => brain.add_comment(id, &text.read()?)?,
+    };
+    Ok(id)
+}
+
+/// Assigns entry `id` to `names`, or with `add` false takes them off it, saying on stderr when nothing changed;
+/// returns `id`.
+fn assign(brain: &mut Brain, id: u32, names: &[String], add: bool) -> Result<u32> {
+    if add {
+        unchanged(brain.assign(id, names)?, &format!("#{id} was already assigned to them"));
+    } else {
+        unchanged(brain.unassign(id, names)?, &format!("#{id} wasn't assigned to them"));
+    }
+    Ok(id)
 }
 
 /// The context to print, after updating the hooks of the project it is in.

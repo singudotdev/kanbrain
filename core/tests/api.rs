@@ -361,20 +361,6 @@ fn entries_link_to_other_repositories_of_the_project_and_show_both_ways() {
 }
 
 #[test]
-fn a_person_starting_a_second_task_is_told_which_one_runs() {
-    let (mut brain, _dir) = brain();
-    let first = brain.add(NewEntry { start: true, ..new(Kind::Task, "first") }).unwrap();
-    let second = brain.add(new(Kind::Task, "second")).unwrap();
-    let refused = brain.set_status(second, Status::Doing).unwrap_err().to_string();
-    assert_eq!(
-        refused,
-        format!("#{first} is in doing, and a person works on one task at a time: park or finish it first")
-    );
-    brain.author = Author::Agent;
-    brain.set_status(second, Status::Doing).unwrap();
-}
-
-#[test]
 fn show_is_compact_text() {
     let (mut brain, _dir) = brain();
     let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Fix login") }).unwrap();
@@ -874,4 +860,47 @@ fn archived_by_age_is_marked_by_the_brain_not_the_plain_line() {
     assert_eq!(line(brain.entry(id).unwrap()), format!("#{id} Old news (done)"), "the plain line knows no setting");
     assert!(!brain.context_markdown().contains("Old news"));
     assert!(brain.search_text("old news").contains("(done, archived)"));
+}
+
+#[test]
+fn people_show_in_lines_context_json_and_comments_and_filter_a_search() {
+    let (mut brain, _dir) = brain();
+    let fix = NewEntry { assigned: vec!["Ana".into(), "bo".into()], tags: vec!["ux".into()], ..new(Kind::Task, "Fix") };
+    let fix = brain.add(fix).unwrap();
+    let docs = brain.add(NewEntry { assigned: vec!["carl".into()], ..new(Kind::Task, "Docs") }).unwrap();
+    let nobody = brain.add(new(Kind::Task, "Plain")).unwrap();
+    brain.set_status(fix, Status::Doing).unwrap();
+    brain.add_comment_as(fix, "on it", "Ana").unwrap();
+    brain.add_comment(fix, "no one").unwrap();
+
+    assert_eq!(line(brain.entry(fix).unwrap()), "#1 Fix (doing) #ux @Ana @bo");
+    assert_eq!(line(brain.entry(nobody).unwrap()), "#3 Plain (todo)");
+    let text = brain.entry_text(fix).unwrap();
+    assert!(text.contains("\n### ") && text.contains(" · as Ana\n\non it"), "{text}");
+    assert_eq!(text.matches(" · as ").count(), 1, "only the one that speaks for someone: {text}");
+    let context = brain.context_markdown();
+    assert!(context.contains("- #1 Fix #ux @Ana @bo · running"), "{context}");
+    assert!(context.contains("- #2 Docs @carl\n"), "{context}");
+
+    let json = serde_json::to_value(json::Entry::new(&brain, brain.entry(fix).unwrap())).unwrap();
+    assert_eq!(json["assigned"], serde_json::json!(["Ana", "bo"]));
+    assert_eq!(json["comments"][0]["as"], "Ana");
+    assert!(json["comments"][1].get("as").is_none(), "left out for none");
+    let plain = serde_json::to_value(json::Entry::new(&brain, brain.entry(nobody).unwrap())).unwrap();
+    assert!(plain.get("assigned").is_none());
+    let summary = serde_json::to_value(json::Summary::new(brain.entry(docs).unwrap(), false)).unwrap();
+    assert_eq!(summary["assigned"], serde_json::json!(["carl"]));
+    let summary = serde_json::to_value(json::Summary::new(brain.entry(nobody).unwrap(), false)).unwrap();
+    assert!(summary.get("assigned").is_none());
+
+    let ids = |assigned: &str, query: &str| {
+        let filter = SearchFilter { assigned: Some(assigned.into()), ..SearchFilter::default() };
+        brain.search_with(query, &filter).iter().map(|t| t.id).collect::<Vec<_>>()
+    };
+    assert_eq!(ids("ANA", ""), [fix]);
+    assert_eq!(ids("bo", "fix"), [fix]);
+    assert_eq!(ids("bo", "docs"), [0; 0], "both conditions");
+    assert_eq!(ids("carl", ""), [docs]);
+    assert_eq!(ids("dan", ""), [0; 0]);
+    assert!(!SearchFilter { assigned: Some("ana".into()), ..SearchFilter::default() }.is_empty());
 }
