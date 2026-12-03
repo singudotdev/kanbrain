@@ -118,3 +118,26 @@ fn the_editor_of_a_comment_says_who_it_speaks_for() {
     assert!(plain.starts_with("Comment of ") && !plain.contains(" as "), "{plain}");
     assert!(hers.starts_with("Comment of ") && hers.ends_with(" as Ana"), "{hers}");
 }
+
+#[test]
+fn the_text_draws_its_cursor_only_on_its_line_and_while_the_as_box_hasnt_the_keys() {
+    assert!(editor::shows_caret(true, false));
+    assert!(!editor::shows_caret(true, true));
+    assert!(!editor::shows_caret(false, false));
+    assert!(!editor::shows_caret(false, true));
+}
+
+#[test]
+fn a_new_comment_is_titled_an_answer_only_when_the_entry_waits_for_one() {
+    let dir = tempfile::tempdir().unwrap();
+    Store::at(dir.path()).unwrap().save(&mut Task::new(1, "feature".into(), now())).unwrap();
+    let mut board = Board::open(dir.path(), None).unwrap();
+    let what = |board: &mut Board| {
+        board.open_editor(Target::NewComment(Key::new(0, 1)));
+        let crate::state::Mode::Edit(edit) = &board.mode else { panic!("editing") };
+        editor::what(board, edit)
+    };
+    assert_eq!(what(&mut board), "New comment");
+    board.brain_mut(0).ask(1, "Which?").unwrap();
+    assert_eq!(what(&mut board), "Answer");
+}

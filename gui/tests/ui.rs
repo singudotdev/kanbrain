@@ -3394,8 +3394,12 @@ fn a_new_comments_as_field_suggests_people_and_takes_a_click_or_the_keys(cx: &mu
     let second = cx.debug_bounds("as option 1").expect("each one a chip");
     assert!(first.left() < second.left() || first.top() < second.top());
     assert!(cx.debug_bounds("as option 2").is_none(), "two people");
+    let plain = first.size.width;
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
+    let marked = cx.debug_bounds("as option 0").expect("still there").size.width;
+    assert!(marked > plain, "the highlighted one is marked: {marked:?} against {plain:?}");
+    assert_eq!(cx.debug_bounds("as option 1").unwrap().size.width, second.size.width, "and only it");
     let list = view.read_with(cx, |view, _| format!("{:?}", view.board.mode));
     assert!(list.contains("sel: Some(0)"), "{list}");
     click(cx, "editor");

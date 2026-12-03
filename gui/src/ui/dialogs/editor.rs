@@ -44,7 +44,7 @@ pub(super) fn draw(
             (r1..=r2).contains(&index).then_some((if index == r1 { c1 } else { 0 }, if index == r2 { c2 } else { len }))
         });
         let text = edited(line, selected).render();
-        let cursor = (index == row && !as_typing).then(|| caret(&text, byte_at(line, col), None));
+        let cursor = shows_caret(index == row, as_typing).then(|| caret(&text, byte_at(line, col), None));
         hits.push(Hit::new(&text, line.chars().count()));
         lines.push(div().child(text).children(cursor));
     }
@@ -101,6 +101,11 @@ pub(super) fn draw(
         vec![action("save", "Close", Kind::Secondary, KeyCode::Esc, cx)]
     };
     dialog(title(what, changed, edit.changed_on_disk), content, buttons).w(px(EDITOR_WIDTH)).h(relative(0.8))
+}
+
+/// Whether a line of the text draws the cursor: it's the cursor's line, and the text has the keys, not the "as" box.
+pub(super) fn shows_caret(on_line: bool, as_typing: bool) -> bool {
+    on_line && !as_typing
 }
 
 /// What the editor is for, as its title says.
