@@ -121,10 +121,10 @@ fn the_editor_of_a_comment_says_who_it_speaks_for() {
 
 #[test]
 fn the_text_draws_its_cursor_only_on_its_line_and_while_the_as_box_hasnt_the_keys() {
-    assert!(editor::shows_caret(true, false));
-    assert!(!editor::shows_caret(true, true));
-    assert!(!editor::shows_caret(false, false));
-    assert!(!editor::shows_caret(false, true));
+    assert!(editor::shows_caret(2, 2, false));
+    assert!(!editor::shows_caret(2, 2, true));
+    assert!(!editor::shows_caret(1, 2, false));
+    assert!(!editor::shows_caret(1, 2, true));
 }
 
 #[test]
