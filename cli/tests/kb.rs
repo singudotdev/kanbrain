@@ -924,3 +924,45 @@ fn a_second_task_starts_while_the_first_runs() {
     assert!(ok(&started).starts_with("#2 Two (doing)") && started.stderr.is_empty());
     assert_eq!(ok(&run(&["list", "doing"])), "## doing\n\n- #2 Two\n- #1 One\n");
 }
+
+#[test]
+fn a_copy_of_a_brain_reads_with_a_note_refuses_writes_and_init_registers_it() {
+    let (central, main, copy) = (tempdir(), tempdir(), tempdir());
+    ok(&kb(main.path(), central.path(), &["init", "demo"], ""));
+    ok(&kb(main.path(), central.path(), &["add", "Shared"], ""));
+    // A copy of the folder, as a worktree, a sync or a second clone has it.
+    let (from, to) = (main.path().join(".brain"), copy.path().join(".brain"));
+    std::fs::create_dir(&to).unwrap();
+    for file in std::fs::read_dir(&from).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
+        std::fs::copy(&file, to.join(file.file_name().unwrap())).unwrap();
+    }
+    let before: Vec<_> = std::fs::read_dir(&from).unwrap().map(|e| e.unwrap().file_name()).collect();
+    let there = main.path().canonicalize().unwrap();
+    let here = copy.path().canonicalize().unwrap();
+
+    let read = kb(copy.path(), central.path(), &["list"], "");
+    assert!(ok(&read).contains("Shared"));
+    let said = String::from_utf8_lossy(&read.stderr).into_owned();
+    assert!(said.contains(&format!("unregistered copy of the brain at {}", there.display())), "{said}");
+    // `context` is what a session start adds: its note is on stdout.
+    let context = ok(&kb(copy.path(), central.path(), &["context"], ""));
+    assert!(context.contains("unregistered copy of the brain at"), "{context}");
+
+    let write = kb(copy.path(), central.path(), &["add", "Lost"], "");
+    assert!(!write.status.success());
+    let said = String::from_utf8_lossy(&write.stderr).into_owned();
+    assert!(
+        said.contains(&here.display().to_string()) && said.contains(&format!("`cd {}`", there.display())),
+        "{said}"
+    );
+    assert!(said.contains("`kb init` here"), "{said}");
+    let after: Vec<_> = std::fs::read_dir(&from).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(before.len(), after.len(), "the registered brain is untouched");
+    assert!(!ok(&kb(copy.path(), central.path(), &["list"], "")).contains("Lost"), "nothing written in the copy");
+
+    // `init` is never refused; once registered, the copy is a brain of its own.
+    ok(&kb(copy.path(), central.path(), &["init"], ""));
+    let init = kb(copy.path(), central.path(), &["add", "Mine"], "");
+    assert!(ok(&init).contains("Mine"));
+    assert_eq!(String::from_utf8_lossy(&init.stderr), "");
+}

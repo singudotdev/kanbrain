@@ -63,6 +63,12 @@ pub enum Agent {
 pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, here: &Path) -> Option<String> {
     let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
     let cwd = input["cwd"].as_str().map_or_else(|| here.to_path_buf(), PathBuf::from);
+    // In an unregistered copy of a brain, `kb` writes nothing (see `Command::run`): reminding of what can't be
+    // answered there would only loop.
+    let in_copy = || store::find_project(&cwd).is_some_and(|dir| projects::unregistered_copy(&dir, central).is_some());
+    if event != HookEvent::Edit && in_copy() {
+        return None;
+    }
     match (event, agent) {
         (HookEvent::Edit, Agent::Claude) => {
             refuse_brain_write(&written(input["tool_input"]["file_path"].as_str()?, &cwd), central)

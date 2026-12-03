@@ -429,7 +429,7 @@ impl Command {
             _ => platform::ensure_not_root()?,
         }
         let store = Store::open_named(project)?;
-        let central = projects::central_dir()?;
+        let central = self.check_copy(store.dir())?;
         match self {
             Command::List(args) => {
                 // Opened as the entry commands open it, repairs and all, so the ids it lists are the ones they take:
@@ -476,6 +476,54 @@ impl Command {
             | Command::Hook(..) => Ok(()),
         }
     }
+}
+
+impl Command {
+    /// Whether the command changes the brain it runs on.
+    fn writes(&self) -> bool {
+        match self {
+            Self::List(_) | Self::Status | Self::Path | Self::Complete(_) => false,
+            Self::Report(args) => args.save,
+            Self::Entries(args) => args.command.writes(),
+            _ => true,
+        }
+    }
+
+    /// Refuses a command that writes to an unregistered copy of a brain, and says so of one that reads (see
+    /// [`copy_note`]); `context` is what a session start adds to the agent's, so its note goes where it reads it.
+    /// Returns the central brain's folder, which it looks in.
+    fn check_copy(&self, dir: &Path) -> Result<PathBuf> {
+        let central = projects::central_dir()?;
+        match copy_note(dir, &central, self.writes())? {
+            Some(note) if self.is_context() => println!("{note}"),
+            Some(note) => eprintln!("{note}"),
+            None => {}
+        }
+        Ok(central)
+    }
+
+    /// Whether it is `context`.
+    fn is_context(&self) -> bool {
+        matches!(self, Self::Entries(args) if args.command == EntryCommand::Context)
+    }
+}
+
+/// What to say of the brain in `dir` when it is an unregistered copy of another (see [`projects::unregistered_copy`]):
+/// the note a command that only reads prints, or the refusal of one that `writes`; `None` for any other brain.
+fn copy_note(dir: &Path, central: &Path, writes: bool) -> Result<Option<String>> {
+    let Some(registered) = projects::unregistered_copy(dir, central) else { return Ok(None) };
+    let folder = |brain: &Path| brain.parent().unwrap_or(brain).display().to_string();
+    let (here, there) = (folder(dir), folder(&registered));
+    if writes {
+        bail!(
+            "{here} holds an unregistered copy of the brain at {there}, so kb won't write to it: run this from the \
+             registered folder (`cd {there}`), or `kb init` here to register this copy as its own brain"
+        );
+    }
+    Ok(Some(format!(
+        "kb: {here} holds an unregistered copy of the brain at {there}: reading works, writing is refused \
+         (`kb init` here registers it as its own)"
+    )))
 }
 
 impl ListArgs {

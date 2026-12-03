@@ -303,3 +303,125 @@ fn the_reference_shows_the_usage_as_printed() {
     let printed = format!("{}\n", printed.expect("usage: and the license"));
     assert!(shown == printed, "docs/cli.md's usage is\n{shown}\nbut `kb --help` prints\n{printed}");
 }
+
+#[test]
+fn only_the_commands_that_change_a_brain_write() {
+    let reads = [
+        "list",
+        "list all --json",
+        "status",
+        "path",
+        "report",
+        "show 1",
+        "search login",
+        "wait 1",
+        "context",
+        "project",
+        "archive",
+    ];
+    for line in reads {
+        let args: Vec<&str> = line.split(' ').collect();
+        assert!(!parse(&args).unwrap().writes(), "{line}");
+    }
+    let writes = [
+        "report --save",
+        "add Fix",
+        "start 1",
+        "done 1",
+        "comment 1 text",
+        "assign 1 ana",
+        "unassign 1 ana",
+        "ask 1 why",
+        "await 1 --clear",
+        "propose 1 Title",
+        "accept 1",
+        "reject 1 no",
+        "review 1",
+        "retire 1",
+        "describe 1 text",
+        "rename 1 Title",
+        "tag 1 +a",
+        "tag old new",
+        "link 1 2",
+        "block 1 2",
+        "unblock 1 2",
+        "archive 1",
+        "archive --after 30d",
+        "archive --after off",
+        "unarchive 1",
+        "project describe text",
+        "project notes text",
+        "project rename Shop",
+        "project repo web",
+        "project move shop",
+        "project remove",
+    ];
+    for line in writes {
+        let args: Vec<&str> = line.split(' ').collect();
+        assert!(parse(&args).unwrap().writes(), "{line}");
+    }
+    assert!(parse(&["context"]).unwrap().is_context());
+    assert!(!parse(&["list"]).unwrap().is_context());
+}
+
+/// A registered repository `api` of project `shop` and a copy of its `.brain/` in `copy`, as a worktree or a synced folder
+/// has one: the central brain, the registered `.brain/` and the copy's.
+fn copied() -> (tempfile::TempDir, tempfile::TempDir, PathBuf, PathBuf) {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let card = projects::RepoCard { project: "shop".into(), repo: None, notes: "The API.".into() };
+    let mut dirs = Vec::new();
+    for folder in ["api", "copy"] {
+        let dir = code.path().join(folder).join(".brain");
+        std::fs::create_dir_all(&dir).unwrap();
+        projects::write_repo_card(&dir, &card).unwrap();
+        dirs.push(dir);
+    }
+    projects::register(central.path(), "shop", &dirs[0]).unwrap();
+    (central, code, dirs[0].clone(), dirs[1].clone())
+}
+
+#[test]
+fn a_copy_of_a_brain_is_read_with_a_note_and_never_written() {
+    let (central, _code, registered, copy) = copied();
+    assert_eq!(copy_note(&registered, central.path(), true).unwrap(), None, "the registered one is as ever");
+    let note = copy_note(&copy, central.path(), false).unwrap().expect("a note");
+    let (here, there) = (copy.parent().unwrap().display(), registered.parent().unwrap().display());
+    assert_eq!(
+        note,
+        format!(
+            "kb: {here} holds an unregistered copy of the brain at {there}: reading works, writing is refused \
+             (`kb init` here registers it as its own)"
+        )
+    );
+    let refused = format!("{:#}", copy_note(&copy, central.path(), true).unwrap_err());
+    assert_eq!(
+        refused,
+        format!(
+            "{here} holds an unregistered copy of the brain at {there}, so kb won't write to it: run this from the \
+             registered folder (`cd {there}`), or `kb init` here to register this copy as its own brain"
+        )
+    );
+}
+
+#[test]
+fn a_brain_that_isnt_a_copy_is_left_alone() {
+    let (central, _code, _registered, copy) = copied();
+    // No card.
+    std::fs::remove_file(copy.join(projects::PROJECT_FILE)).unwrap();
+    assert_eq!(copy_note(&copy, central.path(), true).unwrap(), None);
+    // Another repository's card, or another project's.
+    let card = |project: &str, repo: Option<&str>| projects::RepoCard {
+        project: project.into(),
+        repo: repo.map(Into::into),
+        notes: String::new(),
+    };
+    for other in [card("shop", Some("web")), card("blog", None)] {
+        projects::write_repo_card(&copy, &other).unwrap();
+        assert_eq!(copy_note(&copy, central.path(), true).unwrap(), None);
+    }
+    // Registered itself: then it is its own.
+    projects::write_repo_card(&copy, &card("shop", None)).unwrap();
+    assert!(copy_note(&copy, central.path(), true).is_err());
+    projects::register(central.path(), "shop", &copy).unwrap();
+    assert_eq!(copy_note(&copy, central.path(), true).unwrap(), None);
+}

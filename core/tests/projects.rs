@@ -315,3 +315,26 @@ fn registering_a_repository_again_leaves_a_hand_edited_registry_as_it_is() {
     register(central.path(), "shop", &api).unwrap();
     assert_eq!(fs::read_to_string(central.path().join(REGISTRY_FILE)).unwrap(), text);
 }
+
+#[test]
+fn a_brain_whose_card_another_registered_folder_has_is_an_unregistered_copy() {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (api, copy) = (repo_dir(code.path(), "api"), repo_dir(code.path(), "copy"));
+    let card = RepoCard { project: "shop".into(), repo: Some("backend".into()), notes: "Notes.".into() };
+    write_repo_card(&api, &card).unwrap();
+    write_repo_card(&copy, &RepoCard { notes: "Changed here.".into(), ..card.clone() }).unwrap();
+    assert_eq!(unregistered_copy(&copy, central.path()), None, "nothing registered");
+    register(central.path(), "shop", &api).unwrap();
+    assert_eq!(unregistered_copy(&copy, central.path()), Some(api.clone()), "the notes don't tell them apart");
+    assert_eq!(unregistered_copy(&api, central.path()), None, "the registered one is no copy");
+
+    // The registered folder without its `.brain/`, or its card: nothing to be a copy of.
+    write_repo_card(&api, &RepoCard { repo: None, ..card.clone() }).unwrap();
+    assert_eq!(unregistered_copy(&copy, central.path()), None, "another repository's name");
+    write_repo_card(&api, &card).unwrap();
+    fs::remove_file(api.join(PROJECT_FILE)).unwrap();
+    assert_eq!(unregistered_copy(&copy, central.path()), None, "no card there");
+    write_repo_card(&api, &card).unwrap();
+    fs::remove_dir_all(&api).unwrap();
+    assert_eq!(unregistered_copy(&copy, central.path()), None, "gone");
+}

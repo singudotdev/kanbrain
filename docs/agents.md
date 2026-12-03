@@ -146,6 +146,16 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   picture changes (a service added, another storage), not after every change. With several repositories, this
   one's role too: `project notes -`. How to build, test and run this repository, and its code style, go in this
   file, outside this section: add them as you learn them.
+- People: a task assigned to a person is theirs: don't start, move or park it unless asked (commenting is fine).
+  `assign` and `unassign` only when asked. `comment ID --as NAME TEXT` relays what a named person said in the chat.
+- Waiting on a CI run or a release: `comment` what you wait for and `await ID URL` the run's page.
+- `list` hides archived tasks: when it shows nothing but you expect something, `list --archived`.
+- Before an `add`, `search WORDS --since 30d` (or `--status todo`, or `#tag`) finds recent or related work, archived
+  included, so you don't duplicate it. `--project NAME`, anywhere on the line, runs a command on another repository's
+  brain of the project (or `central`). `todo ID` puts a task you started back in the backlog.
+- When the user corrects how to work, write it in this repository's agent file (build, test, style) or as a note,
+  not only in the chat.
+- In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
 - Also: `show ID` (one entry in full), `describe ID TEXT`, `rename ID TITLE`, `tag ID +TAG -TAG` (add or remove
   tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project), `block ID BY…` (the
   task waits until they're done, and `context` lists it apart; `unblock` frees it); `-` reads text from stdin.

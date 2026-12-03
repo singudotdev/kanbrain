@@ -503,6 +503,24 @@ pub fn info(dir: &Path, central: Option<&Path>) -> Option<ProjectInfo> {
     Some(ProjectInfo { name, description, repo, notes, siblings })
 }
 
+/// The registered brain that the `.brain/` folder `dir` is a copy of, if it is one: `dir` is not itself registered in
+/// `central`, its card names a project and repository (as [`read_repo_card`] reads it) that another registered
+/// folder, one that still has its `.brain/`, has on its card too. A git worktree, a synced or copied folder and a
+/// second clone all look so, and nothing here tells them apart. A brain with no card, one registered anywhere, and one
+/// whose registered twin is gone or has no card are not copies.
+pub fn unregistered_copy(dir: &Path, central: &Path) -> Option<PathBuf> {
+    let card = read_repo_card(dir)?;
+    let repos = load(central).ok()?;
+    if repos.iter().any(|r| same_dir(&r.dir, dir)) {
+        return None;
+    }
+    repos
+        .into_iter()
+        .filter(|r| r.dir.is_dir())
+        .find(|r| read_repo_card(&r.dir).is_some_and(|other| other.project == card.project && other.repo == card.repo))
+        .map(|r| r.dir)
+}
+
 /// Whether two paths are the same folder, however they're written: a registered path may go through a
 /// symlink (`/var` is `/private/var` on macOS) or be typed by hand, and still name the folder opened.
 pub fn same_dir(a: &Path, b: &Path) -> bool {

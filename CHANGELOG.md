@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `kb` recognizes an unregistered copy of a brain (a git worktree, a synced or copied folder, a second clone: a `.brain/`
+  whose card names a repository that the central registry has at another folder, while this one isn't registered).
+  Reading there works and says so on stderr; every command that writes refuses, naming both folders and the two ways
+  out: run it from the registered folder, or `kb init` here to register the copy as its own brain. The hooks stay
+  silent in a copy.
+- The agent section `kb init` writes (refresh it with `kb init --all`) says what to do with people (a task assigned to
+  someone is theirs, `comment --as`, `assign` only when asked), with waits on CI or a release (`comment` what you wait
+  for, `await` its page), with archived tasks (`list --archived`), where a correction of how to work goes (the agent
+  file or a note), and that a copy of the brain refuses writes.
+
 ## [0.9.2] - 2026-12-04
 
 ### Added
