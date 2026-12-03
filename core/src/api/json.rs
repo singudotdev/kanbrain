@@ -228,6 +228,7 @@ impl<'a> EntryChange<'a> {
             Changed::Title { from, to } => ("title", Some(from.as_str()), Some(to.as_str()), none, none),
             Changed::Tags { added, removed } => ("tags", None, None, added.as_slice(), removed.as_slice()),
             Changed::Related { added, removed } => ("related", None, None, added.as_slice(), removed.as_slice()),
+            Changed::Assigned { added, removed } => ("assigned", None, None, added.as_slice(), removed.as_slice()),
             Changed::Description => ("description", None, None, none, none),
         };
         Self {

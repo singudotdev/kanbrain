@@ -439,31 +439,38 @@ impl Brain {
     }
 
     /// Assigns entry `id` to each of `names` (as typed), after the people it has, skipping those it has already,
-    /// whatever their case. Returns whether anyone was added.
+    /// whatever their case, and logs it. Returns whether anyone was added.
     pub fn assign(&mut self, id: u32, names: &[String]) -> Result<bool> {
         let index = self.index_of(id)?;
-        let task = &mut self.tasks[index];
-        let before = task.assigned.len();
+        let mut people = self.tasks[index].assigned.clone();
         for name in parse_names(&names.join(" ")) {
-            if !task.is_assigned_to(&name) {
-                task.assigned.push(name);
+            if !people.iter().any(|p| same_name(p, &name)) {
+                people.push(name);
             }
         }
-        let changed = task.assigned.len() != before;
-        if changed {
-            self.store.save(task)?;
-        }
-        Ok(changed)
+        self.save_assigned(index, &people)
     }
 
-    /// Takes each of `names` off entry `id`, whatever their case. Returns whether anyone was removed.
+    /// Takes each of `names` off entry `id`, whatever their case, and logs it. Returns whether anyone was removed.
     pub fn unassign(&mut self, id: u32, names: &[String]) -> Result<bool> {
         let index = self.index_of(id)?;
-        let task = &mut self.tasks[index];
-        let before = task.assigned.len();
         let gone = parse_names(&names.join(" "));
-        task.assigned.retain(|name| !gone.iter().any(|g| same_name(g, name)));
-        let changed = task.assigned.len() != before;
+        let mut people = self.tasks[index].assigned.clone();
+        people.retain(|name| !gone.iter().any(|g| same_name(g, name)));
+        self.save_assigned(index, &people)
+    }
+
+    /// Makes entry `id` assigned to exactly `names` (as typed, in that order), as the app's form saves them, and logs
+    /// who it got and lost. Returns whether anything changed.
+    pub fn set_assigned(&mut self, id: u32, names: &[String]) -> Result<bool> {
+        let index = self.index_of(id)?;
+        self.save_assigned(index, names)
+    }
+
+    /// Gives the entry at `index` the people `names`, saving it if they changed; returns whether they did.
+    fn save_assigned(&mut self, index: usize, names: &[String]) -> Result<bool> {
+        let (now, task) = (now(), &mut self.tasks[index]);
+        let changed = task.set_assigned(names, now, self.author);
         if changed {
             self.store.save(task)?;
         }

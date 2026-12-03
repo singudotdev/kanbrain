@@ -10,11 +10,11 @@ fn the_form_picks_a_new_tasks_column() {
     let Mode::Form(form) = &f.board.mode else { panic!("a column's + opens the form") };
     assert_eq!(form.status(), Some(Status::Parked), "with that column picked");
     f.type_text("picked");
-    for _ in 0..3 {
+    for _ in 0..4 {
         f.press(KeyCode::Tab);
     }
     let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
-    assert_eq!(form.field, Field::Status, "title, tags, related, then the column");
+    assert_eq!(form.field, Field::Status, "title, tags, people, related, then the column");
     f.press(KeyCode::Right);
     f.press(KeyCode::Right);
     f.press(KeyCode::Right);
@@ -224,7 +224,7 @@ fn the_form_picks_tags_from_its_list() {
     assert!(form(&f).0.is_empty(), "nothing to pick");
     f.press(KeyCode::Down);
     assert!(
-        matches!(&f.board.mode, Mode::Form(form) if form.field == Field::Links),
+        matches!(&f.board.mode, Mode::Form(form) if form.field == Field::People),
         "so down goes on to the next field"
     );
     f.press(KeyCode::BackTab);
@@ -358,10 +358,11 @@ fn the_form_relates_entries_from_a_searchable_list() {
     let mut f = Fixture::new(&["login bug", "export", "sso"]);
     f.press(KeyCode::Char('n'));
     f.type_text("hotfix");
-    f.press(KeyCode::Tab);
-    f.press(KeyCode::Tab);
+    for _ in 0..3 {
+        f.press(KeyCode::Tab);
+    }
     let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
-    assert_eq!(form.field, Field::Links, "title, tags, then related");
+    assert_eq!(form.field, Field::Links, "title, tags, people, then related");
     f.type_text("login");
     f.press(KeyCode::Enter);
     let Mode::Form(form) = &f.board.mode else { panic!("enter checks an entry, the form stays") };
@@ -377,8 +378,9 @@ fn the_form_relates_entries_from_a_searchable_list() {
     let Mode::Form(form) = &f.board.mode else { panic!("e edits") };
     assert_eq!(form.links, [k(1)]);
     f.board.unlink_in_form(k(1));
-    f.press(KeyCode::Tab);
-    f.press(KeyCode::Tab);
+    for _ in 0..3 {
+        f.press(KeyCode::Tab);
+    }
     f.type_text("sso");
     f.press(KeyCode::Enter);
     f.board.save_form();
@@ -530,4 +532,231 @@ fn a_new_note_isnt_started_whatever_column_the_form_was_opened_from() {
     f.type_text("Webhooks repeat");
     f.press(KeyCode::Enter);
     assert_eq!(f.board.message(), Some("created #1"), "no status to refuse");
+}
+
+/// The names the people field's list offers now.
+fn offered(f: &Fixture) -> Vec<(String, usize)> {
+    let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
+    f.board.form_people(form).1
+}
+
+/// The people the form's entry would be assigned to, as chips, and the one highlighted.
+fn held(f: &Fixture) -> (String, Option<String>) {
+    let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
+    (form.people.join(" "), form.person_sel.clone())
+}
+
+#[test]
+fn the_form_suggests_the_people_of_its_own_kind_containing_the_name_typed() {
+    use kanbrain_core::brain::NewEntry;
+    use kanbrain_core::model::Kind as EntryKind;
+    let mut f = Fixture::new(&["login bug", "slow page"]);
+    let brain = f.board.brain_mut(0);
+    brain.assign(1, &["Ana".into(), "bo".into()]).unwrap();
+    brain.assign(2, &["ANA".into()]).unwrap();
+    let note =
+        NewEntry { kind: EntryKind::Note, title: "card".into(), assigned: vec!["carl".into()], ..NewEntry::default() };
+    brain.add(note).unwrap();
+    f.press(KeyCode::Char('n'));
+    f.type_text("x");
+    let first_typed = offered(&f)[0].0.clone();
+    assert!(first_typed.eq_ignore_ascii_case("ana"), "one person, whatever the case, as first typed");
+    let owned = |people: &[(&str, usize)]| {
+        people
+            .iter()
+            .map(|&(p, n)| (if p == "Ana" { first_typed.clone() } else { p.to_string() }, n))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(&f), owned(&[("Ana", 2), ("bo", 1)]), "a task's, with how many tasks");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    f.type_text("@A");
+    assert_eq!(offered(&f), owned(&[("Ana", 2)]), "without @, whatever the case");
+    f.type_text("na, ");
+    assert_eq!(held(&f).0, "Ana", "a comma turns the name into a chip");
+    assert_eq!(offered(&f), owned(&[("bo", 1)]), "which isn't offered again");
+    f.press(KeyCode::Esc);
+    f.board.switch_tab(Tab::Notes);
+    f.press(KeyCode::Char('n'));
+    let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
+    assert_eq!(f.board.form_people(form), (EntryKind::Note, owned(&[("carl", 1)])), "a note's form offers a note's");
+}
+
+#[test]
+fn the_name_typed_filters_the_people_by_what_they_contain() {
+    let mut f = Fixture::new(&["login bug"]);
+    f.board.brain_mut(0).assign(1, &["Ana".into(), "bo".into(), "Hannah".into()]).unwrap();
+    f.press(KeyCode::Char('n'));
+    f.type_text("x");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    f.type_text("NA");
+    let names: Vec<String> = offered(&f).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["Ana", "Hannah"], "contained, whatever the case");
+}
+
+#[test]
+fn the_form_picks_people_from_its_list_with_the_keys_and_a_click() {
+    let mut f = Fixture::new(&["login bug", "slow page"]);
+    let brain = f.board.brain_mut(0);
+    brain.assign(1, &["Ana".into(), "bo".into()]).unwrap();
+    brain.assign(2, &["Bob".into(), "carl".into()]).unwrap();
+    f.press(KeyCode::Char('n'));
+    f.type_text("x");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    assert_eq!(held(&f), (String::new(), None), "nothing highlighted until a name is typed");
+    f.type_text("B");
+    assert_eq!(held(&f).1.as_deref(), Some("bo"), "the first starting with it, whatever the case");
+    f.press(KeyCode::Down);
+    assert_eq!(held(&f).1.as_deref(), Some("Bob"), "down moves on, the list sorted by lowercase name");
+    f.press(KeyCode::Down);
+    assert_eq!(held(&f).1.as_deref(), Some("Bob"), "and stops at the last");
+    f.press(KeyCode::Up);
+    f.press(KeyCode::Up);
+    assert_eq!(held(&f).1, None, "up off the first leaves the list");
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Enter);
+    assert_eq!(held(&f), ("bo".to_string(), None), "enter picks it, ready for the next");
+    f.board.choose_form_person("carl");
+    assert_eq!(held(&f).0, "bo carl", "a click picks one too");
+    f.board.choose_form_person("Zed");
+    assert_eq!(held(&f).0, "bo carl", "but not one the list doesn't hold");
+    f.type_text("Q");
+    assert!(offered(&f).is_empty(), "nothing to pick");
+    f.press(KeyCode::Down);
+    assert!(matches!(&f.board.mode, Mode::Form(form) if form.field == Field::Links), "so down goes on");
+    f.press(KeyCode::BackTab);
+    f.press(KeyCode::End);
+    f.press(KeyCode::Enter);
+    let task = f.board.brain(0).tasks.iter().find(|t| t.title == "x").expect("enter with nothing to pick saves");
+    assert_eq!(task.assigned, ["bo", "carl", "Q"], "the name typed too, as typed");
+}
+
+#[test]
+fn a_highlighted_person_gone_from_the_list_is_none_and_enter_saves() {
+    let mut f = Fixture::new(&["login bug"]);
+    f.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+    f.press(KeyCode::Char('n'));
+    f.type_text("x");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    f.type_text("an");
+    assert_eq!(held(&f).1.as_deref(), Some("Ana"));
+    let Mode::Form(form) = &mut f.board.mode else { panic!("the form is open") };
+    form.person_sel = Some("gone".into());
+    f.press(KeyCode::Enter);
+    let task = f.board.brain(0).tasks.iter().find(|t| t.title == "x").expect("saved");
+    assert_eq!(task.assigned, ["an"]);
+}
+
+#[test]
+fn pasting_or_cutting_in_the_people_field_chips_and_highlights_as_typing_does() {
+    let mut f = Fixture::new(&["login bug"]);
+    f.board.brain_mut(0).assign(1, &["Ana".into(), "bo".into()]).unwrap();
+    f.press(KeyCode::Char('n'));
+    f.type_text("x");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    f.board.paste("Al, an");
+    assert_eq!(held(&f), ("Al".to_string(), Some("Ana".to_string())), "before the comma a chip, after it highlighted");
+    f.board.select_all();
+    assert_eq!(f.board.cut().as_deref(), Some("an"));
+    assert_eq!(held(&f).1, None, "cut, nothing is typed");
+    f.board.paste("ana");
+    assert_eq!(held(&f).1, None, "a whole name pasted: enter saves it as typed");
+}
+
+#[test]
+fn a_person_picked_takes_the_place_of_the_one_typed_and_names_are_held_whatever_their_case() {
+    let mut form = Form::new(0, Kind::Task, Status::Todo, false);
+    form.go_to(Field::People);
+    form.person_input = LineInput::new("@An");
+    assert_eq!(form.typed_person(), "An", "without @, as typed");
+    form.put_person("Ana");
+    assert_eq!((form.people.as_slice(), form.person_input.text()), (["Ana".to_string()].as_slice(), ""));
+    form.person_input = LineInput::new("ANA");
+    assert!(form.typed_person_held(), "whatever the case");
+    form.put_person("ana");
+    assert_eq!(form.people, ["Ana"], "once");
+    form.person_input = LineInput::new("bo");
+    form.person_input.select_all();
+    assert_eq!(form.typed_person(), "", "selected text isn't a name being typed");
+    assert!(!form.typed_person_held());
+    form.person_input = LineInput::new("bo ana");
+    form.go_to(Field::Title);
+    assert_eq!(form.typed_person(), "", "nor in another field");
+    assert_eq!(form.people_to_save(), ["Ana", "bo"], "the chips, then what's typed, none twice");
+}
+
+#[test]
+fn editing_assigns_and_unassigns_people_and_logs_it() {
+    use kanbrain_core::model::Changed as Logged;
+    let mut f = Fixture::new(&["login bug"]);
+    // Assigned by another writer long ago, so the form's changes aren't taken in to its log.
+    let mut task = f.on_disk(1);
+    task.assigned = vec!["Ana".into(), "bo".into()];
+    Store::at(f.dir.path()).unwrap().save(&mut task).unwrap();
+    f.board.reload().unwrap();
+    f.press(KeyCode::Char('e'));
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
+    assert_eq!(form.people, ["Ana", "bo"], "each a chip");
+    f.board.unassign_in_form("ANA");
+    assert_eq!(held(&f).0, "bo", "its × takes it off, whatever the case");
+    f.type_text("carl");
+    f.press(KeyCode::Enter);
+    assert_eq!(f.board.message(), Some("#1 saved"));
+    let task = f.on_disk(1);
+    assert_eq!(task.assigned, ["bo", "carl"]);
+    let last = task.activity.last().expect("logged");
+    assert_eq!(last.change, Logged::Assigned { added: vec!["carl".into()], removed: vec!["Ana".into()] });
+    // Saved as it was: nothing written or said.
+    f.board.message = None;
+    f.press(KeyCode::Char('e'));
+    f.press(KeyCode::Enter);
+    assert_eq!(f.board.message(), None);
+    assert_eq!(f.on_disk(1).activity.len(), task.activity.len());
+}
+
+#[test]
+fn a_new_entry_is_created_with_its_people() {
+    let mut f = Fixture::new(&[]);
+    f.press(KeyCode::Char('n'));
+    f.type_text("Fix");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    f.type_text("ana, bo");
+    f.press(KeyCode::Enter);
+    assert_eq!(f.on_disk(1).assigned, ["ana", "bo"]);
+}
+
+#[test]
+fn people_changed_by_kb_while_the_form_is_open_are_kept_and_noticed() {
+    let mut f = Fixture::new(&["login bug"]);
+    f.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+    f.press(KeyCode::Char('e'));
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    f.type_text("bo");
+    // `kb assign 1 carl`, from another process.
+    let mut task = f.on_disk(1);
+    task.assigned.push("carl".into());
+    Store::at(f.dir.path()).unwrap().save(&mut task).unwrap();
+    f.board.reload().unwrap();
+    let Mode::Form(form) = &f.board.mode else { panic!("the form stays open") };
+    assert!(form.changed_on_disk, "the title says so");
+    f.press(KeyCode::Enter);
+    assert_eq!(f.on_disk(1).assigned, ["Ana", "bo", "carl"], "the form's, and what it added kept");
+}
+
+#[test]
+fn splitting_the_people_typed_keeps_the_cursor_where_it_was_in_what_follows() {
+    let mut form = Form::new(0, Kind::Task, Status::Todo, false);
+    form.go_to(Field::People);
+    form.person_input = LineInput::new("ana, bo");
+    form.split_people();
+    assert_eq!((form.people.as_slice(), form.person_input.text()), (["ana".to_string()].as_slice(), "bo"));
+    assert_eq!(form.person_input.cursor(), 2, "at the end of what's left, as it was in the whole");
 }

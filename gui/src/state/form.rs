@@ -7,7 +7,7 @@ use super::{
 use crate::text::editor::LineInput;
 use anyhow::Result;
 use kanbrain_core::brain::NewEntry;
-use kanbrain_core::model::{Kind, Status, Task};
+use kanbrain_core::model::{Kind, Status, Task, same_name};
 
 impl Board {
     /// The kind of entry the form makes or changes, and the tags entries of that kind already use in
@@ -32,6 +32,46 @@ impl Board {
         (kind, tags)
     }
 
+    /// The people already assigned something of the form's kind in its brain, each with how many entries of that kind
+    /// they have, as first typed, to pick from: those the field holds as chips are left out, and while a name is
+    /// typed, only those containing it (whatever the case), as the tags' list filters.
+    pub fn form_people(&self, form: &Form) -> (Kind, Vec<(String, usize)>) {
+        let (src, kind) = match form.target {
+            FormTarget::New(src, kind, _) => (src, kind),
+            FormTarget::Edit(key) => (key.src, self.task(key).map_or(Kind::Task, |t| t.kind)),
+        };
+        let typed = form.typed_person().to_lowercase();
+        let people = self.sources[src]
+            .index()
+            .people()
+            .iter()
+            .map(|(lower, (name, uses))| (lower, name, uses[kind.position()]))
+            .filter(|&(lower, name, n)| {
+                n > 0 && lower.contains(typed.as_str()) && !form.people.iter().any(|held| same_name(held, name))
+            })
+            .map(|(_, name, n)| (name.clone(), n))
+            .collect();
+        (kind, people)
+    }
+
+    /// Puts `name`, clicked in the people field's list, in place of the name being typed; by name, as
+    /// [`choose_form_tag`](Self::choose_form_tag).
+    pub fn choose_form_person(&mut self, name: &str) {
+        let Mode::Form(form) = &self.mode else { return };
+        if !self.form_people(form).1.iter().any(|(listed, _)| listed == name) {
+            return;
+        }
+        let Mode::Form(form) = &mut self.mode else { return };
+        form.put_person(name);
+    }
+
+    /// Takes `name` off the form's entry, from the × on its chip.
+    pub fn unassign_in_form(&mut self, name: &str) {
+        if let Mode::Form(form) = &mut self.mode {
+            form.people.retain(|held| !same_name(held, name));
+        }
+    }
+
     /// Puts `tag`, clicked in the tags field's list, in place of the tag being typed. By name: catching up before the
     /// click acts may move its row, or take it out of the list, and then it's left alone.
     pub fn choose_form_tag(&mut self, tag: &str) {
@@ -43,7 +83,7 @@ impl Board {
         form.put_tag(tag);
     }
 
-    /// What `kb` changed, since the edit form opened, of its entry's title, tags, related entries and status, said for
+    /// What `kb` changed, since the edit form opened, of its entry's title, tags, people, related entries and status, said for
     /// the status bar; `None` if nothing, or on a new entry's form.
     pub(super) fn form_changed_on_disk(&self, form: &Form) -> Option<String> {
         self.form_changed_but(form, None)
@@ -59,6 +99,7 @@ impl Board {
         let fields = [
             (now.title != opened.title, Changed::Title),
             (now.tags != opened.tags, Changed::Tags),
+            (now.assigned != opened.people, Changed::People),
             (relinked, Changed::Related),
             (now.status != opened.status, Changed::Status),
         ];
@@ -87,7 +128,10 @@ impl Board {
         }
         let tags = form.tags_to_save();
         match form.target {
-            FormTarget::New(src, kind, status) => self.create(src, kind, title, tags, form.links, status),
+            FormTarget::New(src, kind, status) => {
+                let fresh = Fresh { title, tags, people: form.people_to_save(), links: form.links };
+                self.create(src, kind, fresh, status);
+            }
             FormTarget::Edit(key) => {
                 // A save that stops, after the agent's question was answered, asks it again with the note typed.
                 if let Telling::Tell(note) = &telling {
@@ -119,44 +163,56 @@ impl Board {
                     self.mode = Mode::Form(form);
                     return;
                 }
-                let related = self.related_keys(key);
-                // Only what was changed in the form, over the entry as it is now: `kb` may have changed it since.
-                let (title, tags, links) = match (&form.opened, self.task(key)) {
-                    (Some(opened), Some(now)) => (
-                        if title == opened.title { now.title.clone() } else { title },
-                        merged(&opened.tags, &tags, &now.tags),
-                        merged(&opened.links, &form.links, &related),
-                    ),
-                    _ => (title, tags, form.links.clone()),
-                };
-                // Saved as it was, it's no change, as in the editors: nothing written, nothing said.
-                let same_links = related.len() == links.len() && related.iter().all(|k| links.contains(k));
-                let (same_title, same_tags) =
-                    self.task(key).map_or((false, false), |t| (t.title == title, t.tags == tags));
-                if same_title && same_tags && same_links {
-                    return;
-                }
-                if self.asks_to_tell(key, &telling) {
-                    return self.ask_to_tell(Pending::Form(form));
-                }
-                let result = self.brain_mut(key.src).update(key.id, &title, tags);
-                let saved = result.is_ok();
-                self.report_error(result);
-                let result = self.relate_only(key, &links);
-                let related = result.is_ok();
-                self.report_error(result);
-                // As every other edit says it was saved.
-                if saved && related {
-                    let said = format!("{} saved", self.entry_name(key));
-                    let fields =
-                        [(!same_title, Changed::Title), (!same_tags, Changed::Tags), (!same_links, Changed::Related)];
-                    match (telling, listed(&fields)) {
-                        (Telling::Tell(note), Some(changed)) => {
-                            self.tell_agent(key, &format!("the {changed}"), &note, &said);
-                        }
-                        _ => self.notify(said),
-                    }
-                }
+                self.save_form_edit(key, form, title, telling);
+            }
+        }
+    }
+
+    /// Saves an edit form: only what was changed in it, over the entry as it is now (`kb` may have changed it since),
+    /// said as every other edit says it was saved.
+    fn save_form_edit(&mut self, key: Key, form: Box<Form>, title: String, telling: Telling) {
+        let (tags, people) = (form.tags_to_save(), form.people_to_save());
+        let related = self.related_keys(key);
+        let (title, tags, people, links) = match (&form.opened, self.task(key)) {
+            (Some(opened), Some(now)) => (
+                if title == opened.title { now.title.clone() } else { title },
+                merged(&opened.tags, &tags, &now.tags),
+                merged(&opened.people, &people, &now.assigned),
+                merged(&opened.links, &form.links, &related),
+            ),
+            _ => (title, tags, people, form.links.clone()),
+        };
+        // Saved as it was, it's no change, as in the editors: nothing written, nothing said.
+        let same_links = related.len() == links.len() && related.iter().all(|k| links.contains(k));
+        let task = self.task(key);
+        let (same_title, same_tags) = task.map_or((false, false), |t| (t.title == title, t.tags == tags));
+        let same_people = task.is_some_and(|t| t.assigned == people);
+        if same_title && same_tags && same_people && same_links {
+            return;
+        }
+        if self.asks_to_tell(key, &telling) {
+            return self.ask_to_tell(Pending::Form(form));
+        }
+        let result = self.brain_mut(key.src).update(key.id, &title, tags);
+        let saved = result.is_ok();
+        self.report_error(result);
+        let result = self.brain_mut(key.src).set_assigned(key.id, &people).map(drop);
+        let assigned = result.is_ok();
+        self.report_error(result);
+        let result = self.relate_only(key, &links);
+        let related = result.is_ok();
+        self.report_error(result);
+        if saved && assigned && related {
+            let said = format!("{} saved", self.entry_name(key));
+            let fields = [
+                (!same_title, Changed::Title),
+                (!same_tags, Changed::Tags),
+                (!same_people, Changed::People),
+                (!same_links, Changed::Related),
+            ];
+            match (telling, listed(&fields)) {
+                (Telling::Tell(note), Some(changed)) => self.tell_agent(key, &format!("the {changed}"), &note, &said),
+                _ => self.notify(said),
             }
         }
     }
@@ -251,11 +307,12 @@ impl Board {
 
     /// Creates an entry in the brain at `src`, related to `links` (there, or in the project's other
     /// repositories), puts a task in `status`, and selects it.
-    fn create(&mut self, src: usize, kind: Kind, title: String, tags: Vec<String>, links: Vec<Key>, status: Status) {
+    fn create(&mut self, src: usize, kind: Kind, fresh: Fresh, status: Status) {
+        let Fresh { title, tags, people, links } = fresh;
         let (here, elsewhere): (Vec<Key>, Vec<Key>) = links.into_iter().partition(|k| k.src == src);
         let links = here.into_iter().map(|k| k.id).collect();
         let repo_links = elsewhere.into_iter().map(|k| self.repo_link(k)).collect();
-        let new = NewEntry { kind, title, tags, links, repo_links, ..NewEntry::default() };
+        let new = NewEntry { kind, title, tags, assigned: people, links, repo_links, ..NewEntry::default() };
         let id = match self.brain_mut(src).add(new) {
             Ok(id) => id,
             Err(e) => return self.notify_error(&e),
@@ -289,9 +346,22 @@ impl Board {
         if title.is_empty() {
             return;
         }
-        self.create(add.src, Kind::Task, title, Vec::new(), Vec::new(), add.status);
+        self.create(add.src, Kind::Task, Fresh { title, ..Fresh::default() }, add.status);
         self.mode = Mode::QuickAdd(QuickAdd { src: add.src, status: add.status, title: LineInput::default() });
     }
+}
+
+/// What a new entry starts with, besides its kind and column.
+#[derive(Default)]
+struct Fresh {
+    /// Its title.
+    title: String,
+    /// Its tags.
+    tags: Vec<String>,
+    /// The people it's assigned to.
+    people: Vec<String>,
+    /// The entries it's related to.
+    links: Vec<Key>,
 }
 
 /// A list the form edited, merged with the changes made to it elsewhere since the form `opened` it: the form's

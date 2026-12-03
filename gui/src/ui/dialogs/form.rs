@@ -1,4 +1,4 @@
-//! The new / edit form: the project a new entry goes in, its title and tags, related entries and column.
+//! The new / edit form: the project a new entry goes in, its title, tags and people, related entries and column.
 
 use super::{DIALOG_WIDTH, check, dialog, labeled, list_box, titled};
 use crate::state::{Board, COLUMNS, Field, Form, FormTarget, Picker};
@@ -8,7 +8,7 @@ use crate::ui::drawer::who;
 use crate::ui::dropdown::{list, row};
 use crate::ui::pointer::TextBox;
 use crate::ui::theme::{self, ACCENT, BORDER};
-use crate::ui::widgets::{self, Kind, button, dim, dim_small, entry_pill, tag_chip, text_field};
+use crate::ui::widgets::{self, Kind, button, dim, dim_small, entry_pill, person_chip, tag_chip, text_field};
 use crate::ui::{BrainView, Scrolls, action, truncate, when};
 use gpui::{ClickEvent, Context, Div, ElementId, FontWeight, ScrollHandle, Stateful, div, prelude::*, px, rgb};
 use kanbrain_core::model::{Changed, Status, counted};
@@ -50,6 +50,16 @@ pub(super) fn draw(board: &Board, form: &Form, scroll: &Scrolls, follow: bool, c
             ),
         ))
         .child(dim_small("A comma or space adds the tag typed; its × takes it off. Tab switches fields."))
+        .child(labeled(
+            "People",
+            people_field(
+                board,
+                form,
+                field(Field::People, &form.person_input, TextBox::People, "e.g. ana, bo", cx),
+                (&scroll.form_people, follow),
+                cx,
+            ),
+        ))
         .child(labeled(
             "Related",
             related_field(
@@ -212,6 +222,66 @@ fn tags_field(
     };
     let sel = form.tag_sel.as_ref().and_then(|sel| tags.iter().position(|(tag, _)| tag == sel)).unwrap_or(0);
     let list = list("tag-options", tags.len(), sel, FORM_LINK_ROWS, scroll, follow, draw);
+    field.child(list_box(list).text_size(px(13.)))
+}
+
+/// The people field: the people held, each a round chip with ×, then the box to type a name; while it has the keys,
+/// the people already assigned entries of the form's kind in its brain drop down below it, those held left out and
+/// filtered by the name typed, to pick with a click or `↓` and `enter`; or a line saying the name typed is a new one.
+fn people_field(
+    board: &Board,
+    form: &Form,
+    input: Stateful<Div>,
+    (scroll, follow): (&ScrollHandle, bool),
+    cx: &mut Context<BrainView>,
+) -> Div {
+    let chips = form.people.iter().map(|name| {
+        let gone = name.clone();
+        let x = div()
+            .id(ElementId::Name(format!("unassign {name}").into()))
+            .cursor_pointer()
+            .opacity(0.7)
+            .hover(|s| s.opacity(1.))
+            .debug_selector(|| format!("unassign {gone}"))
+            .on_click(cx.listener({
+                let gone = name.clone();
+                move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.unassign_in_form(&gone))
+            }))
+            .child("×");
+        let selector = format!("form person {name}");
+        person_chip(format!("@{name}")).flex().items_center().gap_1().debug_selector(|| selector).child(x)
+    });
+    let field = div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .when(!form.people.is_empty(), |d| d.child(div().flex().flex_wrap().gap_1().children(chips)))
+        .child(input);
+    if form.field != Field::People {
+        return field;
+    }
+    let (kind, people) = board.form_people(form);
+    let typed = form.typed_person();
+    let field = field.when(form.typed_person_held(), |d| {
+        d.child(dim_small(format!("@{typed} is on it already.")).debug_selector(|| "held person".into()))
+    });
+    if people.is_empty() {
+        return field.when(!typed.is_empty() && !form.typed_person_held(), |d| {
+            let says = format!("Nobody assigned {}s matches {typed}: it'll be a new name.", kind.as_str());
+            d.child(dim_small(says).debug_selector(|| "new person".into()))
+        });
+    }
+    let (one, many) = (kind.as_str(), format!("{}s", kind.as_str()));
+    let draw = |index: usize| {
+        let (name, uses) = &people[index];
+        let chosen = name.clone();
+        row(("person-option", index), format!("person option {index}"), form.person_sel.as_ref() == Some(name), true)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.choose_form_person(&chosen))))
+            .child(person_chip(format!("@{name}")))
+            .child(dim_small(counted(*uses, one, &many)))
+    };
+    let sel = form.person_sel.as_ref().and_then(|sel| people.iter().position(|(name, _)| name == sel)).unwrap_or(0);
+    let list = list("person-options", people.len(), sel, FORM_LINK_ROWS, scroll, follow, draw);
     field.child(list_box(list).text_size(px(13.)))
 }
 

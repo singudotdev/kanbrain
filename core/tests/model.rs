@@ -210,6 +210,11 @@ fn a_change_says_what_it_did() {
             "related it to #5, shop-api#3 and unrelated it from #9",
         ),
         (Changed::Related { added: vec![], removed: words(&["9"]) }, "unrelated it from #9"),
+        (
+            Changed::Assigned { added: words(&["Ana", "bo"]), removed: words(&["al"]) },
+            "assigned it to @Ana, @bo and unassigned it from @al",
+        ),
+        (Changed::Assigned { added: vec![], removed: words(&["al"]) }, "unassigned it from @al"),
     ];
     for (change, text) in said {
         assert_eq!(change.said(), text);
@@ -364,4 +369,33 @@ fn an_at_term_matches_the_start_of_a_name_assigned_whatever_the_case() {
     assert_eq!(task.term_weight("@bo"), IN_TAG);
     assert_eq!(task.term_weight("@x"), 0);
     assert!(!Task::new(2, "Plain".into(), now()).matches("@"), "nobody is assigned");
+}
+
+#[test]
+fn people_are_set_and_logged_as_who_it_got_and_lost() {
+    let t0 = parse_ts("2026-10-16 10:00").unwrap();
+    let words = |w: &[&str]| w.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let mut task = Task::new(1, "A".into(), t0);
+    assert!(!task.set_assigned(&[], t0, Author::Human), "nobody to nobody");
+    assert!(task.set_assigned(&words(&["Ana", "ana", "bo"]), t0, Author::Human));
+    assert_eq!(task.assigned, ["Ana", "bo"], "as typed, once");
+    assert!(!task.set_assigned(&words(&["Ana", "bo"]), t0, Author::Human), "as it is");
+    let t1 = t0 + SignedDuration::from_mins(1);
+    assert!(task.set_assigned(&words(&["BO", "carl"]), t1, Author::Agent));
+    assert_eq!(task.assigned, ["BO", "carl"]);
+    assert!(task.set_assigned(&words(&["carl", "BO"]), t1, Author::Agent), "the order is a change, which logs nothing");
+    let change = |added: &[&str], removed: &[&str]| Changed::Assigned { added: words(added), removed: words(removed) };
+    assert_eq!(
+        task.activity,
+        [
+            Activity::new(t0, Author::Human, change(&["Ana", "bo"], &[])),
+            Activity::new(t1, Author::Agent, change(&["carl"], &["Ana"])),
+        ],
+        "a name in another case is neither added nor removed"
+    );
+    // The same author in the same second: a person assigned and taken off again is no change.
+    task.set_assigned(&words(&["carl", "BO", "dan"]), t1, Author::Agent);
+    task.set_assigned(&words(&["carl", "BO"]), t1, Author::Agent);
+    assert_eq!(task.activity.len(), 2);
+    assert_eq!(task.activity[1].change, change(&["carl"], &["Ana"]));
 }

@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The kanban app edits people: the new and edit forms have a **People** field after the tags, with each person as a
+  chip with × and the people already assigned in that brain to pick from, filtered by what's typed.
+- A change of people is recorded in the entry's activity (`assigned it to @ana`, `unassigned it from @bo`), by `kb
+  assign`, `kb unassign` and the app alike: it's a new `assigned` item in `## Activity` (and `"changed": "assigned"` in
+  `--json`). Versions before this one keep it as an activity line they can't read, so the data format keeps its
+  version, and files written by 0.9.0 and 0.8.0 read as before. `kanbrain-core` gains `Changed::Assigned`,
+  `Task::set_assigned` and `Brain::set_assigned`; `Brain::assign` and `Brain::unassign` now log their change.
+
 ### Changed
 
 - The kanban app draws a project's description and a repository's role as formatted markdown in the top bar, as it

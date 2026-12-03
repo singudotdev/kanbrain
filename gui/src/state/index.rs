@@ -96,6 +96,12 @@ impl Index {
         &self.tags
     }
 
+    /// Every person something is assigned to, by lowercase name, each as first typed with how many tasks, notes and
+    /// decisions they have (in `Kind::ALL` order).
+    pub fn people(&self) -> &People {
+        &self.people
+    }
+
     /// The ids of the entries related to the one with this id, as `Brain::related` lists them.
     pub fn related(&self, id: u32) -> &[u32] {
         self.related.get(&id).map_or(&[], Vec::as_slice)

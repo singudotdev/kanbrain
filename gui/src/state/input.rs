@@ -385,6 +385,10 @@ impl Board {
             self.mode = Mode::Form(form);
             return;
         }
+        if form.field == Field::People && self.key_form_people(&mut form, key) {
+            self.mode = Mode::Form(form);
+            return;
+        }
         let links = form.field == Field::Links;
         let picking = form.field == Field::Status;
         match key.code {
@@ -426,9 +430,8 @@ impl Board {
             _ => {
                 let changed = form.active_mut().is_some_and(|input| input.on_key(key));
                 // Not as the cursor merely moves.
-                if changed && form.field == Field::Tags {
-                    form.split_tags();
-                    form.tag_sel = self.tag_highlight(&form);
+                if changed {
+                    self.sort_out_typed(&mut form);
                 }
                 self.mode = Mode::Form(form);
             }
@@ -445,18 +448,42 @@ impl Board {
         partial.then(|| tags.into_iter().map(|(tag, _)| tag).find(|tag| tag.starts_with(typed.as_str()))).flatten()
     }
 
-    /// After the tags field's text changed other than by a key (pasted, cut): the tags before a separator become
-    /// chips and its list's highlight follows, as typing it would.
+    /// What the people field's list highlights for what's typed, as [`tag_highlight`](Self::tag_highlight) does for
+    /// tags: the first name starting with the one being typed (whatever the case), unless it's held or whole.
+    fn person_highlight(&self, form: &Form) -> Option<String> {
+        let typed = form.typed_person().to_lowercase();
+        let people = self.form_people(form).1;
+        let whole = people.iter().any(|(name, _)| name.to_lowercase() == typed);
+        let partial = !typed.is_empty() && !form.typed_person_held() && !whole;
+        partial
+            .then(|| people.into_iter().map(|(name, _)| name).find(|name| name.to_lowercase().starts_with(&typed)))
+            .flatten()
+    }
+
+    /// After the text of the tags or people field changed: what's before a separator becomes chips and the field's
+    /// list highlights what the rest starts, as typing it would.
+    fn sort_out_typed(&self, form: &mut Form) {
+        match form.field {
+            Field::Tags => {
+                form.split_tags();
+                form.tag_sel = self.tag_highlight(form);
+            }
+            Field::People => {
+                form.split_people();
+                form.person_sel = self.person_highlight(form);
+            }
+            _ => {}
+        }
+    }
+
+    /// After a field's text changed other than by a key (pasted, cut), as typing it would.
     fn retag(&mut self) {
-        let Mode::Form(form) = &mut self.mode else { return };
-        if form.field != Field::Tags {
+        if !matches!(self.mode, Mode::Form(_)) {
             return;
         }
-        form.split_tags();
-        let Mode::Form(form) = &self.mode else { return };
-        let sel = self.tag_highlight(form);
-        if let Mode::Form(form) = &mut self.mode {
-            form.tag_sel = sel;
+        if let Mode::Form(mut form) = std::mem::replace(&mut self.mode, Mode::Normal) {
+            self.sort_out_typed(&mut form);
+            self.mode = Mode::Form(form);
         }
     }
 
@@ -479,6 +506,26 @@ impl Board {
             _ => return false,
         };
         form.tag_sel = at.map(|at| tags.swap_remove(at).0);
+        true
+    }
+
+    /// The people field's list, as [`key_form_tags`](Self::key_form_tags) is the tags': `↓` and `↑` move its
+    /// highlight, `enter` picks the highlighted name. Returns whether the list took `key`.
+    fn key_form_people(&mut self, form: &mut Form, key: KeyEvent) -> bool {
+        let (_, mut people) = self.form_people(form);
+        let sel = form.person_sel.as_ref().and_then(|sel| people.iter().position(|(name, _)| name == sel));
+        let at = match (key.code, sel) {
+            (_, _) if people.is_empty() => return false,
+            (KeyCode::Down, None) => Some(0),
+            (KeyCode::Down, Some(sel)) => Some((sel + 1).min(people.len() - 1)),
+            (KeyCode::Up, Some(sel)) => sel.checked_sub(1),
+            (KeyCode::Enter, Some(sel)) => {
+                form.put_person(&people[sel].0);
+                return true;
+            }
+            _ => return false,
+        };
+        form.person_sel = at.map(|at| people.swap_remove(at).0);
         true
     }
 

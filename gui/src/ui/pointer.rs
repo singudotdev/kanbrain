@@ -22,6 +22,8 @@ pub enum TextBox {
     Title,
     /// The form's tags field.
     Tags,
+    /// The form's people field.
+    People,
     /// The form's related field: the search box of its dropdown.
     Links,
     /// The form's project field: the search box of its dropdown.
@@ -59,6 +61,7 @@ impl TextBox {
             Self::Search => "search",
             Self::Title => "title",
             Self::Tags => "tags",
+            Self::People => "people",
             Self::Links => "links",
             Self::Project => "project",
             Self::QuickAdd => "quick-add",
@@ -230,6 +233,7 @@ fn focus(this: &mut BrainView, which: TextBox) {
         TextBox::Search => this.board.focus_search(),
         TextBox::Title => this.board.focus_field(Field::Title),
         TextBox::Tags => this.board.focus_field(Field::Tags),
+        TextBox::People => this.board.focus_field(Field::People),
         TextBox::Links => this.board.focus_field(Field::Links),
         TextBox::Project => this.board.focus_field(Field::Project),
         TextBox::QuickAdd

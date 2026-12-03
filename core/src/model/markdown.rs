@@ -173,6 +173,7 @@ impl Task {
                 Changed::Title { from, to } => writeln!(out, "title{by}\n  - from: {from}\n  - to: {to}")?,
                 Changed::Tags { added, removed } => writeln!(out, "tags{by}: {}", signed(added, removed))?,
                 Changed::Related { added, removed } => writeln!(out, "related{by}: {}", signed(added, removed))?,
+                Changed::Assigned { added, removed } => writeln!(out, "assigned{by}: {}", signed(added, removed))?,
                 Changed::Description => writeln!(out, "description{by}")?,
             }
         }
@@ -663,6 +664,10 @@ fn activity_item(item: &str) -> Option<Activity> {
         ("related", Some(words)) => {
             let (added, removed) = signed_words(words)?;
             Changed::Related { added, removed }
+        }
+        ("assigned", Some(words)) => {
+            let (added, removed) = signed_words(words)?;
+            Changed::Assigned { added, removed }
         }
         ("description", None) => Changed::Description,
         _ => return None,
