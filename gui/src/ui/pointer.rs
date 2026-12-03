@@ -50,6 +50,8 @@ pub enum TextBox {
     Editor,
     /// The note for the agent, when a save tells it.
     TellNote,
+    /// The person a new comment speaks for.
+    CommentAs,
     /// Text shown, not typed into: which one is the board's to say (see [`crate::state::Board::shown_in`]).
     Shown,
 }
@@ -73,6 +75,7 @@ impl TextBox {
             Self::PaletteSearch => "palette-search",
             Self::ProjectName => "project-name",
             Self::TellNote => "tell-note",
+            Self::CommentAs => "comment-as",
             Self::ManageName => "manage-name",
             Self::Editor => "editor",
             Self::Shown => "shown",
@@ -246,8 +249,9 @@ fn focus(this: &mut BrainView, which: TextBox) {
         | TextBox::ProjectName
         | TextBox::ManageName
         | TextBox::TellNote
-        | TextBox::Editor
         | TextBox::Shown => {}
+        TextBox::CommentAs => this.board.focus_comment_as(true),
+        TextBox::Editor => this.board.focus_comment_as(false),
     }
 }
 

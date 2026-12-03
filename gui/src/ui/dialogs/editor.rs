@@ -1,12 +1,12 @@
 //! The multi-line editor for a description, a comment or a project's text.
 
 use super::{dialog, titled};
-use crate::state::{Board, Edit, Target};
+use crate::state::{Board, By, Edit, Target};
 use crate::text::event::KeyCode;
 use crate::ui::caret::caret;
 use crate::ui::pointer::{Hit, TextBox, pointable};
 use crate::ui::theme::{self, ACCENT};
-use crate::ui::widgets::{Kind, button, dim_small, tooltip};
+use crate::ui::widgets::{Kind, button, dim_small, person_chip, text_field, tooltip};
 use crate::ui::{BrainView, action, byte_at, edited, when};
 use gpui::{ClickEvent, Context, Div, ScrollHandle, div, prelude::*, px, relative, rgb};
 
@@ -25,20 +25,7 @@ pub(super) fn draw(
         return super::merge::draw(board, edit, merge, (EDITOR_WIDTH, scroll), follow, cx);
     }
     let name = edited_name(board, edit.target);
-    let what = match edit.target {
-        Target::Description(_) => "Description".to_string(),
-        Target::NewComment(_) if board.answers(edit.target) => "Answer".to_string(),
-        Target::NewComment(_) => "New comment".to_string(),
-        Target::Reject(_) => "Why it's rejected".to_string(),
-        Target::Accept(_) => "Accepted, with a comment".to_string(),
-        // As it opened: another may be at its index now.
-        Target::Comment(_, index) => edit
-            .comments
-            .get(index)
-            .map_or_else(|| "Comment".to_string(), |c| format!("Comment of {}", when(c.created))),
-        Target::Project(_) => "Project description".to_string(),
-        Target::RepoNotes(_) => "This repository's role".to_string(),
-    };
+    let what = what(board, edit);
     let changed = board.changed(edit);
 
     // Long lines wrap; the cursor's line is kept in view while typing.
@@ -46,6 +33,7 @@ pub(super) fn draw(
     if follow {
         scroll.scroll_to_item(row);
     }
+    let as_typing = edit.by.as_ref().is_some_and(|by| by.typing);
     let selection = edit.editor.selection();
     let mut lines = Vec::with_capacity(edit.editor.lines().len());
     let mut hits = Vec::with_capacity(lines.capacity());
@@ -56,12 +44,13 @@ pub(super) fn draw(
             (r1..=r2).contains(&index).then_some((if index == r1 { c1 } else { 0 }, if index == r2 { c2 } else { len }))
         });
         let text = edited(line, selected).render();
-        let cursor = (index == row).then(|| caret(&text, byte_at(line, col), None));
+        let cursor = shows_caret(index, row, as_typing).then(|| caret(&text, byte_at(line, col), None));
         hits.push(Hit::new(&text, line.chars().count()));
         lines.push(div().child(text).children(cursor));
     }
     let text = div()
         .id(TextBox::Editor.id())
+        .debug_selector(|| TextBox::Editor.id().to_string())
         .flex_1()
         .min_h(px(160.))
         .overflow_y_scroll()
@@ -75,13 +64,23 @@ pub(super) fn draw(
         .text_size(px(13.))
         .children(lines);
     let text = pointable(text, TextBox::Editor, hits, cx);
-    let content = div().flex_1().min_h_0().flex().flex_col().gap_2().child(dim_small(name)).child(text).child(
-        dim_small(if changed {
-            "Markdown is fine. Esc or Ctrl+Enter saves and closes; Ctrl+D discards the changes."
-        } else {
-            "Markdown is fine. Esc closes."
-        }),
-    );
+    let hint = match (changed, edit.by.is_some()) {
+        (true, true) => {
+            "Markdown is fine. Esc or Ctrl+Enter saves and closes; Ctrl+D discards; Ctrl+P writes it as someone."
+        }
+        (true, false) => "Markdown is fine. Esc or Ctrl+Enter saves and closes; Ctrl+D discards the changes.",
+        (false, _) => "Markdown is fine. Esc closes.",
+    };
+    let content = div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(dim_small(name))
+        .child(text)
+        .children(edit.by.as_ref().map(|by| comment_as(board, edit, by, cx)))
+        .child(dim_small(hint));
     // Until something's typed there's nothing to save, and the button says so: as "Save", closing an answer
     // never written read as sending it.
     let buttons = if changed {
@@ -104,6 +103,32 @@ pub(super) fn draw(
     dialog(title(what, changed, edit.changed_on_disk), content, buttons).w(px(EDITOR_WIDTH)).h(relative(0.8))
 }
 
+/// Whether a line of the text draws the cursor: it's the cursor's line, and the text has the keys, not the "as" box.
+pub(super) fn shows_caret(line: usize, cursor_line: usize, as_typing: bool) -> bool {
+    line == cursor_line && !as_typing
+}
+
+/// What the editor is for, as its title says.
+pub(super) fn what(board: &Board, edit: &Edit) -> String {
+    match edit.target {
+        Target::Description(_) => "Description".to_string(),
+        Target::NewComment(_) if board.answers(edit.target) => "Answer".to_string(),
+        Target::NewComment(_) => "New comment".to_string(),
+        Target::Reject(_) => "Why it's rejected".to_string(),
+        Target::Accept(_) => "Accepted, with a comment".to_string(),
+        // As it opened: another may be at its index now.
+        Target::Comment(_, index) => edit.comments.get(index).map_or_else(
+            || "Comment".to_string(),
+            |c| match &c.by {
+                Some(by) => format!("Comment of {} as {by}", when(c.created)),
+                None => format!("Comment of {}", when(c.created)),
+            },
+        ),
+        Target::Project(_) => "Project description".to_string(),
+        Target::RepoNotes(_) => "This repository's role".to_string(),
+    }
+}
+
 /// The editor's title: what it edits, the mark that `kb` changed it, then the dot for unsaved changes, kept last as
 /// the one that comes and goes while typing.
 pub(super) fn title(what: String, modified: bool, changed_on_disk: bool) -> String {
@@ -123,4 +148,24 @@ pub(super) fn edited_name(board: &Board, target: Target) -> String {
             .map(|(key, t)| format!("{} {}", board.entry_name(key), t.title)),
     }
     .unwrap_or_default()
+}
+
+/// The "as" row of a new comment: the box to type the person it speaks for, and, while it has the keys, the people to
+/// pick from, each a chip, the highlighted one marked.
+fn comment_as(board: &Board, edit: &Edit, by: &By, cx: &mut Context<BrainView>) -> Div {
+    let field = text_field(TextBox::CommentAs, &by.input, by.typing, "Someone else? A name, e.g. ana (optional)", cx);
+    let row = div().flex().items_center().gap_2().child(dim_small("as")).child(div().flex_1().child(field));
+    if !by.typing {
+        return row;
+    }
+    let chips = board.comment_people(edit).into_iter().enumerate().map(|(index, name)| {
+        let mark = if by.sel == Some(index) { "> " } else { "" };
+        let chosen = name.clone();
+        person_chip(format!("{mark}@{name}"))
+            .id(("comment-as-option", index))
+            .cursor_pointer()
+            .debug_selector(|| format!("as option {index}"))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.choose_comment_as(&chosen))))
+    });
+    div().flex().flex_col().gap_1().child(row).child(div().flex().flex_wrap().gap_1().children(chips))
 }

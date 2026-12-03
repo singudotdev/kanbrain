@@ -3375,3 +3375,53 @@ fn the_forms_people_list_follows_its_highlight(cx: &mut gpui::TestAppContext) {
         "the highlight scrolled into view: {bottom_row:?} in {list:?}"
     );
 }
+
+#[gpui::test]
+fn a_new_comments_as_field_suggests_people_and_takes_a_click_or_the_keys(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into(), "bo".into()]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("c");
+    cx.run_until_parked();
+    let field = cx.debug_bounds("comment-as").expect("the as field sits under the text");
+    let text = cx.debug_bounds("editor").expect("the text");
+    assert!(text.bottom() <= field.top(), "{text:?} over {field:?}");
+    assert!(cx.debug_bounds("as option 0").is_none(), "no list until the field has the keys");
+    click(cx, "comment-as");
+    let first = cx.debug_bounds("as option 0").expect("the people drop down once it has the keys");
+    let second = cx.debug_bounds("as option 1").expect("each one a chip");
+    assert!(first.left() < second.left() || first.top() < second.top());
+    assert!(cx.debug_bounds("as option 2").is_none(), "two people");
+    let plain = first.size.width;
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    let marked = cx.debug_bounds("as option 0").expect("still there").size.width;
+    assert!(marked > plain, "the highlighted one is marked: {marked:?} against {plain:?}");
+    assert_eq!(cx.debug_bounds("as option 1").unwrap().size.width, second.size.width, "and only it");
+    let list = view.read_with(cx, |view, _| format!("{:?}", view.board.mode));
+    assert!(list.contains("sel: Some(0)"), "{list}");
+    click(cx, "editor");
+    assert!(cx.debug_bounds("as option 0").is_none(), "a click in the text gives it the keys back");
+    click(cx, "comment-as");
+    click(cx, "as option 1");
+    cx.simulate_keystrokes("h i escape");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        let comment = &view.board.brain(0).task(1).unwrap().comments[0];
+        assert_eq!((comment.body.as_str(), comment.by.as_deref()), ("hi", Some("bo")));
+    });
+}
+
+#[gpui::test]
+fn ctrl_p_in_a_new_comment_gives_the_as_field_the_keys(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    cx.simulate_keystrokes("c ctrl-p a n a");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        let crate::state::Mode::Edit(edit) = &view.board.mode else { panic!("editing") };
+        assert_eq!(edit.by.as_ref().unwrap().input.text(), "ana");
+        assert_eq!(edit.editor.text(), "", "nothing typed in the text");
+    });
+}
