@@ -3,7 +3,7 @@
 mod edit;
 mod form;
 
-pub use edit::{Edit, Target};
+pub use edit::{By, Edit, Target};
 pub use form::{Field, Form, FormTarget};
 
 use super::Key;

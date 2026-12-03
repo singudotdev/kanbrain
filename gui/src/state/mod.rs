@@ -5,6 +5,7 @@
 //! - [`mode`]: the dialogs and fields that take the keys.
 //! - [`actions`]: changes to entries, through the brain, with a message for the status bar.
 //! - [`form`]: the new / edit form and the quick-add field.
+//! - [`comment_as`]: the "as" field of a new comment, and the people it suggests.
 //! - [`decisions`]: the questions and decisions waiting on you, and answering them.
 //! - [`input`]: what each key does in each dialog, and typing into fields.
 //! - [`keys`]: the keys outside dialogs, which the palette and the right-click menu offer too.
@@ -16,6 +17,7 @@
 //! - [`sources`]: the central brain and every project repository, and the scope that filters them.
 
 mod actions;
+mod comment_as;
 mod decisions;
 mod form;
 mod index;
@@ -35,7 +37,7 @@ mod tests;
 pub use keys::{Action, When};
 pub use menu::MenuPicker;
 pub use mode::{
-    AddProject, CommentPicker, Confirm, Edit, Field, Form, FormTarget, LinkPicker, Manage, Mode, Pending, Picker,
+    AddProject, By, CommentPicker, Confirm, Edit, Field, Form, FormTarget, LinkPicker, Manage, Mode, Pending, Picker,
     PickerKey, ProjectOption, QuickAdd, Target, Tell, Telling, WhereFor, WherePicker,
 };
 pub use shown::Shown;

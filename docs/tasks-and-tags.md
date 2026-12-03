@@ -306,10 +306,12 @@ and the notes and decisions.
 - In the kanban app, the edit and new forms have a **People** field after the tags: each person is a round chip with ×
   to take it off, and typing a name adds it with a comma or space. While it has the keys, the people already assigned
   something of the entry's kind in that brain drop down, filtered by what's typed (whatever the case); `↓` `↑` move,
-  `enter` or a click picks one. Saving assigns and unassigns to match. It doesn't write comments as a person: that is
-  `kb comment --as`.
+  `enter` or a click picks one. Saving assigns and unassigns to match.
 - A comment can speak for a person: `kb comment ID --as NAME TEXT` writes `as NAME` in its heading, shown as `as NAME`
-  above the comment (the kind of author, you or an agent, stays). A name here is a single word.
+  above the comment (the kind of author, you or an agent, stays). A name here is a single word. In the kanban app, a
+  new comment's editor has an **as** box under the text: click it or press `ctrl+p` and type a name, or pick one of
+  the people assigned something in that brain or already spoken for in a comment (filtered by what's typed); left
+  empty, the comment is yours as before. Editing a comment keeps the person it speaks for.
 - `kb list --assigned NAME` and `kb search --assigned NAME` keep the entries assigned to NAME; in the search box,
   `@name` keeps those assigned to a name that starts with it. `kb show`, `list` and `context` name them as `@ana`, and
   `--json` has `assigned` (and `as` on a comment).
