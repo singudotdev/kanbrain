@@ -32,7 +32,7 @@ exclude_re = [
     # check which row is highlighted, each picker's `sel`).
     'gui/src/ui/dropdown\.rs:(62|155):.*replace == with != in (Dropdown<.*>::draw|list)$',
     'gui/src/ui/dialogs/add_project\.rs:30:.*replace == with != in draw$',
-    'gui/src/ui/dialogs/form\.rs:(146|208|255|278):.*(project_field|tags_field|related_field|people_field)$',
+    'gui/src/ui/dialogs/form\.rs:(146|208|255|278):.*replace == with != in (project_field|tags_field|related_field|people_field)$',
     'gui/src/ui/dialogs/manage\.rs:73:.*replace == with != in move_dialog$',
     'gui/src/ui/dialogs/pickers\.rs:(35|75|109|158):.*replace == with != in (links|comments|place|palette)$',
     # What a row only shows, in a box its own size or the rest of the row's: the check on the form's project, "agent" by
