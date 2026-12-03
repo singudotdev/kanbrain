@@ -1,7 +1,7 @@
 //! Changes to entries, through the brain: each one says in the status bar what it did, or why not.
 
 use super::{
-    Board, Changed, CommentPicker, Confirm, Edit, Form, Key, LinkPicker, Mode, NextUndo, Pending, Picker, QuickAdd,
+    Board, By, Changed, CommentPicker, Confirm, Edit, Form, Key, LinkPicker, Mode, NextUndo, Pending, Picker, QuickAdd,
     Request, Tab, Target, Tell, Telling, WhereFor, WherePicker, changed_on_disk,
 };
 use crate::text::editor::{LineInput, TextEditor};
@@ -172,6 +172,7 @@ impl Board {
             changed_on_disk: false,
             merge: None,
             note: String::new(),
+            by: matches!(target, Target::NewComment(_)).then(Box::<By>::default),
         });
         // A new comment crosses nothing the agent writes: it's how to tell it.
         if let Target::Description(key) | Target::Comment(key, _) = target {
@@ -344,6 +345,7 @@ impl Board {
                 _ => {}
             };
         }
+        let Ok(by) = self.comment_by(&mut edit) else { return self.mode = Mode::Edit(edit) };
         if !self.changed(&edit) {
             return;
         }
@@ -395,7 +397,12 @@ impl Board {
             }
             Target::NewComment(key) => {
                 let said = if answers { "answer sent: the agent picks it up" } else { "comment added" };
-                self.brain_mut(key.src).add_comment(key.id, &text).map(|d| (d, said))
+                let brain = self.brain_mut(key.src);
+                match &by {
+                    Some(name) => brain.add_comment_as(key.id, &text, name),
+                    None => brain.add_comment(key.id, &text),
+                }
+                .map(|d| (d, said))
             }
             Target::Comment(key, index) => {
                 self.brain_mut(key.src).update_comment(key.id, index, &text).map(|d| (d, "comment saved"))

@@ -101,3 +101,20 @@ fn a_merge_says_who_changed_a_description_and_when() {
     let said = merge::changed_by(&board, Target::Comment(Key::new(0, 1), 0));
     assert!(said.starts_with("It was changed meanwhile. "), "{said}");
 }
+
+#[test]
+fn the_editor_of_a_comment_says_who_it_speaks_for() {
+    let dir = tempfile::tempdir().unwrap();
+    Store::at(dir.path()).unwrap().save(&mut Task::new(1, "feature".into(), now())).unwrap();
+    let mut board = Board::open(dir.path(), None).unwrap();
+    board.brain_mut(0).add_comment(1, "mine").unwrap();
+    board.brain_mut(0).add_comment_as(1, "hers", "Ana").unwrap();
+    let what = |board: &mut Board, index| {
+        board.open_editor(Target::Comment(Key::new(0, 1), index));
+        let crate::state::Mode::Edit(edit) = &board.mode else { panic!("editing") };
+        editor::what(board, edit)
+    };
+    let (plain, hers) = (what(&mut board, 0), what(&mut board, 1));
+    assert!(plain.starts_with("Comment of ") && !plain.contains(" as "), "{plain}");
+    assert!(hers.starts_with("Comment of ") && hers.ends_with(" as Ana"), "{hers}");
+}

@@ -61,6 +61,9 @@ impl Board {
                     return self.discard_edit();
                 } else if edit.merge.is_some() {
                     return self.key_merge(edit, key);
+                } else if self.key_comment_as(&mut edit, key) {
+                    self.mode = Mode::Edit(edit);
+                    return;
                 } else if edit.editor.on_key(key) == Outcome::Save || (ctrl && key.code == KeyCode::Enter) {
                     // A save that stops puts the editor back.
                     self.save_edit(edit, Telling::Ask);
@@ -587,7 +590,11 @@ impl Board {
             Mode::AddProject(add) => Some(Typing::Line(&mut add.picker.search)),
             Mode::Manage(manage) => manage.picker_mut().map(|picker| Typing::Line(&mut picker.search)),
             // The conflicts show in the text's place: nothing types into the text, unseen.
-            Mode::Edit(edit) => edit.merge.is_none().then_some(Typing::Text(&mut edit.editor)),
+            Mode::Edit(edit) if edit.merge.is_some() => None,
+            Mode::Edit(Edit { by: Some(by), editor, .. }) => {
+                Some(if by.typing { Typing::Line(&mut by.input) } else { Typing::Text(editor) })
+            }
+            Mode::Edit(edit) => Some(Typing::Text(&mut edit.editor)),
             Mode::Tell(tell) => Some(Typing::Line(&mut tell.note)),
             Mode::Normal | Mode::Confirm(_) | Mode::ManageProject(_) | Mode::Menu(_) | Mode::Comments(_) => None,
         }
