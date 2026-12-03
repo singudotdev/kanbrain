@@ -3306,3 +3306,40 @@ fn the_form_lists_the_people_and_says_when_the_name_typed_is_new_or_held(cx: &mu
         assert_eq!(form.people.len(), 0);
     });
 }
+
+#[gpui::test]
+fn the_form_says_a_name_is_new_only_when_one_is_typed_and_not_held_with_nobody_assigned(cx: &mut gpui::TestAppContext) {
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    cx.simulate_keystrokes("n x tab tab");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_none(), "nothing typed yet");
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_some(), "nobody is assigned anything: z is a new name");
+    cx.simulate_keystrokes(",");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("held person").is_some(), "z is on it already");
+    assert!(cx.debug_bounds("new person").is_none(), "so it isn't new");
+}
+
+#[gpui::test]
+fn the_forms_people_list_follows_its_highlight(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        let names: Vec<String> = (1..=9).map(|i| format!("person{i}")).collect();
+        view.board.brain_mut(0).assign(1, &names).unwrap();
+        cx.notify();
+    });
+    // Nine people, six rows shown: the last highlighted is scrolled to.
+    cx.simulate_keystrokes("n tab tab");
+    (0..9).for_each(|_| cx.simulate_keystrokes("down"));
+    next_frames(cx);
+    let list = cx.debug_bounds("person-options-list").expect("the people drop down under the field");
+    let bottom_row = cx.debug_bounds("person option 8").expect("the last row is drawn");
+    assert!(
+        bottom_row.bottom() <= list.bottom() + px(1.),
+        "the highlight scrolled into view: {bottom_row:?} in {list:?}"
+    );
+}

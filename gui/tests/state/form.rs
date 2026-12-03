@@ -750,3 +750,13 @@ fn people_changed_by_kb_while_the_form_is_open_are_kept_and_noticed() {
     f.press(KeyCode::Enter);
     assert_eq!(f.on_disk(1).assigned, ["Ana", "bo", "carl"], "the form's, and what it added kept");
 }
+
+#[test]
+fn splitting_the_people_typed_keeps_the_cursor_where_it_was_in_what_follows() {
+    let mut form = Form::new(0, Kind::Task, Status::Todo, false);
+    form.go_to(Field::People);
+    form.person_input = LineInput::new("ana, bo");
+    form.split_people();
+    assert_eq!((form.people.as_slice(), form.person_input.text()), (["ana".to_string()].as_slice(), "bo"));
+    assert_eq!(form.person_input.cursor(), 2, "at the end of what's left, as it was in the whole");
+}
