@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
 ### Added
 
 - People on entries, to mirror a board such as GitLab's: `kb assign ID NAME…` and `kb unassign ID NAME…` (and
@@ -28,7 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   counts the time once, by the clock). `kanbrain-core` loses `ApiError::DoingFull` and `Brain::person_doing`, gains
   `ApiError::BadName`, the `assigned` fields of `Task`, `NewEntry` and `SearchFilter` and `by` on `Comment`, and
   `Brain::assign`, `unassign` and `add_comment_as`. The agent instructions `kb init` writes no longer say that doing
-  is limited for a person; `kb init --all` (which `kb update` runs) brings them up to date.
+  is limited for a person; `kb init --all` (which `kb update` runs) brings them up to date. Versions before 0.9.0
+  still apply the limit, so update every `kb` and the app that share a brain.
 
 ## [0.8.0] - 2026-12-02
 
@@ -888,7 +891,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...v0.8.0
 [0.7.6]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5
