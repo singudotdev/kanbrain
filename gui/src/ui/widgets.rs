@@ -229,18 +229,20 @@ pub fn status_pill(status: Status) -> Div {
 
 /// A small label in `color` on a tint of it.
 fn pill(label: &'static str, color: u32) -> Div {
+    tinted(color).h(px(20.)).font_weight(FontWeight::MEDIUM).child(label)
+}
+
+/// A rounded chip in `color` on a tint of it, to put a label in.
+fn tinted(color: u32) -> Div {
     div()
         .flex()
         .flex_none()
         .items_center()
-        .h(px(20.))
         .px_2()
         .rounded_full()
         .bg(rgba((color << 8) | 0x26))
         .text_color(rgb(color))
         .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
-        .child(label)
 }
 
 /// A tag as a colored chip.
@@ -265,6 +267,17 @@ pub fn labeled_chip(board: &Board, tag: &str, label: impl IntoElement) -> Div {
 /// Tags as chips in a row that wraps.
 pub fn tag_chips(board: &Board, tags: &[String]) -> Div {
     div().flex().flex_wrap().gap_1().children(tags.iter().map(|tag| tag_chip(board, tag)))
+}
+
+/// A person an entry is assigned to as a chip, `@ana`: round and in purple, apart from the tags' squarer chips in their
+/// own colors. `label` reads the name, e.g. as text the mouse selects.
+pub fn person_chip(label: impl IntoElement) -> Div {
+    tinted(theme::PURPLE).whitespace_nowrap().child(label)
+}
+
+/// People as chips in a row that wraps.
+pub fn people_chips(people: &[String]) -> Div {
+    div().flex().flex_wrap().gap_1().children(people.iter().map(|name| person_chip(format!("@{name}"))))
 }
 
 /// A bordered panel.

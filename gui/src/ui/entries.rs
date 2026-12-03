@@ -2,7 +2,7 @@
 
 use super::offscreen::Rows;
 use super::theme::{self, BORDER, DIM};
-use super::widgets::{Kind, card, dim, dim_small, state_pill, tag_chips};
+use super::widgets::{Kind, card, dim, dim_small, people_chips, state_pill, tag_chips};
 use super::{BrainView, action, markdown, menu};
 use crate::state::{Board, Key};
 use crate::text::event::KeyCode;
@@ -114,7 +114,15 @@ fn entry_row(board: &Board, row: usize, key: Key, entry: &Task, cx: &mut Context
                         .child(entry.title.clone()),
                 )
                 .children(state_pill(entry))
-                .child(tag_chips(board, &entry.tags).flex_nowrap().flex_none()),
+                .child(tag_chips(board, &entry.tags).flex_nowrap().flex_none())
+                .when(!entry.assigned.is_empty(), |d| {
+                    d.child(
+                        people_chips(&entry.assigned)
+                            .flex_nowrap()
+                            .flex_none()
+                            .debug_selector(move || format!("entry {}/{id} people", key.src)),
+                    )
+                }),
         )
         // Under the title, past the id and the brain's label.
         .children(first_line.map(|line| {

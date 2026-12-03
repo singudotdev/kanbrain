@@ -42,8 +42,8 @@ pub enum ApiError {
     NoRepo(String),
     /// A link to an entry that the other repository doesn't have.
     NotFoundIn(RepoLink),
-    /// A person starting a task while `doing` holds the one a person started: its id.
-    DoingFull(u32),
+    /// A name that isn't one: none, or several, or with parentheses.
+    BadName(String),
     /// No entry has this tag.
     NoTag(String),
     /// Archiving a task that isn't done: only finished work is archived.
@@ -73,8 +73,8 @@ impl fmt::Display for ApiError {
             ApiError::NoComment(id, index) => write!(f, "#{id} has no comment {}", index + 1),
             ApiError::NoRepo(repo) => write!(f, "`{repo}` isn't another repository of this project"),
             ApiError::NotFoundIn(link) => write!(f, "no entry {link}"),
-            ApiError::DoingFull(id) => {
-                write!(f, "#{id} is in doing, and a person works on one task at a time: park or finish it first")
+            ApiError::BadName(name) => {
+                write!(f, "`{name}` isn't one name: a name has no spaces, commas or parentheses")
             }
             ApiError::NoTag(tag) => write!(f, "no entry is tagged #{tag}"),
             ApiError::NotDone(id) => write!(f, "#{id} isn't done: only done tasks are archived"),
@@ -108,7 +108,7 @@ impl Brain {
         self.create(new)
     }
 
-    /// Moves a task to `status`; `doing` starts its clock (refused for a person who already runs a task).
+    /// Moves a task to `status`; `doing` starts its clock.
     #[deprecated(since = "0.6.3", note = "use `Brain::set_status`, which also says whether the status changed")]
     pub fn change_status(&mut self, id: u32, status: Status) -> Result<()> {
         self.set_status(id, status).map(drop)
@@ -269,6 +269,8 @@ pub struct SearchFilter {
     pub statuses: Vec<Status>,
     /// Entries with this tag, lowercase and without `#`.
     pub tag: Option<String>,
+    /// Entries assigned to this person, whatever the case.
+    pub assigned: Option<String>,
     /// Entries changed at or after this moment (see [`Task::last_change`]).
     pub since: Option<Timestamp>,
 }
@@ -278,6 +280,7 @@ impl SearchFilter {
     fn keeps(&self, task: &Task) -> bool {
         (self.statuses.is_empty() || task.is_task() && self.statuses.contains(&task.status))
             && self.tag.as_ref().is_none_or(|tag| task.tags.contains(tag))
+            && self.assigned.as_ref().is_none_or(|name| task.is_assigned_to(name))
             && self.since.is_none_or(|since| task.last_change() >= since)
     }
 

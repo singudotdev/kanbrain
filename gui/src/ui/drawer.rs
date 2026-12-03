@@ -206,6 +206,7 @@ fn heading(board: &Board, key: Key, task: &Task, cx: &mut Context<BrainView>) ->
         )
         .child(small_dim_text(board, region(key, "created"), format!("created {}", when(task.created)), cx))
         .when(!task.tags.is_empty(), |d| d.child(tags(board, key, &task.tags, cx).pt_1()))
+        .when(!task.assigned.is_empty(), |d| d.child(people(board, key, &task.assigned, cx).pt_1()))
 }
 
 /// The name of the text `what` of `key`'s entry, among those the window shows.
@@ -224,6 +225,15 @@ fn tags(board: &Board, key: Key, tags: &[String], cx: &mut Context<BrainView>) -
     let mut text = Selectable::new(board, region(key, "tags"));
     let chips: Vec<_> = tags.iter().map(|tag| labeled_chip(board, tag, text.line(Line::raw(tag)))).collect();
     text.finish(div().flex().flex_wrap().gap_1().children(chips), cx)
+}
+
+/// The people the entry is assigned to as chips in a row that wraps, selected with the mouse as text like the tags.
+fn people(board: &Board, key: Key, people: &[String], cx: &mut Context<BrainView>) -> Div {
+    let mut text = Selectable::new(board, region(key, "people"));
+    let chips: Vec<_> =
+        people.iter().map(|name| widgets::person_chip(text.line(Line::raw(format!("@{name}"))))).collect();
+    text.finish(div().flex().flex_wrap().gap_1().children(chips), cx)
+        .debug_selector(move || format!("drawer people {}/{}", key.src, key.id))
 }
 
 /// The question an agent asked and the task waits on, with a button to answer it and one to open each
@@ -496,12 +506,14 @@ fn comment_card(board: &Board, key: Key, index: usize, comment: &Comment, cx: &m
     text.finish(card, cx).debug_selector(move || format!("thread comment {index}"))
 }
 
-/// What a comment's card says above it: an agent's kind of comment, when, and when it was edited.
+/// What a comment's card says above it: an agent's kind of comment, the person it speaks for, when, and when it was
+/// edited.
 pub(super) fn comment_label(comment: &Comment) -> String {
     let edited = comment.edited.map_or_default(|at| format!(" · edited {}", when(at)));
     let what = if comment.question { "question" } else { "comment" };
     let by = if comment.author == Author::Agent { format!("Agent {what} · ") } else { String::new() };
-    format!("{by}{}{edited}", when(comment.created))
+    let name = comment.by.as_ref().map_or_default(|name| format!("as {name} · "));
+    format!("{by}{name}{}{edited}", when(comment.created))
 }
 
 /// A change in the thread, the `at`th item, as a line between the comments.

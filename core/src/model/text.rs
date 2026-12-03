@@ -15,6 +15,30 @@ pub fn parse_tags(s: &str) -> Vec<String> {
     tags
 }
 
+/// People's names as typed: splits on commas, whitespace and parentheses (which a file's lines could not hold in a
+/// name), drops a leading `@`, and leaves out a name already there, whatever the case of either; each keeps its case.
+pub fn parse_names(s: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for raw in s.split(|c: char| c == ',' || c == '(' || c == ')' || c.is_whitespace()) {
+        let name = raw.strip_prefix('@').unwrap_or(raw);
+        if !name.is_empty() && !names.iter().any(|n| same_name(n, name)) {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+/// The one name `s` is, as [`parse_names`] reads it; `None` for none or several.
+pub fn one_name(s: &str) -> Option<String> {
+    let mut names = parse_names(s).into_iter();
+    names.next().filter(|_| names.next().is_none())
+}
+
+/// Whether two names are the same person: names are compared whatever their case.
+pub fn same_name(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
 /// Unwraps what writing into a `String` returned: `fmt::Write` for `String` never fails, so an error could only come
 /// from a `Display` that breaks its contract, a bug.
 pub(crate) fn infallible(written: std::fmt::Result) {

@@ -2,12 +2,12 @@
 
 use super::{AddArgs, ArchiveRule, EntryCommand, Text};
 use crate::api::SearchFilter;
-use crate::model::{Kind, RepoLink, Status, not_a_link, parse_links, parse_ts};
+use crate::model::{Kind, RepoLink, Status, not_a_link, one_name, parse_links, parse_names, parse_ts};
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::{SignedDuration, Timestamp};
 
-/// The words `search` looks for and its filter: `--status STATUS` (again for more), `--tag TAG` and
-/// `--since AGE|DATE`, before the first `--`, which only ends the options: `kb search -- --` looks for `--`.
+/// The words `search` looks for and its filter: `--status STATUS` (again for more), `--tag TAG`, `--assigned NAME`
+/// and `--since AGE|DATE`, before the first `--`, which only ends the options: `kb search -- --` looks for `--`.
 pub(super) fn search_args(words: Vec<String>, now: Timestamp) -> Result<(String, SearchFilter)> {
     let mut filter = SearchFilter::default();
     let mut found = Vec::new();
@@ -24,6 +24,7 @@ pub(super) fn search_args(words: Vec<String>, now: Timestamp) -> Result<(String,
                 }
             }
             "--tag" => filter.tag = crate::cli::tag_option(&mut words)?,
+            "--assigned" => filter.assigned = Some(name_option(words.next(), "--assigned")?),
             "--since" => {
                 let value = words.next().context("--since needs an age (30d, 2w, 12h) or a date (2026-11-01)")?;
                 filter.since = Some(since(&value, now)?);
@@ -33,6 +34,13 @@ pub(super) fn search_args(words: Vec<String>, now: Timestamp) -> Result<(String,
         }
     }
     Ok((found.join(" "), filter))
+}
+
+/// The one name `option` takes, as typed after it.
+pub(crate) fn name_option(value: Option<String>, option: &str) -> Result<String> {
+    let value = value.with_context(|| format!("{option} needs a name"))?;
+    one_name(&value)
+        .ok_or_else(|| anyhow!("{option} takes one name, without spaces, commas or parentheses, not `{value}`"))
 }
 
 /// The moment `--since` names: an age back from `now` in hours, days or weeks (`12h`, `30d`, `2w`), or a local date
@@ -116,6 +124,29 @@ pub(super) fn rest_as_text(args: &mut Vec<String>, needs: &str) -> Result<Text> 
         [dash] if dash == "-" => Ok(Text::Stdin),
         _ => Ok(Text::Given(words.join(" "))),
     }
+}
+
+/// `comment`'s arguments after its name: the id, `--as NAME` if the person the comment speaks for is named, then
+/// the text.
+pub(super) fn comment_args(args: &mut Vec<String>) -> Result<EntryCommand> {
+    let id = first_id(args)?;
+    let by = if args.first().is_some_and(|word| word == "--as") {
+        args.remove(0);
+        Some(name_option((!args.is_empty()).then(|| args.remove(0)), "--as")?)
+    } else {
+        None
+    };
+    Ok(EntryCommand::Comment(id, rest_as_text(args, "comment needs its text")?, by))
+}
+
+/// `assign ID NAME…` or `unassign ID NAME…` (`name` says which): the entry's id, then the people.
+pub(super) fn assign_args(name: &str, mut words: Vec<String>) -> Result<EntryCommand> {
+    let id = first_id(&mut words)?;
+    let names = parse_names(&words.join(" "));
+    if names.is_empty() {
+        bail!("{name} needs the names of the people");
+    }
+    Ok(if name == "assign" { EntryCommand::Assign(id, names) } else { EntryCommand::Unassign(id, names) })
 }
 
 /// `block ID BY…` or `unblock ID BY…` (`name` says which): the task's id, then the blockers' ids here and

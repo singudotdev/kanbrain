@@ -1,10 +1,11 @@
 # Command line
 
 ```
-  kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--archived] [--json]
+  kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--assigned NAME] [--archived] [--json]
                print tasks as markdown, one section per status, then notes and decisions
                (default: doing, todo, parked; several can be given; notes or decisions alone
-               list only those; done tasks that are archived are left out unless --archived)
+               list only those; only entries tagged TAG or assigned to NAME; done tasks that are
+               archived are left out unless --archived)
   kb init [NAME] [--repo REPO] [--agent codex]
                make this folder a project: its own .brain/, registered as NAME (default: the
                folder's name) with a card for the application, and a section telling its agents
@@ -29,7 +30,7 @@
   kb report [hour|day|week|month] [--group task|tag] [--tag TAG] [--save]
                print the current period's tracked time as markdown
                (default: week, grouped by task); --save also writes it to reports/
-  kb add [--note|--decision] [--tag TAG]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
+  kb add [--note|--decision] [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT|-] [--start] [--replaces ID] TITLE…
                create a task (or note, decision) and print its id; `-` reads the body from stdin;
                `--note --replaces ID` retires note ID, linked to the new one
   kb archive|unarchive ID…
@@ -39,14 +40,18 @@
                archive done tasks automatically once their last change is older than AGE (30d, 2w,
                12h), saved in this brain's settings; off stops it; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
-  kb search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE|DATE]
+  kb search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
                find entries by title, tags, description or comments (#tag: tags only), best match
-               first; only tasks in STATUS, entries tagged TAG, or changed since AGE (30d, 2w, 12h)
-               or DATE (2026-11-01)
+               first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
+               AGE (30d, 2w, 12h) or DATE (2026-11-01)
   kb start|park|done|todo ID
-               change a task's status (start runs its clock; a person runs one task at a time)
-  kb comment ID TEXT…|-
-               add a comment, e.g. progress notes
+               change a task's status (start runs its clock; any number of tasks can be in doing)
+  kb comment ID [--as NAME] TEXT…|-
+               add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
+               forge, say), as typed
+  kb assign|unassign ID NAME…
+               assign an entry to people (names as typed, compared whatever their case), or take them
+               off it; list, search and the board filter by them
   kb ask ID TEXT…|-
                ask the user a question on a task and park it until a person answers with a comment
   kb wait ID [--timeout MINUTES]
@@ -55,7 +60,7 @@
   kb await ID URL|--clear
                record that a task waits on a pull request (or issue) at URL, which `context` and `show`
                name until it's done; kb checks nothing: whoever reads it looks at the page
-  kb propose ID [--tag TAG]… [--link ID]… [--body TEXT|-] TITLE…
+  kb propose ID [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT|-] TITLE…
                propose a decision for a task: linked to it, which asks about it and is parked
   kb accept ID [TEXT…|-]
   kb reject ID TEXT…|-
@@ -93,7 +98,7 @@
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, review, retire, describe, rename, tag, link, block, unblock, archive and unarchive.
+reject, review, retire, describe, rename, tag, assign, unassign, link, block, unblock, archive and unarchive.
 -- ends a text's options: every word after it is the text (`kb comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).

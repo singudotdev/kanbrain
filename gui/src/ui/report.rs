@@ -64,11 +64,8 @@ pub fn draw(board: &Board, scroll: &ScrollHandle, cx: &mut Context<BrainView>) -
     if matches!(view.period.unit, Unit::Hour | Unit::Day) && !report.timeline.is_empty() {
         content = content.child(timeline(board, &report));
     }
-    if view.group == Group::Tag && report.rows.len() > 1 {
-        content = content.child(
-            dim("Tasks with several tags count under each, so tag rows can add up to more than the total.")
-                .text_size(px(12.)),
-        );
+    if let Some(note) = report.rows_note(view.group) {
+        content = content.child(dim(note).text_size(px(12.)));
     }
     let body = card()
         .flex_1()

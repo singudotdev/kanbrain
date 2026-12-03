@@ -205,6 +205,7 @@ fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brain
         // Text and tag filter every tab, like the project filter under them.
         .child(search)
         .child(tag_filter(board, scroll, follow, cx))
+        .children(people_filter(board, scroll, follow, cx))
         .children(clear)
         // One group, pushed right: in a window too narrow for the bar it wraps whole, still on the right.
         .child(
@@ -328,6 +329,54 @@ fn tag_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Br
         }
         .draw(&scroll.dropdown, follow, cx)
     }))
+}
+
+/// The people dropdown of every tab (`@`), next to the tags': "People", with the chips of the `@names` in the search
+/// box. Picking a person adds `@name` to the search box (or takes it out), as tags do. Left out while nothing in the
+/// scope is assigned to anyone and the search names no one.
+fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<BrainView>) -> Option<Div> {
+    let chosen = board.search_people();
+    let open = match &board.mode {
+        Mode::People(picker) => Some(picker),
+        _ => None,
+    };
+    if board.all_people().is_empty() && chosen.is_empty() && open.is_none() {
+        return None;
+    }
+    let button = action("people-filter", "People", Kind::Secondary, KeyCode::Char('@'), cx)
+        .debug_selector(|| "people-filter".into())
+        .gap_1p5()
+        .children(chosen.iter().map(|name| widgets::person_chip(format!("@{name}"))))
+        .child("▾");
+    Some(div().flex().flex_col().child(button).children(open.map(|picker| {
+        let rows = board
+            .people_candidates(picker)
+            .into_iter()
+            .map(|candidate| Row {
+                checked: candidate.as_ref().map_or(chosen.is_empty(), |n| chosen.contains(&n.to_lowercase())),
+                nested: false,
+                content: match &candidate {
+                    Some(name) => div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(widgets::person_chip(format!("@{name}")))
+                        .child(widgets::dim_small(uses(board.person_uses(name))))
+                        .into_any_element(),
+                    None => div().child("Everyone").into_any_element(),
+                },
+            })
+            .collect();
+        Dropdown {
+            name: "assignee",
+            picker,
+            search: TextBox::PeopleSearch,
+            rows,
+            choose: Board::choose_person,
+            width: TAG_DROPDOWN_WIDTH,
+        }
+        .draw(&scroll.dropdown, follow, cx)
+    })))
 }
 
 /// Where a tag is used: `2 tasks · 1 note`, so one that isn't on any card can be found.

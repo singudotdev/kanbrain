@@ -7,7 +7,7 @@ The **Board** tab (`1`) has one column per status:
 | column | means |
 | --- | --- |
 | **To do** | not started |
-| **Doing** | being worked on, with its clock running. **One of yours at a time per project repository** (and in the central brain): starting another there is refused until you park or finish it. Agents can run several (see [Time tracking](time-tracking.md)) |
+| **Doing** | being worked on, with its clock running. Any number of tasks can be in Doing at once, each with its own clock (see [Time tracking](time-tracking.md)) |
 | **Parked** | started, then set aside: blocked, waiting on someone, or interrupted |
 | **Done** | finished. The 20 most recently finished show; **Show N older** (or `f`) shows the rest |
 
@@ -126,8 +126,7 @@ form (`n`), or with `e` afterwards.
 **Move to project** in the details (`M`) moves an entry to another brain: a list of every other one (the central brain, each
 project and each repository of a project with several), whatever the filter shows, with a search box. The entry gets
 a new number there and keeps its status, history, tracked time, description, comments and tags. Its links
-are dropped, on both sides (links from other repositories too), since they name it by its old number. A task running its clock keeps it, unless
-one of yours already runs there: then the move is refused. The button only shows while there's more than one brain.
+are dropped, on both sides (links from other repositories too), since they name it by its old number. A task running its clock keeps it. The button only shows while there's more than one brain.
 
 ### The new / edit form
 
@@ -291,6 +290,23 @@ To change an entry's tags, select it and press `e` (or **Edit title and tags**);
 `kb tag ID +TAG -TAG` adds or removes them, and `kb tag OLD NEW` renames a tag in every entry that has it (a tag named as an entry's id is written `#5`, so
 `kb tag 5 ui` isn't taken for it).
 
+## People
+
+An entry can be assigned to people, to mirror a board such as GitLab's: names as you type them (a user name of your
+forge, say), kept apart from the tags and shown as round purple chips, `@ana`, on the cards, the lists, the details
+and the notes and decisions.
+
+- Separate names with commas or spaces. A leading `@` isn't part of a name, and names are **compared whatever their
+  case** (`Ana` and `ana` are one person) but kept as first typed. An entry can have any number of people, or none.
+- From the command line: `kb assign ID NAME…` and `kb unassign ID NAME…`, or `kb add --assign NAME` (again for more).
+  They are saved as `- assigned: ana, bo` in the entry's file (see [Data format](data-format.md#task-files)), which
+  versions before 0.9.0 keep as an unknown line. The kanban app shows them and filters by them, but doesn't change them.
+- A comment can speak for a person: `kb comment ID --as NAME TEXT` writes `as NAME` in its heading, shown as `as NAME`
+  above the comment (the kind of author, you or an agent, stays). A name here is a single word.
+- `kb list --assigned NAME` and `kb search --assigned NAME` keep the entries assigned to NAME; in the search box,
+  `@name` keeps those assigned to a name that starts with it. `kb show`, `list` and `context` name them as `@ana`, and
+  `--json` has `assigned` (and `as` on a comment).
+
 ### Tag colors
 
 Each tag is shown as a colored chip.
@@ -316,7 +332,7 @@ Available palette names: `red`, `orange`, `gold`, `green`, `emerald`, `teal`, `b
 
 ## Filters
 
-Every tab (the board, notes, decisions, the report and the calendar) is filtered the same three ways, from the top
+Every tab (the board, notes, decisions, the report and the calendar) is filtered the same four ways, from the top
 of the window:
 
 | filter | how |
@@ -324,6 +340,7 @@ of the window:
 | **project** | **Project ▾** (`P`): all, or any of the central brain, projects and their repositories. Shared by every tab |
 | **text** | the search box (`/`): words in titles and tags |
 | **tags** | **Tags ▾** (`#`) next to it, or `#tag` typed in the search box |
+| **people** | **People ▾** (`@`) beside the tags, once something is [assigned](#people) to someone, or `@name` typed in the search box |
 
 The search box holds the tab's whole filter: words and `#tags`. **Tags ▾** is a dropdown with a search box of the
 tags of what the tab shows, in the shown project (task tags on the board and the report, note tags on Notes,
@@ -331,6 +348,9 @@ decision tags on Decisions, all of them on the calendar), each saying where it's
 tag adds `#tag` to the search box, picking it again takes it out, and **All tags** takes every `#tag` out but keeps
 the words. It stays open, so several tags can be picked: an entry must have all of them. The tags picked show on the
 button too.
+
+**People ▾** works the same way for the people things are assigned to: picking one adds `@name` to the search box, and
+**Everyone** takes every `@name` out. Several people filter together (an entry must be assigned to all of them).
 
 So `login #backend #auth` in shop finds shop's entries with "login" in the title or tags, tagged both `backend` and
 `auth`. Each tab keeps its own search: filtering notes by `#stripe` leaves the board as it was, and coming back to

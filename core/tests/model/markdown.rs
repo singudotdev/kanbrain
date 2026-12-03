@@ -260,6 +260,7 @@ fn random_task(rng: &mut Rng, id: u32) -> Task {
     let mut task = Task::new(id, one_line(&rng.text(2)), rng.time(t0));
     task.kind = [Kind::Task, Kind::Note, Kind::Decision][rng.below(3)];
     task.tags = parse_tags(&rng.text(1));
+    task.assigned = parse_names(&rng.text(1));
     task.links = (0..rng.below(3)).map(|_| 1 + u32::try_from(rng.below(50)).unwrap()).collect();
     task.links.dedup();
     task.repo_links = (0..rng.below(2))
@@ -288,6 +289,7 @@ fn random_task(rng: &mut Rng, id: u32) -> Task {
         comment.question = rng.below(4) == 0;
         comment.answer = !comment.question && rng.below(4) == 0;
         comment.edited = (rng.below(3) == 0).then(|| rng.time(t0));
+        comment.by = (rng.below(3) == 0).then(|| ["ana", "Bo-1"][rng.below(2)].to_string());
         task.comments.push(comment);
     }
     if task.is_task() {
@@ -315,6 +317,7 @@ fn every_entry_the_api_can_make_reads_back_as_written() {
         let fields = |t: &Task| (t.id, t.kind, t.title.clone(), t.status, t.decision, t.tags.clone(), t.links.clone());
         assert_eq!(fields(&read), fields(&task), "\n{written}");
         assert_eq!(read.repo_links, task.repo_links, "\n{written}");
+        assert_eq!(read.assigned, task.assigned, "\n{written}");
         assert_eq!((&read.blocked_by, &read.repo_blocked_by), (&task.blocked_by, &task.repo_blocked_by));
         assert_eq!(read.description, task.description, "\n{written}");
         assert_eq!(read.comments, task.comments, "\n{written}");
@@ -598,4 +601,41 @@ fn an_older_version_keeps_the_archived_line_it_does_not_know() {
     let text = "# x\n\n- id: 1\n- status: done\n- archived: 2026-09-24T09:00:00+00:00\n- tags: \n- created: 2026-09-24T09:00:00+00:00\n";
     let task = Task::from_markdown(text).unwrap();
     assert_eq!((task.archived.is_some(), task.unknown.meta.len()), (true, 0));
+}
+
+#[test]
+fn people_are_written_as_assigned_and_as_a_comments_name() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let mut task = Task::new(7, "Fix prod login".into(), t0);
+    assert!(!task.to_markdown().contains("assigned"), "nobody, no line");
+    task.assigned = vec!["Ana".into(), "bo".into()];
+    task.comments = vec![
+        Comment { by: Some("Ana".into()), ..Comment::new(t0, "mine".into(), Author::Human) },
+        Comment {
+            by: Some("bo".into()),
+            question: true,
+            edited: Some(t0 + SignedDuration::from_mins(1)),
+            ..Comment::new(t0 + SignedDuration::from_mins(2), "his".into(), Author::Agent)
+        },
+    ];
+    let text = task.to_markdown();
+    assert!(text.contains("- tags: \n- assigned: Ana, bo\n- created:"), "{text}");
+    assert!(text.contains(" (as Ana)\n\nmine"), "{text}");
+    assert!(text.contains(" (as bo, agent, question, edited "), "{text}");
+    let back = Task::from_markdown(&text).unwrap();
+    assert_eq!(back.assigned, ["Ana", "bo"]);
+    assert_eq!(back.comments, task.comments);
+    assert_eq!(back.to_markdown(), text);
+}
+
+#[test]
+fn a_hand_written_assigned_line_and_a_name_this_version_cant_read_are_kept() {
+    let text = "# Plan\n\n- id: 3\n- assigned: Ana, ANA  bo\n- tags: \n\n## Comments\n\n\
+                ### 2026-09-24T09:00:00+00:00 (as two words, as ana)\n\nhi\n";
+    let task = Task::from_markdown(text).unwrap();
+    assert_eq!(task.assigned, ["Ana", "bo"], "once, as first typed");
+    let comment = &task.comments[0];
+    assert_eq!(comment.by.as_deref(), Some("ana"));
+    assert_eq!(comment.unknown, ["as two words"], "kept as written");
+    assert!(task.to_markdown().contains("(as ana, as two words)"));
 }

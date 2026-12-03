@@ -12,8 +12,8 @@ pub(crate) use markdown::{MISSING_ID, ParseError};
 pub use markdown::{not_a_link, parse_links};
 pub(crate) use text::infallible;
 pub use text::{
-    check_wait_url, counted, one_line, parse_tags, sanitize_comment, sanitize_description, slugify, wait_label,
-    wait_link,
+    check_wait_url, counted, one_line, one_name, parse_names, parse_tags, same_name, sanitize_comment,
+    sanitize_description, slugify, wait_label, wait_link,
 };
 pub(crate) use time::parse_ts;
 pub use time::{
@@ -142,6 +142,9 @@ pub struct Comment {
     pub body: String,
     /// Who wrote it.
     pub author: Author,
+    /// The person it speaks for, as typed (`kb comment ID --as ana`): a GitLab user, say, which `author` (a person at
+    /// the keyboard or an agent) doesn't tell.
+    pub by: Option<String>,
     /// A question to the user: the task waits for a person's answer (see [`Task::asked`]).
     pub question: bool,
     /// The answer to the question before it, whoever wrote it: a verdict on the decision it asked about, which an
@@ -159,7 +162,7 @@ impl Comment {
 
     /// A plain comment by `author`.
     pub fn new(created: Timestamp, body: String, author: Author) -> Self {
-        Self { created, edited: None, body, author, question: false, answer: false, unknown: Vec::new() }
+        Self { created, edited: None, body, author, by: None, question: false, answer: false, unknown: Vec::new() }
     }
 }
 
@@ -211,6 +214,8 @@ pub struct Task {
     pub title: String,
     /// Lowercase, without the leading `#`.
     pub tags: Vec<String>,
+    /// The people the entry is assigned to, as typed (a GitLab user name, say); no two differ only in case.
+    pub assigned: Vec<String>,
     /// Ids of related entries, in the order they were added. Deleting an entry removes the links to it.
     pub links: Vec<u32>,
     /// Related entries in the project's other repositories, in the order they were added. Nothing checks
@@ -413,6 +418,7 @@ impl Task {
             kind: Kind::Task,
             title,
             tags: Vec::new(),
+            assigned: Vec::new(),
             links: Vec::new(),
             repo_links: Vec::new(),
             blocked_by: Vec::new(),
@@ -479,6 +485,11 @@ impl Task {
         self.tags = tags;
         self.log(at, by, Changed::Tags { added, removed });
         true
+    }
+
+    /// Whether the entry is assigned to `name`, whatever the case of either.
+    pub fn is_assigned_to(&self, name: &str) -> bool {
+        self.assigned.iter().any(|assigned| same_name(assigned, name))
     }
 
     /// Gives the entry `description`, made `by` someone `at` a time, and logs that it changed; returns whether it did.
@@ -574,8 +585,7 @@ impl Task {
         self.history.iter().rev().find(|c| c.to == Status::Doing).map_or(Author::Human, |c| c.by)
     }
 
-    /// Whether this is a task in `doing` that `by` started: a person has one at most, and an update waits for an
-    /// agent's.
+    /// Whether this is a task in `doing` that `by` started: an update waits for an agent's.
     pub fn doing_by(&self, by: Author) -> bool {
         self.is_task() && self.status == Status::Doing && self.started_by() == by
     }
@@ -650,14 +660,14 @@ impl Task {
         self.kind == Kind::Task
     }
 
-    /// Search: every whitespace-separated term must match. `#term` matches a tag prefix;
-    /// anything else matches the title or a tag. Case-insensitive.
+    /// Search: every whitespace-separated term must match. `#term` matches a tag prefix and `@term` the name of a
+    /// person it's assigned to; anything else matches the title or a tag. Case-insensitive.
     pub fn matches(&self, query: &str) -> bool {
         query.split_whitespace().all(|term| self.has_term(&term.to_lowercase(), false))
     }
 
     /// Whether the entry has `term`, already lowercase: `#tag` (written as a tag is typed anywhere) a tag that
-    /// starts with it; anything else the title or a tag, and with `everywhere`, the description or a comment too.
+    /// starts with it, `@name` an assigned person's name that does; anything else the title or a tag, and with `everywhere`, the description or a comment too.
     pub(crate) fn has_term(&self, term: &str, everywhere: bool) -> bool {
         self.term_weight(term) >= if everywhere { IN_COMMENT } else { IN_TAG }
     }
@@ -665,6 +675,9 @@ impl Task {
     /// How well the entry has `term`, already lowercase, as [`has_term`](Self::has_term) reads it: the weight of the
     /// best place it's in (title, then a tag, the description, a comment), 0 where it isn't.
     pub(crate) fn term_weight(&self, term: &str) -> u32 {
+        if let Some(name) = term.strip_prefix('@') {
+            return if self.assigned.iter().any(|a| a.to_lowercase().starts_with(name)) { IN_TAG } else { 0 };
+        }
         match term.strip_prefix('#') {
             Some("") => IN_TAG,
             Some(tag) => match text::parse_tags(tag).first() {

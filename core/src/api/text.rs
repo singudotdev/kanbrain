@@ -39,16 +39,20 @@ fn marked(task: &Task, archived: bool) -> String {
         state.push_str(", retired");
     }
     let mut line = format!("#{} {} ({state})", task.id, task.title);
-    for tag in &task.tags {
-        infallible(write!(line, " #{tag}"));
-    }
+    infallible(write_labels(&mut line, task));
     line
 }
 
-/// `#id title #tag…`, how `context` and `list` name an entry.
+/// `#id title #tag… @person…`, how `context` and `list` name an entry.
 pub fn head(out: &mut String, task: &Task) -> std::fmt::Result {
     write!(out, "#{} {}", task.id, task.title)?;
-    task.tags.iter().try_for_each(|tag| write!(out, " #{tag}"))
+    write_labels(out, task)
+}
+
+/// ` #tag… @person…`: an entry's tags, then the people it's assigned to.
+fn write_labels(out: &mut String, task: &Task) -> std::fmt::Result {
+    task.tags.iter().try_for_each(|tag| write!(out, " #{tag}"))?;
+    task.assigned.iter().try_for_each(|name| write!(out, " @{name}"))
 }
 
 /// What an entry's status alone doesn't say: that a parked task waits for an answer or got one, or that a
@@ -63,11 +67,14 @@ pub fn state_note(task: &Task) -> Option<&'static str> {
     }
 }
 
-/// A comment's heading in `show`: when, and who and what when it's an agent's or a question.
+/// A comment's heading in `show`: when, and who and what when it's an agent's, for a person or a question.
 fn comment_heading(comment: &Comment) -> String {
     let mut heading = when(comment.created);
     if comment.author == Author::Agent {
         heading.push_str(" · agent");
+    }
+    if let Some(name) = &comment.by {
+        infallible(write!(heading, " · as {name}"));
     }
     if comment.question {
         heading.push_str(" · question");

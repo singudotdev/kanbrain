@@ -143,10 +143,11 @@ pub fn usage(program: Program) -> String {
         "{name} — project memory for you and your coding agents: tasks, notes and decisions in markdown files
 
 usage:
-  {name} list [{statuses}|all] [notes] [decisions] [--tag TAG] [--archived] [--json]
+  {name} list [{statuses}|all] [notes] [decisions] [--tag TAG] [--assigned NAME] [--archived] [--json]
   {pad}           print tasks as markdown, one section per status, then notes and decisions
   {pad}           (default: {default}; several can be given; notes or decisions alone
-  {pad}           list only those; done tasks that are archived are left out unless --archived)
+  {pad}           list only those; only entries tagged TAG or assigned to NAME; done tasks that are
+  {pad}           archived are left out unless --archived)
   {name} init [NAME] [--repo REPO] [--agent codex]
   {pad}           make this folder a project: its own .brain/, registered as NAME (default: the
   {pad}           folder's name) with a card for the application, and a section telling its agents
@@ -181,7 +182,7 @@ usage:
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
 --json prints JSON instead, for list, add, show, search, start|park|done|todo, comment, ask, propose, accept,
-reject, review, retire, describe, rename, tag, link, block, unblock, archive and unarchive.
+reject, review, retire, describe, rename, tag, assign, unassign, link, block, unblock, archive and unarchive.
 -- ends a text's options: every word after it is the text (`{name} comment 3 -- use --json`).
 Data lives in the nearest .brain/ folder here or above (see init); else in the central brain:
 $KANBRAIN_DIR, else the platform data dir (e.g. ~/.local/share/kanbrain).
@@ -277,6 +278,8 @@ pub struct ListArgs {
     pub kinds: Vec<Kind>,
     /// Only entries with this tag.
     pub tag: Option<String>,
+    /// Only entries assigned to this person.
+    pub assigned: Option<String>,
     /// `--archived`: also list the done tasks that are archived, which are left out otherwise.
     pub archived: bool,
     /// Print a JSON array instead of markdown.
@@ -481,6 +484,7 @@ impl ListArgs {
         let mut statuses = Vec::new();
         let mut kinds = Vec::new();
         let mut tag = None;
+        let mut assigned = None;
         let mut archived = false;
         let mut json = false;
         while let Some(arg) = args.next() {
@@ -490,6 +494,7 @@ impl ListArgs {
                 "notes" | "note" => kinds.push(Kind::Note),
                 "decisions" | "decision" => kinds.push(Kind::Decision),
                 "--tag" => tag = tag_option(args)?,
+                "--assigned" => assigned = Some(entries::name_option(args.next(), "--assigned")?),
                 "all" => statuses.extend(Status::ALL),
                 // Anything else must be a status name.
                 other => match Status::parse(other) {
@@ -507,7 +512,7 @@ impl ListArgs {
         statuses.dedup();
         kinds.sort_by_key(|k| k.position());
         kinds.dedup();
-        Ok(Self { statuses, kinds, tag, archived, json })
+        Ok(Self { statuses, kinds, tag, assigned, archived, json })
     }
 }
 
@@ -690,14 +695,17 @@ fn print_report(store: Store, args: &ReportArgs) -> Result<()> {
 }
 
 /// What `list` prints, in order: one section per status (tasks only), then notes, then decisions,
-/// each entry carrying `args.tag` if one was given, and not `archived` unless `args.archived`.
+/// each entry carrying `args.tag` and assigned to `args.assigned` if given, and not `archived` unless `args.archived`.
 fn list_sections<'a>(
     tasks: &'a [Task],
     args: &ListArgs,
     archived: impl Fn(&Task) -> bool,
 ) -> Vec<(&'static str, Vec<&'a Task>)> {
-    let tagged =
-        |t: &&Task| args.tag.as_ref().is_none_or(|tag| t.tags.contains(tag)) && (args.archived || !archived(t));
+    let tagged = |t: &&Task| {
+        args.tag.as_ref().is_none_or(|tag| t.tags.contains(tag))
+            && args.assigned.as_ref().is_none_or(|name| t.is_assigned_to(name))
+            && (args.archived || !archived(t))
+    };
     let mut sections = Vec::new();
     for &status in &args.statuses {
         let matching = crate::brain::column(tasks, status).into_iter().filter(tagged).collect();
@@ -721,7 +729,7 @@ fn kind_heading(kind: Kind) -> &'static str {
     }
 }
 
-/// One `## heading` section per non-empty section, each entry as `- #id title #tag …`, then ` · ` what its section
+/// One `## heading` section per non-empty section, each entry as `- #id title #tag @person …`, then ` · ` what its section
 /// doesn't say (`waiting for an answer`, `proposed`…).
 fn list_markdown(tasks: &[Task], args: &ListArgs, archived: impl Fn(&Task) -> bool) -> String {
     let mut out = String::new();

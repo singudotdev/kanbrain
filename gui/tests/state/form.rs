@@ -23,14 +23,13 @@ fn the_form_picks_a_new_tasks_column() {
     f.press(KeyCode::Left);
     f.press(KeyCode::Enter);
     assert_eq!(f.status(2), Status::Parked);
-    // Doing, while one of yours runs: it stays in To do, and the status bar says why.
+    // Doing, while another task runs: it starts all the same.
     f.board.set_status(k(1), Status::Doing);
     f.board.new_entry(Status::Doing);
     f.type_text("second");
     f.press(KeyCode::Enter);
-    assert_eq!(f.status(3), Status::Todo);
-    let said = f.board.message().unwrap();
-    assert!(said.starts_with("created #3, in To do: #1 is in doing"), "{said}");
+    assert_eq!((f.status(1), f.status(3)), (Status::Doing, Status::Doing));
+    assert_eq!(f.board.message(), Some("created #3"));
     f.board.switch_tab(Tab::Notes);
     f.press(KeyCode::Char('n'));
     let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };

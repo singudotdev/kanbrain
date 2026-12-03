@@ -729,10 +729,20 @@ impl Board {
 
     /// The tags the search filters by: its `#tag` words, without the `#`.
     pub fn search_tags(&self) -> Vec<String> {
+        self.search_marked('#')
+    }
+
+    /// The people the search filters by: its `@name` words, without the `@`.
+    pub fn search_people(&self) -> Vec<String> {
+        self.search_marked('@')
+    }
+
+    /// The search's words that start with `mark`, without it and lowercase; a lone `mark` names none.
+    fn search_marked(&self, mark: char) -> Vec<String> {
         self.search
             .text()
             .split_whitespace()
-            .filter_map(|w| w.strip_prefix('#'))
+            .filter_map(|w| w.strip_prefix(mark))
             .filter(|t| !t.is_empty())
             .map(str::to_lowercase)
             .collect()

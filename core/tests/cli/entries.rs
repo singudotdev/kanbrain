@@ -66,7 +66,7 @@ fn ids_text_and_stdin() {
     assert_eq!(parse(&["done", "#4"]).unwrap().command, EntryCommand::SetStatus(4, Status::Done));
     assert_eq!(
         parse(&["comment", "4", "found", "it"]).unwrap().command,
-        EntryCommand::Comment(4, Text::Given("found it".into()))
+        EntryCommand::Comment(4, Text::Given("found it".into()), None)
     );
     assert_eq!(parse(&["describe", "4", "-"]).unwrap().command, EntryCommand::Describe(4, Text::Stdin));
     assert_eq!(
@@ -665,4 +665,46 @@ fn the_archive_rule_is_saved_and_said() {
     assert_eq!(saved(dir.path()), None);
     assert_eq!(brain.archive_after, None);
     assert!(!dir.path().join("settings").exists(), "nothing set, no file");
+}
+
+#[test]
+fn people_are_named_when_adding_assigning_searching_and_commenting() {
+    let args = parse(&["add", "--assign", "Ana, @bo", "--assign", "ANA", "Fix", "--tag", "x", "login"]).unwrap();
+    let EntryCommand::Add(add) = args.command else { panic!("{:?}", args.command) };
+    assert_eq!(add.assigned, ["Ana", "bo", "ANA"], "made one in the entry");
+    assert_eq!(add.into_new_entry().unwrap().assigned, ["Ana", "bo", "ANA"]);
+    assert!(parse(&["add", "title", "--assign"]).is_err(), "a name is needed");
+
+    let command = |args: &[&str]| parse(args).unwrap().command;
+    let names = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
+    assert_eq!(command(&["assign", "#4", "Ana,", "@bo", "ana"]), EntryCommand::Assign(4, names(&["Ana", "bo"])));
+    assert_eq!(command(&["unassign", "4", "bo"]), EntryCommand::Unassign(4, names(&["bo"])));
+    let error = |args: &[&str]| parse(args).unwrap_err().to_string();
+    assert_eq!(error(&["assign", "4"]), "assign needs the names of the people");
+    assert_eq!(error(&["unassign", "4", "@"]), "unassign needs the names of the people");
+    assert_eq!(error(&["assign"]), "an entry id is needed");
+
+    assert_eq!(
+        command(&["comment", "4", "--as", "@Ana", "found", "it"]),
+        EntryCommand::Comment(4, Text::Given("found it".into()), Some("Ana".into()))
+    );
+    assert_eq!(
+        command(&["comment", "4", "--as", "ana", "-"]),
+        EntryCommand::Comment(4, Text::Stdin, Some("ana".into()))
+    );
+    assert_eq!(
+        command(&["comment", "4", "found", "--as", "it"]),
+        EntryCommand::Comment(4, Text::Given("found --as it".into()), None),
+        "--as only goes right after the id"
+    );
+    assert_eq!(error(&["comment", "4", "--as"]), "--as needs a name");
+    assert!(error(&["comment", "4", "--as", "a b", "text"]).starts_with("--as takes one name"));
+    assert_eq!(error(&["comment", "4", "--as", "ana"]), "comment needs its text: TEXT, or - to read it from stdin");
+
+    let now = parse_ts("2026-11-30 12:00").unwrap();
+    let args = |words: &[&str]| search_args(words.iter().map(|w| (*w).to_string()).collect(), now);
+    let (words, filter) = args(&["--assigned", "@Ana", "login"]).unwrap();
+    assert_eq!((words.as_str(), filter.assigned.as_deref()), ("login", Some("Ana")));
+    assert!(!filter.is_empty() && args(&["--assigned"]).is_err() && args(&["--assigned", "a b"]).is_err());
+    assert!(parse(&["search", "--assigned", "ana"]).is_ok(), "a filter alone searches");
 }

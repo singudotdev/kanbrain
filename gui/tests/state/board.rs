@@ -201,16 +201,16 @@ fn stopping_your_task_asks_nothing_and_selects_it() {
 }
 
 #[test]
-fn starting_a_second_task_of_yours_is_refused_but_an_agents_isnt() {
+fn starting_a_second_task_simply_works_and_every_one_runs() {
     let mut f = Fixture::new(&["feature", "bug", "agent's"]);
     f.board.set_status(k(1), Status::Doing);
     f.board.drop_card(k(2), Status::Doing);
-    assert_eq!((f.status(1), f.status(2)), (Status::Doing, Status::Todo), "nobody's task is parked for it");
-    assert!(f.board.message().unwrap().contains("#1 is in doing"), "{:?}", f.board.message());
+    assert_eq!((f.status(1), f.status(2)), (Status::Doing, Status::Doing), "nobody's task is parked for it");
+    assert_eq!(f.board.message(), Some("#2 bug → doing"));
     f.board.brain_mut(0).author = kanbrain_core::model::Author::Agent;
     f.board.brain_mut(0).set_status(3, Status::Doing).unwrap();
     f.board.brain_mut(0).author = kanbrain_core::model::Author::Human;
-    assert_eq!(f.board.running().count(), 2, "yours and the agent's both run");
+    assert_eq!(f.board.running().count(), 3, "both of yours and the agent's run");
 }
 
 #[test]
@@ -503,6 +503,78 @@ fn picking_tags_adds_them_to_the_search_and_takes_them_out() {
     f.press(KeyCode::Esc);
     assert!(matches!(f.board.mode, Mode::Normal), "esc closes it");
     assert_eq!(f.board.search.text(), "login");
+}
+
+#[test]
+fn picking_people_adds_them_to_the_search_and_takes_them_out() {
+    let mut f = Fixture::new(&["login bug", "export", "docs"]);
+    let brain = f.board.brain_mut(0);
+    brain.assign(1, &["Ana".to_string(), "bo".to_string()]).unwrap();
+    brain.assign(2, &["ANA".to_string()]).unwrap();
+    let offered = |board: &Board| board.people_candidates(&Picker::default());
+    let first = offered(&f.board);
+    assert_eq!(first.len(), 3, "Everyone, and each person once, whatever the case: {first:?}");
+    assert_eq!(first[1].as_deref().map(str::to_lowercase).as_deref(), Some("ana"));
+    assert_eq!(first[2].as_deref(), Some("bo"));
+    assert_eq!(f.board.person_uses("ana"), [2, 0, 0], "whatever the case: two tasks");
+    assert_eq!(f.board.person_uses("bo"), [1, 0, 0]);
+    assert_eq!(f.board.person_uses("carl"), [0, 0, 0]);
+    let named = |text: &str| Picker { search: crate::text::editor::LineInput::new(text), ..Picker::default() };
+    assert_eq!(f.board.people_candidates(&named("b")), [Some("bo".into())], "filtered by its search, no Everyone");
+
+    let ana = first[1].clone().unwrap();
+    f.press(KeyCode::Char('/'));
+    f.type_text("login");
+    f.board.press(KeyEvent::new(KeyCode::Char('@'), KeyModifiers::NONE));
+    let pick = |f: &mut Fixture, name: Option<&str>| {
+        let Mode::People(picker) = &f.board.mode else { panic!("the dropdown stays open") };
+        let index = f.board.people_candidates(picker).iter().position(|n| n.as_deref() == name).unwrap();
+        f.board.choose_person(index);
+    };
+    pick(&mut f, Some(&ana));
+    assert_eq!(f.board.search.text(), format!("login @{ana}"), "typed words and picked people filter together");
+    assert_eq!(f.board.search_people(), ["ana"]);
+    assert_eq!(f.board.column(Status::Todo).len(), 1);
+    pick(&mut f, Some("bo"));
+    assert_eq!(f.board.search.text(), format!("login @{ana} @bo"));
+    assert_eq!(f.board.search_people(), ["ana", "bo"]);
+    pick(&mut f, Some(&ana));
+    assert_eq!(f.board.search.text(), "login @bo", "picking it again takes it out");
+    pick(&mut f, None);
+    assert_eq!(f.board.search.text(), "login", "everyone keeps the words");
+    f.board.search = crate::text::editor::LineInput::new("@ana #x @");
+    assert_eq!(f.board.search_people(), ["ana"], "a lone @ names no one");
+    assert_eq!(f.board.search_tags(), ["x"]);
+    f.press(KeyCode::Esc);
+    assert!(matches!(f.board.mode, Mode::Normal), "esc closes it");
+}
+
+#[test]
+fn the_people_filter_finds_what_is_assigned_to_them_and_offers_the_tabs_own() {
+    use kanbrain_core::brain::NewEntry;
+    use kanbrain_core::model::Kind as EntryKind;
+    let mut f = Fixture::new(&["login bug", "export"]);
+    let brain = f.board.brain_mut(0);
+    brain.assign(1, &["ana".to_string()]).unwrap();
+    brain.assign(2, &["bo".to_string()]).unwrap();
+    let note = NewEntry { kind: EntryKind::Note, title: "sso notes".into(), ..NewEntry::default() };
+    let note = brain.add(note).unwrap();
+    brain.assign(note, &["carl".to_string()]).unwrap();
+    let titles = |board: &Board| {
+        board.visible_ids().iter().map(|&key| board.task(key).unwrap().title.clone()).collect::<Vec<_>>()
+    };
+    let offered = |board: &Board| board.people_candidates(&Picker::default()).into_iter().flatten().collect::<Vec<_>>();
+    assert_eq!(offered(&f.board), ["ana", "bo"], "the board offers its tasks' people");
+    f.board.search = crate::text::editor::LineInput::new("@BO");
+    assert_eq!(titles(&f.board), ["export"]);
+    f.board.search = crate::text::editor::LineInput::new("@a login");
+    assert_eq!(titles(&f.board), ["login bug"], "the start of a name, with words");
+    f.board.switch_tab(Tab::Notes);
+    assert_eq!(offered(&f.board), ["carl"], "the notes offer theirs");
+    f.board.search = crate::text::editor::LineInput::new("@carl");
+    assert_eq!(titles(&f.board), ["sso notes"]);
+    f.board.switch_tab(Tab::Calendar);
+    assert_eq!(offered(&f.board), ["ana", "bo", "carl"], "the calendar shows everything");
 }
 
 #[test]

@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
+### Added
+
+- People on entries, to mirror a board such as GitLab's: `kb assign ID NAME…` and `kb unassign ID NAME…` (and
+  `kb add --assign NAME`, repeatable) keep an `- assigned: ana, bo` line in the entry's file. Names are kept as typed
+  and compared whatever their case. `kb list --assigned NAME` and `kb search --assigned NAME` filter by them (`@name`
+  in a search also matches the people), `show`, `list` and `context` name them as `@ana`, `--json` has `assigned`, and
+  the tab completions offer the names. Older versions keep the new line as an unknown key, so the data format keeps
+  its version.
+- `kb comment ID --as NAME TEXT` writes a comment for a person, as typed, beside whether a person or an agent wrote
+  it: its heading in the file says `as NAME`, `show` and the board show it, and `--json` has `as`.
+- The kanban app shows the people as round purple chips on the cards, the list rows, the notes and the details, shows
+  who a comment speaks for, and filters by them with **People ▾** (`@`) beside **Tags ▾**, or `@name` in the search.
+- A time report says, under its table, that tasks which ran at the same time each count their own time, so its task
+  rows can add up to more than the total.
+
+### Changed
+
+- **Breaking:** a person no longer runs one task at a time per brain: `kb start` or moving a card to Doing while
+  another task of yours runs simply works, and nothing is parked on load. Each task keeps its own sessions, so two
+  tasks in Doing at once both count their time, and the rows of a report can add up to more than its total (which
+  counts the time once, by the clock). `kanbrain-core` loses `ApiError::DoingFull` and `Brain::person_doing`, gains
+  `ApiError::BadName`, the `assigned` fields of `Task`, `NewEntry` and `SearchFilter` and `by` on `Comment`, and
+  `Brain::assign`, `unassign` and `add_comment_as`. The agent instructions `kb init` writes no longer say that doing
+  is limited for a person; `kb init --all` (which `kb update` runs) brings them up to date. Versions before 0.9.0
+  still apply the limit, so update every `kb` and the app that share a brain.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
@@ -863,7 +891,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/singudotdev/kanbrain/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/singudotdev/kanbrain/compare/v0.7.6...v0.8.0
 [0.7.6]: https://github.com/singudotdev/kanbrain/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/singudotdev/kanbrain/compare/v0.7.4...v0.7.5

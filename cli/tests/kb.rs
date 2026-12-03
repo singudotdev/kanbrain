@@ -875,3 +875,49 @@ fn init_asked_for_codex_writes_its_hooks_and_they_run_with_codexs_input() {
     let bad = kb(repo.path(), central.path(), &["init", "--agent", "gemini"], "");
     assert!(!bad.status.success());
 }
+
+#[test]
+fn people_are_assigned_listed_and_speak_in_comments() {
+    let (central, dir) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(dir.path(), central.path(), args, "");
+    ok(&run(&["add", "--assign", "Ana", "--assign", "@bo", "Fix login"]));
+    ok(&run(&["add", "Write docs"]));
+    assert_eq!(ok(&run(&["show", "1"])).lines().next(), Some("# #1 Fix login (todo) @Ana @bo"));
+    let assigned = run(&["assign", "2", "ANA,", "carl"]);
+    assert_eq!(ok(&assigned), "#2 Write docs (todo) @ANA @carl\n");
+    assert!(assigned.stderr.is_empty(), "a change says nothing more");
+    let again = run(&["assign", "2", "ana"]);
+    assert!(ok(&again).contains("@ANA") && !ok(&again).contains("@ana"), "kept as typed first");
+    assert_eq!(String::from_utf8_lossy(&again.stderr), "#2 was already assigned to them: nothing changed\n");
+    assert_eq!(
+        ok(&run(&["list", "--assigned", "ana"])),
+        "## todo\n\n- #2 Write docs @ANA @carl\n- #1 Fix login @Ana @bo\n"
+    );
+    assert_eq!(ok(&run(&["list", "--assigned", "carl"])), "## todo\n\n- #2 Write docs @ANA @carl\n");
+    assert_eq!(ok(&run(&["search", "--assigned", "BO"])), "- #1 Fix login (todo) @Ana @bo\n");
+    assert!(ok(&run(&["show", "1", "--json"])).contains(r#""assigned":["Ana","bo"]"#));
+    let removed = run(&["unassign", "2", "ANA"]);
+    assert_eq!(ok(&removed), "#2 Write docs (todo) @carl\n");
+    let nothing = run(&["unassign", "2", "ana"]);
+    assert_eq!(String::from_utf8_lossy(&nothing.stderr), "#2 wasn't assigned to them: nothing changed\n");
+    assert!(!run(&["assign", "2"]).status.success(), "names are needed");
+
+    ok(&run(&["comment", "1", "--as", "bo", "on", "it"]));
+    let shown = ok(&run(&["show", "1"]));
+    assert!(shown.contains(" · as bo\n\non it"), "{shown}");
+    assert!(ok(&run(&["show", "1", "--json"])).contains(r#""as":"bo""#));
+    assert!(!run(&["comment", "1", "--as", "bo al", "x"]).status.success(), "one name");
+    assert!(!run(&["comment", "1", "--as"]).status.success());
+    assert!(ok(&run(&["context"])).contains("- #1 Fix login @Ana @bo"));
+}
+
+#[test]
+fn a_second_task_starts_while_the_first_runs() {
+    let (central, dir) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(dir.path(), central.path(), args, "");
+    ok(&run(&["add", "--start", "One"]));
+    ok(&run(&["add", "Two"]));
+    let started = run(&["start", "2"]);
+    assert!(ok(&started).starts_with("#2 Two (doing)") && started.stderr.is_empty());
+    assert_eq!(ok(&run(&["list", "doing"])), "## doing\n\n- #2 Two\n- #1 One\n");
+}

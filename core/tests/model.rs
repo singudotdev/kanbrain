@@ -348,3 +348,20 @@ fn moving_a_task_clears_its_archiving() {
     task.set_status(Status::Done, t0 + SignedDuration::from_hours(2), Author::Human);
     assert!(!task.is_archived(None, t0 + SignedDuration::from_hours(3)), "done again, not archived again");
 }
+
+#[test]
+fn an_at_term_matches_the_start_of_a_name_assigned_whatever_the_case() {
+    let mut task = Task::new(1, "Fix @ana's login".into(), now());
+    assert!(!task.matches("@ana") && !task.is_assigned_to("ana"), "a title with it isn't an assignment");
+    task.assigned = vec!["Ana".into(), "bo-1".into()];
+    for term in ["@ana", "@ANA", "@a", "@bo-1", "@", "login @bo"] {
+        assert!(task.matches(term), "{term}");
+    }
+    for term in ["@carl", "@anab", "@ana @carl", "@a.na"] {
+        assert!(!task.matches(term), "{term}");
+    }
+    assert!(task.is_assigned_to("aNA") && task.is_assigned_to("BO-1") && !task.is_assigned_to("an"));
+    assert_eq!(task.term_weight("@bo"), IN_TAG);
+    assert_eq!(task.term_weight("@x"), 0);
+    assert!(!Task::new(2, "Plain".into(), now()).matches("@"), "nobody is assigned");
+}

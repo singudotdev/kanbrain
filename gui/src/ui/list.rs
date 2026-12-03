@@ -8,7 +8,7 @@ use super::board::{
 use super::entries::LABEL_WIDTH;
 use super::offscreen::Rows;
 use super::theme;
-use super::widgets::{self, card, dim, dim_small, tag_chips};
+use super::widgets::{self, card, dim, dim_small, people_chips, tag_chips};
 use super::{BrainView, menu};
 use crate::state::{Board, COLUMNS, Key};
 use gpui::{AnyElement, ClickEvent, Context, Div, ElementId, Stateful, div, prelude::*, px, rgb};
@@ -95,7 +95,7 @@ fn header(board: &Board, status: Status, shown: usize, cx: &mut Context<BrainVie
     drop_target(header, status, cx)
 }
 
-/// A task on one line: brain and id, title, tags, what it carries, its clock while running, and how
+/// A task on one line: brain and id, title, tags, people, what it carries, its clock while running, and how
 /// long it's been in its status.
 fn row(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mut Context<BrainView>) -> Stateful<Div> {
     let id = task.id;
@@ -140,6 +140,14 @@ fn row(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mut Cont
         .child(div().min_w_0().truncate().text_color(rgb(title_color(task.status))).child(task.title.clone()))
         .children(widgets::state_pill(task))
         .child(tag_chips(board, &task.tags).flex_nowrap().flex_none())
+        .when(!task.assigned.is_empty(), |d| {
+            d.child(
+                people_chips(&task.assigned)
+                    .flex_nowrap()
+                    .flex_none()
+                    .debug_selector(move || format!("row people {}/{id}", key.src)),
+            )
+        })
         .child(div().flex_1())
         .child(dim(meta(board, key, task, now)).text_size(px(11.)).flex_none())
         .children(running.map(|r| clock(r, theme::running_color(task)).text_size(px(11.)).flex_none()))

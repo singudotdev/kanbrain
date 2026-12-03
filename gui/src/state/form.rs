@@ -261,7 +261,7 @@ impl Board {
             Err(e) => return self.notify_error(&e),
         };
         let key = Key::new(src, id);
-        // A column the task can't start in (one of yours already runs there) leaves it in To do, and says why.
+        // A column the task can't be moved to (its file can't be written) leaves it in To do, and says why.
         let refused = (kind == Kind::Task && status != Status::Todo)
             .then(|| self.brain_mut(src).set_status(id, status).err())
             .flatten();

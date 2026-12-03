@@ -103,7 +103,7 @@ The user follows them live on a kanban board: keep it showing what you're doing 
   **Goal** (what and why, a line or two) and **Done when** (what the user will check).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
-  `park ID`. Doing isn't limited for you: several of your tasks can run at once. Never park, finish or move a task
+  `park ID`. Doing isn't limited: several of your tasks can run at once. Never park, finish or move a task
   you didn't start (the user's, or another session's). A pull request, issue, CI run, commit or page named in a
   comment or body goes with its markdown link, `[PR #39](URL)`, not just `PR #39` or the bare URL: the user opens it
   from the board. An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart
@@ -209,8 +209,8 @@ a verdict on the decision it names (`#ID`), whoever gives it; the app always wri
 
 An agent that splits its work between subagents (Claude Code's, for one) gives each part that changes the repository
 its own task and runs the board itself: it starts the task before launching the subagent, then comments the result
-and finishes it. Subagents only do the work, so they need to know nothing about kanbrain. Doing isn't limited for
-agents, so the board shows every part running at once, in green; your own task, if one runs, stays in cyan, and
+and finishes it. Subagents only do the work, so they need to know nothing about kanbrain. Doing isn't limited, so
+the board shows every part running at once, in green; your own task, if one runs, stays in cyan, and
 the agent never parks, finishes or moves it. Its `kb` commands can run at the same time: each takes the brain's
 write lock, as the kanban app does while it acts, so none overwrites another's change.
 
@@ -285,18 +285,19 @@ its file stays where it is, and `kb search` and `kb show` still find it, marking
 | command | does |
 | --- | --- |
 | `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done (archived ones are left out); decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); outside a project, also how to use the commands |
-| `add [--note\|--decision] [--tag TAG]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
+| `add [--note\|--decision] [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--assign` names a person it's assigned to (see [People](tasks-and-tags.md#people)); `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
 | `archive\|unarchive ID…` | `archive` archives done tasks by hand (`- archived:` in their files, which stay where they are); all or none: a task that isn't done refuses them all. Prints each as a line. `unarchive` takes it back, refused for a task only the automatic setting archives. See [Archiving done tasks](#archiving-done-tasks) |
 | `archive [--after AGE\|off]` | the brain's automatic archiving: with `--after`, done tasks last changed more than `AGE` ago (`30d`, `2w`, `12h`) count as archived; `off` stops it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
-| `search [WORDS…] [--status STATUS]… [--tag TAG] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
-| `start\|park\|done\|todo ID` | changes a task's status; `start` runs its clock ([one per brain for a person, several for an agent](time-tracking.md#how-it-works)) |
-| `comment ID TEXT…\|-` | adds a timestamped comment |
+| `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
+| `start\|park\|done\|todo ID` | changes a task's status; `start` runs its clock, whoever starts it and however many tasks are in doing already ([time tracking](time-tracking.md#how-it-works)) |
+| `comment ID [--as NAME] TEXT…\|-` | adds a timestamped comment; `--as NAME` (right after the id) says which person it speaks for, such as a user of your forge, as typed: `show` marks it `as NAME`, and `--json` has `as` |
+| `assign\|unassign ID NAME…` | assigns an entry to people, or takes them off it (see [People](tasks-and-tags.md#people)); names are compared whatever their case and kept as typed; `show`, `list`, `context` and `search` say them as `@name`, `--json` has `assigned` |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |
 | `wait ID [--timeout MINUTES]` | blocks until task `ID` no longer waits for an answer (or decision `ID` is accepted or rejected), reading the files every second; prints the answer, or that the task waits on nothing (never asked, or picked up since). Fails after 8 minutes without one (`--timeout`, or `KANBRAIN_WAIT_TIMEOUT`, in minutes; 0: never). No `--json` |
 | `await ID URL\|--clear` | records that a task waits on a pull request (or issue) at `URL` (`- waits on:` in its file), or with `--clear` that it no longer does; nothing is fetched. `context` and `show` name it (`waiting on [PR #12](URL)`) until the task is done, and `context` tells the agent to check it with whatever it has and `kb done` the task once merged; `--json` has `waits_on` |
-| `propose ID [--tag TAG]… [--link ID]… [--body TEXT\|-] TITLE…` | creates a proposed decision linked to task `ID`, which asks about it and is parked; prints both |
+| `propose ID [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT\|-] TITLE…` | creates a proposed decision linked to task `ID`, which asks about it and is parked; prints both |
 | `accept ID [TEXT…\|-]` | accepts a decision, with why if given, and answers a question that names it (`#ID`) |
 | `reject ID TEXT…\|-` | rejects a decision, with why (needed), and answers a question that names it (`#ID`) |
 | `review ID` | marks note `ID` as checked today: it still holds, so `context` stops marking it `· not reviewed since DATE` for another 90 days |
@@ -350,7 +351,7 @@ comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rej
 decisions, the four links, `archived` unless the done task is archived, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
 comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
-it and `"question": true` when it's one. A change in `activity` says what it `changed` (`title`, `tags`, `related` or
+it, `"as": "ana"` when it speaks for a person (`kb comment --as`) and `"question": true` when it's one; an entry assigned to people has `assigned` (`["ana", "bo"]`), left out when it has none. A change in `activity` says what it `changed` (`title`, `tags`, `related` or
 `description`), with `from` and `to` for a title and what was `added` and `removed` for the others (related entries
 as `- links:` writes them, strings: `"5"`, `"web#1"`), and
 `"author": "agent"` when an agent made it. `search --json`, `list --json` and `tag OLD NEW --json` print every match (every entry renamed) as

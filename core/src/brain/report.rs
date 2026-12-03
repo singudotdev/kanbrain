@@ -102,6 +102,22 @@ pub struct Report {
 }
 
 impl Report {
+    /// Why the rows may add up to more than the total, said under the table; `None` when they can't (here). Tasks that
+    /// ran at once, any number being in doing together, each count their own time in their row, and the total counts
+    /// that time once.
+    pub fn rows_note(&self, group: Group) -> Option<&'static str> {
+        match group {
+            Group::Tag if self.rows.len() > 1 => {
+                Some("Tasks with several tags count under each, so tag rows can add up to more than the total.")
+            }
+            Group::Task if self.rows.iter().map(|row| row.total).sum::<SignedDuration>() > self.total => Some(
+                "Tasks that ran at the same time each count their own time, so task rows can add up to more than \
+                 the total, which counts that time once.",
+            ),
+            _ => None,
+        }
+    }
+
     /// Each timeline slot with the untracked gap (if long enough) right before it.
     pub fn timeline_with_gaps(&self, now: Timestamp) -> Vec<(Option<SignedDuration>, &Slot)> {
         let mut prev_end: Option<Timestamp> = None;

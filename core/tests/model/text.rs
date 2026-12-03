@@ -59,3 +59,14 @@ fn a_wait_needs_a_plain_http_url() {
         assert!(check_wait_url(url).is_err(), "{url}");
     }
 }
+
+#[test]
+fn names_keep_their_case_and_leave_out_a_repeat_in_any_case() {
+    assert_eq!(parse_names("Ana, @bo  ana,,(carl) @@d"), ["Ana", "bo", "carl", "@d"]);
+    assert_eq!(parse_names(" , @ "), Vec::<String>::new());
+    assert_eq!(one_name("@Ana"), Some("Ana".into()));
+    assert_eq!(one_name("ana bo"), None, "several");
+    assert_eq!(one_name("a(b"), None, "a parenthesis splits it");
+    assert_eq!(one_name(" "), None, "none");
+    assert!(same_name("Ana", "aNA") && !same_name("Ana", "Anb"));
+}
