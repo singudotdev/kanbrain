@@ -7,7 +7,7 @@ use super::pointer::TextBox;
 use super::theme::{self, BORDER};
 use super::widgets::{self, Kind, dim, dim_small, segment, segmented, small};
 use super::{BrainView, Scrolls, action};
-use crate::state::{Board, Layout, Mode, Picker, Scope, Tab, When};
+use crate::state::{Board, Key, Layout, Mode, Picker, Scope, Tab, When};
 use crate::text::event::KeyCode;
 use gpui::{
     ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ScrollHandle, Stateful, div, img, prelude::*, px, rgb,
@@ -25,6 +25,9 @@ const SCOPE_DROPDOWN_WIDTH: f32 = 300.;
 const SEARCH_MIN: f32 = 160.;
 /// Widest the search box gets: enough for a few words and tags.
 const SEARCH_MAX: f32 = 260.;
+
+/// Tallest the project card's description gets in the bar, about three lines: the rest is in Manage project.
+const CARD_HEIGHT: f32 = 60.;
 
 /// Side of the logo that starts the bar: the height of the tabs beside it.
 const LOGO_SIZE: f32 = 28.;
@@ -124,36 +127,47 @@ fn scope_dropdown(
     .draw(scroll, follow, cx)
 }
 
-/// The shown project's description, shared by its repositories, and the shown repository's role,
-/// each with an Edit button.
+/// The shown project's description, shared by its repositories, and the shown repository's role, each drawn as
+/// markdown, clamped to [`CARD_HEIGHT`] (all of it is in Manage project), with an Edit button.
 fn project_card(board: &Board, cx: &mut Context<BrainView>) -> Option<Div> {
     let src = board.project_src()?;
     let project = board.brain(src).project.as_ref()?;
-    let line = |label: String, text: &str, button: Stateful<Div>| {
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .text_size(px(12.))
-            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(label))
-            .child(if text.is_empty() { dim("Not described yet.") } else { dim(first_line(text)) }.min_w_0().truncate())
-            .child(small(button))
-    };
-    let card = div().flex().flex_col().gap_0p5().child(line(
+    let card = div().flex().flex_col().gap_1().child(card_line(
+        board,
         project.name.clone(),
+        format!("card project {src}"),
+        markdown::written_for_project(board, src),
         &project.description,
         action("edit-project", "Edit", Kind::Ghost, KeyCode::Char('E'), cx),
+        cx,
     ));
     let repo = matches!(board.shown_alone(), Some(Scope::Repo(_))).then(|| {
         let edit = action("edit-repo-notes", "Edit", Kind::Ghost, KeyCode::Char('N'), cx);
-        line(project.repo.clone(), &project.notes, edit)
+        let resolve = markdown::written_in(board, src);
+        card_line(board, project.repo.clone(), format!("card repo {src}"), resolve, &project.notes, edit, cx)
     });
     Some(card.children(repo))
 }
 
-/// A text's first line that isn't blank, as plain text: the markdown shows rendered only in full, in Manage project.
-pub(super) fn first_line(text: &str) -> String {
-    markdown::plain(text.lines().find(|l| !l.trim().is_empty()).unwrap_or_default())
+/// One line of the card: its `label`, the markdown `text` clamped to [`CARD_HEIGHT`] and the Edit `button`.
+fn card_line(
+    board: &Board,
+    label: String,
+    id: String,
+    resolve: impl Fn(Option<&str>, u32) -> Option<Key>,
+    text: &str,
+    button: Stateful<Div>,
+    cx: &mut Context<BrainView>,
+) -> Div {
+    let said = markdown::described(board, resolve, id, text, "Not described yet.", cx);
+    div()
+        .flex()
+        .items_start()
+        .gap_2()
+        .text_size(px(12.))
+        .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(label))
+        .child(said.flex_1().min_w_0().max_h(px(CARD_HEIGHT)).overflow_hidden())
+        .child(small(button))
 }
 
 /// The tabs with their counts, the search box, and New / Reload / Shortcuts.

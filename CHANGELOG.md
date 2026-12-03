@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   version, and files written by 0.9.0 and 0.8.0 read as before. `kanbrain-core` gains `Changed::Assigned`,
   `Task::set_assigned` and `Brain::set_assigned`; `Brain::assign` and `Brain::unassign` now log their change.
 
+### Changed
+
+- The kanban app draws a project's description and a repository's role as formatted markdown in the top bar, as it
+  does task descriptions and comments (headings, lists, code, links, emphasis), clamped to about three lines; Manage
+  project shows it in full, and Edit still opens the editor.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added
