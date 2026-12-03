@@ -406,7 +406,7 @@ fn buttons_clicked_while_searching_act_instead_of_typing(cx: &mut gpui::TestAppC
 #[gpui::test]
 fn the_form_links_by_clicking_and_saves_with_its_button(cx: &mut gpui::TestAppContext) {
     let (view, cx, _dir) = window(cx, &["a", "b"]);
-    cx.simulate_keystrokes("n x tab tab");
+    cx.simulate_keystrokes("n x tab tab tab");
     let option = cx.debug_bounds("link option 0").expect("the related field lists the entries").center();
     cx.simulate_click(option, gpui::Modifiers::none());
     view.read_with(cx, |view, _| {
@@ -551,6 +551,7 @@ fn every_dropdown_with_a_search_scrolls_past_its_most_rows(cx: &mut gpui::TestAp
     for id in 1..=9 {
         let mut task = Task::new(id, format!("task {id}"), now());
         task.tags = vec![format!("tag{id}")];
+        task.assigned = vec![format!("person{id}")];
         store.save(&mut task).unwrap();
     }
     for i in 1..=9 {
@@ -579,6 +580,8 @@ fn every_dropdown_with_a_search_scrolls_past_its_most_rows(cx: &mut gpui::TestAp
     cx.simulate_keystrokes("escape n up");
     assert!((rows_shown(cx, "project option 0") - form_rows).abs() < 1., "the form's project field");
     cx.simulate_keystrokes("tab tab tab");
+    assert!((rows_shown(cx, "person option 0") - form_rows).abs() < 1., "the form's people field");
+    cx.simulate_keystrokes("tab");
     assert!((rows_shown(cx, "link option 0") - form_rows).abs() < 1., "the form's related field");
     cx.simulate_keystrokes("escape ?");
     assert!((rows_shown(cx, "command 0") - 12.).abs() < 1., "the command palette, the longest");
@@ -3268,4 +3271,38 @@ fn a_card_and_its_drawer_name_the_pull_request_a_task_waits_on(cx: &mut gpui::Te
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("drawer waiting 0/1").is_some(), "and in its drawer");
+}
+
+#[gpui::test]
+fn the_form_lists_the_people_and_says_when_the_name_typed_is_new_or_held(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into(), "bo".into()]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("n x tab tab");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_none() && cx.debug_bounds("held person").is_none(), "nothing typed");
+    let bo = cx.debug_bounds("person option 1").expect("the people drop down under the field").center();
+    cx.simulate_click(bo, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| {
+        let Mode::Form(form) = &view.board.mode else { panic!("the form stays open") };
+        assert_eq!(form.people, ["bo"]);
+    });
+    cx.run_until_parked();
+    let chip = cx.debug_bounds("form person bo").expect("each name a chip");
+    let field = cx.debug_bounds("people").expect("the box to type one");
+    assert!(chip.bottom() <= field.top(), "above the box: {chip:?} over {field:?}");
+    cx.simulate_keystrokes("b O");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("held person").is_some(), "bo is on it already, whatever the case");
+    cx.simulate_keystrokes("backspace backspace z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("new person").is_some(), "nobody assigned has z");
+    let x = cx.debug_bounds("unassign bo").expect("each with its ×").center();
+    cx.simulate_click(x, gpui::Modifiers::none());
+    view.read_with(cx, |view, _| {
+        let Mode::Form(form) = &view.board.mode else { panic!("the form stays open") };
+        assert_eq!(form.people.len(), 0);
+    });
 }

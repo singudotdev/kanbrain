@@ -384,6 +384,11 @@ fn with_activity() -> Task {
             Changed::Related { added: vec!["5".into(), "shop-api#3".into()], removed: vec!["9".into()] },
         ),
         Activity::new(t0 + SignedDuration::from_mins(3), Author::Human, Changed::Description),
+        Activity::new(
+            t0 + SignedDuration::from_mins(4),
+            Author::Agent,
+            Changed::Assigned { added: vec!["Ana".into()], removed: vec!["bo".into()] },
+        ),
     ];
     task
 }
@@ -397,11 +402,13 @@ fn activity_is_written_after_the_comments_one_line_a_change() {
          - {} title\n  - from: Fix it -> now (agent)\n  - to: Fix login\n\
          - {} tags (agent): +ux +-odd -bug\n\
          - {} related (agent): +5 +shop-api#3 -9\n\
-         - {} description\n\n## History\n",
+         - {} description\n\
+         - {} assigned (agent): +Ana -bo\n\n## History\n",
         at(0),
         at(1),
         at(2),
-        at(3)
+        at(3),
+        at(4)
     );
     assert!(text.contains(&expected), "{text}");
 }
@@ -444,6 +451,8 @@ fn activity_lines_this_version_cant_read_are_kept_as_written() {
         "- 2026-10-16T10:00:00+02:00 tags: ux",
         "- 2026-10-16T10:00:00+02:00 tags: +",
         "- 2026-10-16T10:00:00+02:00 tags:",
+        "- 2026-10-16T10:00:00+02:00 assigned: ana",
+        "- 2026-10-16T10:00:00+02:00 assigned",
         "- 2026-10-16T10:00:00+02:00 description: shorter",
         "- 2026-10-16T10:00:00+02:00 title\n  - from: a",
         "- 2026-10-16T10:00:00+02:00 title\n  - from: a\n  - to: b\n  - by: c",

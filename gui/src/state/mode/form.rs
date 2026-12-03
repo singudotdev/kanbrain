@@ -2,7 +2,7 @@
 
 use super::{Key, Picker};
 use crate::text::editor::{LineInput, Pointer};
-use kanbrain_core::model::{Kind, Status, Task, parse_tags};
+use kanbrain_core::model::{Kind, Status, Task, parse_names, parse_tags, same_name};
 
 /// The new / edit dialog.
 #[derive(Debug)]
@@ -19,6 +19,13 @@ pub struct Form {
     /// saves the form rather than picking a tag nobody pointed at. By name, as a reload that adds a tag ahead of it
     /// moves its row.
     pub tag_sel: Option<String>,
+    /// The people the entry is to be assigned to, as typed, each a chip in the people field, in the order added.
+    pub people: Vec<String>,
+    /// The people field's box, typing the next name: a comma or space turns what's before it into chips.
+    pub person_input: LineInput,
+    /// The person highlighted in the people field's list, as `tag_sel` is the tag: `None` until a name is typed or
+    /// `↓` moves to one. By name.
+    pub person_sel: Option<String>,
     /// The related field's search box, what's typed filtering the entries to link, and the highlighted row of its
     /// dropdown.
     pub related: Picker,
@@ -52,6 +59,8 @@ pub struct Opened {
     pub title: String,
     /// As saved, lowercase and without `#`: what the form saves ([`Form::tags_to_save`]) is compared with them.
     pub tags: Vec<String>,
+    /// As saved: what the form saves ([`Form::people_to_save`]) is compared with them.
+    pub people: Vec<String>,
     /// Naming brains by index, as `Form::links` does: a change to the list of brains remaps both (`Mode::remap`).
     pub links: Vec<Key>,
     /// The task's: an agent may have finished or parked it meanwhile, which the form doesn't change.
@@ -62,26 +71,35 @@ impl Form {
     /// An empty form for a new entry of `kind` in the brain at `src`; a task starts in `status`.
     /// `pick_project` adds the field to put it in another brain instead.
     pub fn new(src: usize, kind: Kind, status: Status, pick_project: bool) -> Self {
-        let form = Self::filled(FormTarget::New(src, kind, status), "", Vec::new(), Vec::new());
+        let form = Self::filled(FormTarget::New(src, kind, status), "", (Vec::new(), Vec::new()), Vec::new());
         Self { project: pick_project.then(Picker::default), ..form }
     }
 
     /// The form for changing the title, tags and related entries of `task`, which `key` names;
     /// `related` are the ids it's related to now.
     pub fn edit(key: Key, task: &Task, related: Vec<Key>) -> Self {
-        let opened =
-            Opened { title: task.title.clone(), tags: task.tags.clone(), links: related.clone(), status: task.status };
-        Self { opened: Some(opened), ..Self::filled(FormTarget::Edit(key), &task.title, task.tags.clone(), related) }
+        let opened = Opened {
+            title: task.title.clone(),
+            tags: task.tags.clone(),
+            people: task.assigned.clone(),
+            links: related.clone(),
+            status: task.status,
+        };
+        let held = (task.tags.clone(), task.assigned.clone());
+        Self { opened: Some(opened), ..Self::filled(FormTarget::Edit(key), &task.title, held, related) }
     }
 
     /// A form for `target` with these fields, typing into the title.
-    fn filled(target: FormTarget, title: &str, tags: Vec<String>, links: Vec<Key>) -> Self {
+    fn filled(target: FormTarget, title: &str, (tags, people): (Vec<String>, Vec<String>), links: Vec<Key>) -> Self {
         Self {
             target,
             title: LineInput::new(title),
             tags,
             tag_input: LineInput::default(),
             tag_sel: None,
+            people,
+            person_input: LineInput::default(),
+            person_sel: None,
             related: Picker::default(),
             links,
             project: None,
@@ -149,11 +167,57 @@ impl Form {
         tags
     }
 
+    /// The name being typed: while the people field has the keys, what its box holds, without `@`; empty with text
+    /// selected (which typing replaces), or in another field. As typed: names keep their case.
+    pub fn typed_person(&self) -> String {
+        if self.field != Field::People || self.person_input.selection().is_some() {
+            return String::new();
+        }
+        self.person_input.text().trim_start_matches('@').to_string()
+    }
+
+    /// Whether the name being typed is one the entry holds already, whatever the case.
+    pub fn typed_person_held(&self) -> bool {
+        let typed = self.typed_person();
+        !typed.is_empty() && self.people.iter().any(|held| same_name(held, &typed))
+    }
+
+    /// Adds `name` as a chip in place of the one being typed, unless the entry holds it already (whatever the case),
+    /// emptying the box to type or pick the next.
+    pub fn put_person(&mut self, name: &str) {
+        if !self.people.iter().any(|held| same_name(held, name)) {
+            self.people.push(name.to_string());
+        }
+        self.person_input = LineInput::default();
+        self.person_sel = None;
+    }
+
+    /// Turns the names before the people box's last separator, typed or pasted, into chips; what follows it is still
+    /// being typed, the cursor where it was in it.
+    pub(in crate::state) fn split_people(&mut self) {
+        let text = self.person_input.text();
+        let Some((before, after)) = text.rsplit_once(separates) else { return };
+        let cut = text.chars().count() - after.chars().count();
+        let at = self.person_input.cursor().saturating_sub(cut);
+        let (before, after) = (parse_names(before), after.to_string());
+        for name in before {
+            self.put_person(&name);
+        }
+        self.person_input = LineInput::new(&after);
+        self.person_input.point(at, Pointer::Place);
+    }
+
+    /// The people saving assigns the entry to: the chips, then the one still being typed.
+    pub fn people_to_save(&self) -> Vec<String> {
+        parse_names(&format!("{} {}", self.people.join(" "), self.person_input.text()))
+    }
+
     /// The field being typed into; `None` on the column picker, which takes no text.
     pub fn active_mut(&mut self) -> Option<&mut LineInput> {
         match self.field {
             Field::Title => Some(&mut self.title),
             Field::Tags => Some(&mut self.tag_input),
+            Field::People => Some(&mut self.person_input),
             Field::Links => Some(&mut self.related.search),
             Field::Project => self.project.as_mut().map(|p| &mut p.search),
             Field::Status => None,
@@ -197,6 +261,7 @@ impl Form {
         }
         self.field = field;
         self.tag_sel = None;
+        self.person_sel = None;
     }
 
     /// Goes to `field` from the keyboard, its text selected, so typing replaces it rather than adding to it.
@@ -208,11 +273,11 @@ impl Form {
     }
 
     /// The fields `tab` goes through, in order: the project, if there's one to pick, the title, tags,
-    /// related, then the column, if there's one to pick.
+    /// people, related, then the column, if there's one to pick.
     fn fields(&self) -> impl Iterator<Item = Field> {
         let project = self.project.is_some().then_some(Field::Project);
         let status = self.status().is_some().then_some(Field::Status);
-        project.into_iter().chain([Field::Title, Field::Tags, Field::Links]).chain(status)
+        project.into_iter().chain([Field::Title, Field::Tags, Field::People, Field::Links]).chain(status)
     }
 
     /// The field after the current one, for `tab`, back to the first after the last.
@@ -259,6 +324,8 @@ pub enum Field {
     Title,
     /// The tags.
     Tags,
+    /// The people it's assigned to.
+    People,
     /// The related entries: a search box with a dropdown of entries to check.
     Links,
     /// A new task's column, picked with `←` `→`.

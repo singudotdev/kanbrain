@@ -279,6 +279,8 @@ struct Scrolls {
     dropdown: ScrollHandle,
     /// The form's tags field.
     form_tags: ScrollHandle,
+    /// The form's people field.
+    form_people: ScrollHandle,
     /// The form's related field.
     form_links: ScrollHandle,
     /// The form's project field.

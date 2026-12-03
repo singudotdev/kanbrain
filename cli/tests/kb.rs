@@ -889,6 +889,9 @@ fn people_are_assigned_listed_and_speak_in_comments() {
     let again = run(&["assign", "2", "ana"]);
     assert!(ok(&again).contains("@ANA") && !ok(&again).contains("@ana"), "kept as typed first");
     assert_eq!(String::from_utf8_lossy(&again.stderr), "#2 was already assigned to them: nothing changed\n");
+    let log = ok(&run(&["show", "2"]));
+    assert!(log.contains("assigned it to @ANA, @carl"), "{log}");
+    assert!(ok(&run(&["show", "2", "--json"])).contains(r#""changed":"assigned""#));
     assert_eq!(
         ok(&run(&["list", "--assigned", "ana"])),
         "## todo\n\n- #2 Write docs @ANA @carl\n- #1 Fix login @Ana @bo\n"

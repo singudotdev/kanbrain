@@ -326,11 +326,19 @@ pub enum Changed {
     },
     /// The description: only that it changed, since one can be long.
     Description,
+    /// The people it's assigned to, as typed (see [`Task::assigned`]).
+    Assigned {
+        /// People it was assigned to.
+        added: Vec<String>,
+        /// People it was taken off.
+        removed: Vec<String>,
+    },
 }
 
 impl Changed {
     /// What it did, said after who did it: `changed the title from "A" to "B"`, `added the tag #ux and removed the
-    /// tag #bug`, `related it to #5 and unrelated it from shop-api#3`, `changed the description`.
+    /// tag #bug`, `related it to #5 and unrelated it from shop-api#3`, `assigned it to @ana and unassigned it from @bo`, `changed the
+    /// description`.
     pub fn said(&self) -> String {
         type Name = fn(&String) -> String;
         let (added, removed, verbs, name): (&[String], &[String], _, Name) = match self {
@@ -338,6 +346,9 @@ impl Changed {
             Self::Description => return "changed the description".to_string(),
             Self::Tags { added, removed } => (added, removed, ["added", "removed"], |tag| format!("#{tag}")),
             // An entry of this brain is `#5`, one of another repository `shop-api#3`, as links are typed.
+            Self::Assigned { added, removed } => {
+                (added, removed, ["assigned it to", "unassigned it from"], |name| format!("@{name}"))
+            }
             Self::Related { added, removed } => (added, removed, ["related it to", "unrelated it from"], |word| {
                 if word.contains('#') { word.clone() } else { format!("#{word}") }
             }),
@@ -361,7 +372,9 @@ impl Changed {
     fn is_empty(&self) -> bool {
         match self {
             Self::Title { from, to } => from == to,
-            Self::Tags { added, removed } | Self::Related { added, removed } => added.is_empty() && removed.is_empty(),
+            Self::Tags { added, removed } | Self::Related { added, removed } | Self::Assigned { added, removed } => {
+                added.is_empty() && removed.is_empty()
+            }
             Self::Description => false,
         }
     }
@@ -371,7 +384,8 @@ impl Changed {
         match (self, next) {
             (Self::Title { to, .. }, Self::Title { to: next, .. }) => *to = next,
             (Self::Tags { added, removed }, Self::Tags { added: more, removed: fewer })
-            | (Self::Related { added, removed }, Self::Related { added: more, removed: fewer }) => {
+            | (Self::Related { added, removed }, Self::Related { added: more, removed: fewer })
+            | (Self::Assigned { added, removed }, Self::Assigned { added: more, removed: fewer }) => {
                 combine(added, removed, more, fewer);
             }
             (Self::Description, Self::Description) => {}
@@ -387,7 +401,7 @@ impl Changed {
 pub enum ThreadItem<'a> {
     /// A comment, and where it is in [`Task::comments`].
     Comment(usize, &'a Comment),
-    /// A change to the title, tags, related entries or description.
+    /// A change to the title, tags, people, related entries or description.
     Change(&'a Activity),
 }
 
@@ -484,6 +498,20 @@ impl Task {
         let removed = self.tags.iter().filter(|t| !tags.contains(t)).cloned().collect();
         self.tags = tags;
         self.log(at, by, Changed::Tags { added, removed });
+        true
+    }
+
+    /// Assigns the entry to `names` (as typed, no two the same whatever their case) in place of the people it has,
+    /// made `by` someone `at` a time, and logs who it got and lost; returns whether they changed, the order included.
+    pub fn set_assigned(&mut self, names: &[String], at: Timestamp, by: Author) -> bool {
+        let names = parse_names(&names.join(" "));
+        if names == self.assigned {
+            return false;
+        }
+        let added = names.iter().filter(|n| !self.is_assigned_to(n)).cloned().collect();
+        let removed = self.assigned.iter().filter(|a| !names.iter().any(|n| same_name(n, a))).cloned().collect();
+        self.assigned = names;
+        self.log(at, by, Changed::Assigned { added, removed });
         true
     }
 

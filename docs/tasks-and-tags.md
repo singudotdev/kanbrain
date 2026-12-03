@@ -131,7 +131,8 @@ are dropped, on both sides (links from other repositories too), since they name 
 ### The new / edit form
 
 **+ New task** (`n`) and **Edit title and tags** (`e`) open a form with the **title**, the **tags** (each a chip
-in its color, with × to take it off; a comma or space after one typed adds it), and **Related**, the entries to link it to, which can stay empty. With several brains shown, a new
+in its color, with × to take it off; a comma or space after one typed adds it), the **people** it's [assigned to](#people)
+(the same way), and **Related**, the entries to link it to, which can stay empty. With several brains shown, a new
 entry also has **Project**, the brain it goes to: the one the filter or the selected card points at, to begin with.
 A new task also has a
 **Column**, To do unless you pick another: a column's `+` opens the form with that column picked, and **+ New task**
@@ -142,11 +143,11 @@ column, `enter` saves (or **Create** / **Save**), `esc` cancels. From the comman
 **Related** is a search box with a dropdown: typing filters the other entries of the same brain (tasks, notes and
 decisions, by title or `#tag`), `↑` `↓` move, `enter` or a click checks or unchecks one. The checked ones show above the
 box as chips; × takes one out. Editing starts from the entry's related entries, and saving links and unlinks to match.
-Saving an edit changes only what you changed in the form: a title, tags or related entries that `kb` changed while it
-was open are kept, and tags or related entries you edited keep those added elsewhere meanwhile, without those taken out
+Saving an edit changes only what you changed in the form: a title, tags, people or related entries that `kb` changed while it
+was open are kept, and tags, people or related entries you edited keep those added elsewhere meanwhile, without those taken out
 there. A title you changed that `kb` changed too isn't replaced unseen: the save stops, the form stays open, and under the
 title it says what the title is now, who gave it and when; **Use it** (`ctrl+t`) puts it in the field, and saving
-again keeps yours. Once `kb` changes the title, tags, related entries or
+again keeps yours. Once `kb` changes the title, tags, people, related entries or
 status of the entry being edited, the form's title says **· changed on disk** until it's closed, and the status bar
 says what changed (an agent may have finished or parked the task: saving doesn't move it back). Opening the form, the
 description or a comment of a task an agent has in doing, the status bar says **#N is being worked on by an agent**:
@@ -300,7 +301,13 @@ and the notes and decisions.
   case** (`Ana` and `ana` are one person) but kept as first typed. An entry can have any number of people, or none.
 - From the command line: `kb assign ID NAME…` and `kb unassign ID NAME…`, or `kb add --assign NAME` (again for more).
   They are saved as `- assigned: ana, bo` in the entry's file (see [Data format](data-format.md#task-files)), which
-  versions before 0.9.0 keep as an unknown line. The kanban app shows them and filters by them, but doesn't change them.
+  versions before 0.9.0 keep as an unknown line. Every change is logged in the entry's activity (`assigned it to @ana`,
+  `unassigned it from @bo`), whoever makes it: `kb` or the app.
+- In the kanban app, the edit and new forms have a **People** field after the tags: each person is a round chip with ×
+  to take it off, and typing a name adds it with a comma or space. While it has the keys, the people already assigned
+  something of the entry's kind in that brain drop down, filtered by what's typed (whatever the case); `↓` `↑` move,
+  `enter` or a click picks one. Saving assigns and unassigns to match. It doesn't write comments as a person: that is
+  `kb comment --as`.
 - A comment can speak for a person: `kb comment ID --as NAME TEXT` writes `as NAME` in its heading, shown as `as NAME`
   above the comment (the kind of author, you or an agent, stays). A name here is a single word.
 - `kb list --assigned NAME` and `kb search --assigned NAME` keep the entries assigned to NAME; in the search box,
