@@ -15,6 +15,7 @@
 use super::BrainView;
 use super::shown::Selectable;
 use super::theme::{ACCENT, BORDER, DIM, EDITOR_FONT, INPUT, Line, SURFACE, Span, Style, TEXT};
+use super::widgets;
 use crate::state::{Board, Key};
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, InteractiveText, SharedString, WeakEntity, div, prelude::*, px,
@@ -449,6 +450,24 @@ pub fn render(
 ) -> Div {
     let mut links = Links { id: id.into(), count: 0, shown, view: cx.entity().downgrade() };
     draw(blocks(resolve, text), &mut links).text_size(px(13.)).text_color(rgb(TEXT))
+}
+
+/// `text` as markdown, the entries its references name found by `resolve`, the text `id` the mouse selects, or `empty`
+/// dimmed when there's none.
+pub fn described(
+    board: &Board,
+    resolve: impl Fn(Option<&str>, u32) -> Option<Key>,
+    id: String,
+    text: &str,
+    empty: &'static str,
+    cx: &mut Context<BrainView>,
+) -> Div {
+    if text.is_empty() {
+        return widgets::dim(empty);
+    }
+    let mut shown = Selectable::new(board, id.clone());
+    let drawn = render(id, text, resolve, &mut shown, cx);
+    shown.finish(drawn, cx)
 }
 
 /// The entries the references in a text written in the brain at `src` name: `#3` there, `api#3` in its project's

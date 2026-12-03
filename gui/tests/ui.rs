@@ -1227,10 +1227,42 @@ fn a_tags_uses_name_only_the_kinds_it_is_on() {
     assert_eq!(topbar::uses([0, 0, 1]), "1 decision");
 }
 
-#[test]
-fn the_project_card_shows_a_descriptions_first_line_that_isnt_blank() {
-    assert_eq!(topbar::first_line("\n  \nSells things.\nMore."), "Sells things.");
-    assert_eq!(topbar::first_line(""), "");
+#[gpui::test]
+fn the_project_card_draws_its_description_as_markdown_clamped_to_a_few_lines(cx: &mut gpui::TestAppContext) {
+    let central = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap().keep().join(".brain");
+    Store::at(&dir).unwrap().save(&mut Task::new(1, "a task".into(), now())).unwrap();
+    kanbrain_core::projects::register(central.path(), "shop", &dir).unwrap();
+    let card =
+        |notes: &str| kanbrain_core::projects::RepoCard { project: "shop".into(), repo: None, notes: notes.into() };
+    kanbrain_core::projects::write_repo_card(&dir, &card("Role **bold**.")).unwrap();
+    let mut board = Board::open(central.path(), None).unwrap();
+    board.set_scope(crate::state::Scope::Project("shop".into()));
+    let (view, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("text card project 1").is_none(), "nothing described: nothing to select");
+    view.update(cx, |view, cx| {
+        let src = view.board.project_src().unwrap();
+        let project = view.board.brain_mut(src).project.as_mut().unwrap();
+        project.description = "# Shop\n\n- one\n- two\n\nSee `code`\n\nl1\n\nl2\n\nl3\n\nl4\n\nl5".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let drawn = cx.debug_bounds("text card project 1").expect("the description is drawn, selectable");
+    assert!(drawn.size.height <= gpui::px(60.), "clamped to a few lines: {drawn:?}");
+    triple_click(cx, "text card project 1");
+    let first = copied(cx).expect("the first paragraph is selected");
+    assert_eq!(first, "Shop", "the heading drawn without its #");
+    assert!(cx.debug_bounds("button edit-project").is_some());
+    assert!(cx.debug_bounds("text card repo 1").is_none(), "a project shows no repository's role");
+    view.update(cx, |view, cx| {
+        view.board.set_scope(crate::state::Scope::Repo(1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    triple_click(cx, "text card repo 1");
+    assert_eq!(copied(cx).as_deref(), Some("Role bold."), "the role drawn as markdown");
+    assert!(cx.debug_bounds("button edit-repo-notes").is_some());
 }
 
 #[test]
