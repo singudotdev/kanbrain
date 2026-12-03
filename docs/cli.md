@@ -122,7 +122,13 @@ A command works on one brain, the first of:
 
 1. the project given with `--project NAME` (`central` for the central brain). A project with several repositories
    names one as `PROJECT/REPO`, e.g. `shop/shop-web`. Case doesn't matter unless two names differ only in it;
-2. the nearest `.brain/` in the current folder or above it, like git finds `.git`;
+2. the nearest `.brain/` in the current folder or above it, like git finds `.git`. If that `.brain/` is an
+   **unregistered copy** (a git worktree, a synced or copied folder, a second clone: its card, `project.md`, names a
+   project and repository that another registered folder, still with its `.brain/`, has, while this folder isn't
+   registered), commands that read work and say on stderr `kb: … holds an unregistered copy of the brain at /registered/path`
+   (`kb context` says it on stdout, where a session start adds it), and every command that writes refuses, naming both
+   folders: run it from the registered folder (`cd /registered/path`), or `kb init` here to register the copy as its
+   own brain, after which nothing is refused. `kb init` is never refused, and the hooks stay silent in a copy;
 3. the central brain: `$KANBRAIN_DIR`, else the platform data folder (see
    [where your data lives](getting-started.md#where-your-data-lives)).
 

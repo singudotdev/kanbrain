@@ -193,6 +193,17 @@ pub enum EntryCommand {
     Project(Option<ProjectChange>),
 }
 
+impl EntryCommand {
+    /// Whether the command changes the brain: what a copy of one refuses, and reading doesn't.
+    pub(crate) fn writes(&self) -> bool {
+        match self {
+            Self::Show(_) | Self::Search(..) | Self::Wait(..) | Self::Context | Self::Project(None) => false,
+            Self::ArchiveRule(rule) => *rule != ArchiveRule::Show,
+            _ => true,
+        }
+    }
+}
+
 /// What `archive` does without ids: show the brain's automatic archiving, or change it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
