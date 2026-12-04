@@ -17,12 +17,12 @@ use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_n
 use crate::store;
 use anyhow::{Context, Result, bail};
 use args::{
-    archive_command, assign_args, await_command, block_args, comment_args, first_id, id_and_text, new_title,
-    propose_args, replaced_id, rest_as_text, retire_args, search_args, typed_links,
+    archive_command, assign_args, await_command, block_args, comment_args, docs_links_args, first_id, id_and_text,
+    new_title, propose_args, replaced_id, rest_as_text, retire_args, search_args, typed_links,
 };
 use jiff::SignedDuration;
 use project::{project_args, run_project};
-use show::{print_all, print_entry, print_search, run_archive_rule};
+use show::{print_all, print_entry, print_search, run_archive_rule, run_docs_links};
 use std::io::Read;
 use std::time::Duration;
 use tags::{one_tag, rename_tag, retag, tag_changes};
@@ -48,6 +48,9 @@ pub const USAGE: &str = "\
   archive [--after AGE|off]
             archive done tasks automatically once their last change is older than AGE (30d, 2w,
             12h), saved in this brain's settings; off stops it; no option prints the setting
+  docs-links [on|off]
+            ask agents, in the section `init` writes, to base what they write on official
+            documentation and link it, saved in this brain's settings; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
             find entries by title, tags, description or comments (#tag: tags only), best match
@@ -187,6 +190,9 @@ pub enum EntryCommand {
     /// `archive [--after AGE|off]`: show or change the brain's automatic archiving.
     #[non_exhaustive]
     ArchiveRule(ArchiveRule),
+    /// `docs-links [on|off]`: show or change whether the agent section asks for links to official documentation.
+    #[non_exhaustive]
+    DocsLinks(Option<bool>),
     /// `context`.
     #[non_exhaustive]
     Context,
@@ -201,6 +207,7 @@ impl EntryCommand {
         match self {
             Self::Show(_) | Self::Search(..) | Self::Wait(..) | Self::Context | Self::Project(None) => false,
             Self::ArchiveRule(rule) => *rule != ArchiveRule::Show,
+            Self::DocsLinks(set) => set.is_some(),
             _ => true,
         }
     }
@@ -326,6 +333,7 @@ impl EntryArgs {
             | EntryCommand::Archive(_)
             | EntryCommand::Unarchive(_)
             | EntryCommand::ArchiveRule(_)
+            | EntryCommand::DocsLinks(_)
             | EntryCommand::Context
             | EntryCommand::Project(_) => None,
         };
@@ -429,6 +437,7 @@ impl EntryArgs {
             }
             ("block" | "unblock", None) => block_args(name, std::mem::take(&mut rest))?,
             ("archive" | "unarchive", None) => archive_command(name, &mut rest)?,
+            ("docs-links", None) => EntryCommand::DocsLinks(docs_links_args(&mut rest)?),
             ("context", None) => EntryCommand::Context,
             ("project", None) => EntryCommand::Project(project_args(&mut rest)?),
             _ => return Ok(None),
@@ -550,6 +559,7 @@ impl EntryArgs {
                 return print_all(&brain, &ids, json);
             }
             EntryCommand::ArchiveRule(rule) => return run_archive_rule(&mut brain, rule, json),
+            EntryCommand::DocsLinks(set) => return run_docs_links(&brain, set, json),
             EntryCommand::Context if json => bail!("context is markdown only; use search or show with --json"),
             EntryCommand::Project(_) if json => bail!("project is markdown only"),
             EntryCommand::Project(change) => return run_project(&mut brain, change),

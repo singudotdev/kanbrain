@@ -97,3 +97,20 @@ pub(super) fn run_archive_rule(brain: &mut Brain, rule: ArchiveRule, json: bool)
     }
     Ok(())
 }
+
+/// Shows or changes whether the brain's agent section asks for links to official documentation, and says what it is.
+pub(super) fn run_docs_links(brain: &Brain, set: Option<bool>, json: bool) -> Result<()> {
+    let mut settings = brain.store.load_settings()?;
+    if let Some(on) = set {
+        settings.docs_links = on;
+        brain.store.save_settings(&settings)?;
+    }
+    if json {
+        println!("{}", serde_json::json!({ "docs_links": settings.docs_links }));
+    } else if settings.docs_links {
+        println!("the agent section asks for links to official documentation (`kb init --all` refreshes it)");
+    } else {
+        println!("the agent section doesn't ask for links to official documentation (`kb docs-links on` turns it on)");
+    }
+    Ok(())
+}

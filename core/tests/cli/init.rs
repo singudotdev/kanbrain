@@ -49,9 +49,9 @@ fn an_agent_file_it_cant_read_is_left_as_it_is() {
 #[test]
 fn an_unclosed_marker_is_left_alone() {
     let text = format!("{START}\nmy notes\n");
-    let once = with_section(&text);
+    let once = with_section(&text, false);
     assert!(once.starts_with(text.trim_end()) && once.ends_with(&format!("{END}\n")));
-    assert_eq!(with_section(&once), once, "and running again doesn't eat it");
+    assert_eq!(with_section(&once, false), once, "and running again doesn't eat it");
 }
 
 #[test]
@@ -62,20 +62,91 @@ fn the_docs_show_the_section_as_written() {
 }
 
 #[test]
-fn the_section_asks_for_the_description_the_hook_and_context_ask_for() {
-    // The section wraps it to the width of its lines; the hook and `context` print it on one.
-    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(words(SECTION).contains(crate::projects::description_scope!()));
+fn the_docs_show_the_docs_links_bullet_as_written() {
+    let docs = include_str!("../../../docs/agents.md").replace("\r\n", "\n");
+    assert!(docs.contains(&format!("```markdown\n{DOCS_LINKS_BULLET}\n```")), "docs/agents.md quotes the bullet");
+}
+
+/// Squeezed to one line, as the hook and `context` print them.
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[test]
-fn the_section_has_notes_their_own_bullet_saying_when_to_write_one() {
+fn the_project_topic_asks_for_the_description_the_hook_and_context_ask_for() {
+    // The topic wraps it to the width of its lines; the hook and `context` print it on one.
+    assert!(words(super::super::agents_help::text_of("project")).contains(crate::projects::description_scope!()));
+}
+
+#[test]
+fn the_notes_topic_says_when_to_write_one_and_the_section_leaves_it_to_it() {
     // Squeezed into the decisions bullet, a sentence long, no agent ever wrote one: 0 notes against 10 decisions.
-    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let notes = words(super::super::agents_help::text_of("notes"));
+    assert!(notes.starts_with("Notes: what you learned"));
+    assert!(notes.contains("Before you finish a task"), "tied to a moment agents already stop at");
+    assert!(notes.contains("`add --note --link ID --body - TITLE`"));
+    assert!(!SECTION.contains("--note"), "not in every session's context");
+}
+
+#[test]
+fn the_section_keeps_what_applies_every_turn() {
     let section = words(SECTION);
-    assert!(section.contains("- Notes: what you learned"), "a bullet of its own");
-    assert!(section.contains("Before you finish a task"), "tied to a moment agents already stop at");
-    assert!(section.contains("`add --note --link ID --body - TITLE`"));
+    for needle in [
+        "`kb context`",
+        "`add --start TITLE`",
+        "`comment ID TEXT`",
+        "`done ID`",
+        "`park ID`",
+        "Nothing is `done` without its evidence commented first",
+        "`ask ID TEXT`",
+        "`propose ID --body - TITLE`",
+        "`kb wait ID`",
+        "`await ID URL`",
+        "[PR #39](URL)",
+        "never joined by `/`",
+        "Never park, finish or move a task you didn't start",
+        "`assign` only when asked",
+        "`comment ID --as NAME TEXT`",
+        "never edit its files by hand",
+        "`kb` refuses to write",
+        "`kb help agents` lists the topics",
+    ] {
+        assert!(section.contains(needle), "the section says {needle}");
+    }
+    assert!(SECTION.lines().count() <= 40 && SECTION.len() < 3500, "short: it's read in every session");
+    assert!(!section.contains("official documentation"), "that one is the user's to turn on");
+}
+
+#[test]
+fn the_docs_links_bullet_is_in_the_section_only_where_the_brain_turns_it_on() {
+    assert_eq!(section_text(false), SECTION);
+    assert_eq!(section_text(true), format!("{SECTION}\n{DOCS_LINKS_BULLET}"));
+    assert!(with_section("", true).contains("official documentation"));
+    assert!(!with_section("", false).contains("official documentation"));
+    // The same bullet is the `documentation` topic's rule.
+    let topic = words(super::super::agents_help::text_of("documentation"));
+    assert!(topic.contains(words(DOCS_LINKS_BULLET).trim_start_matches("- ")), "{topic}");
+}
+
+#[test]
+fn init_follows_the_brains_docs_links_setting_and_init_all_refreshes_it() {
+    let (root, central) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    init(root.path(), None, None, central.path()).unwrap();
+    let read = || fs::read_to_string(root.path().join("CLAUDE.md")).unwrap();
+    assert!(!read().contains("official documentation"));
+
+    let store = Store::at(root.path().join(".brain")).unwrap();
+    let mut settings = store.load_settings().unwrap();
+    settings.docs_links = true;
+    store.save_settings(&settings).unwrap();
+    let done = init_all(central.path()).unwrap();
+    assert!(read().ends_with(&format!("{DOCS_LINKS_BULLET}\n{END}\n")), "{}", read());
+    assert!(done.iter().any(|l| l.contains("updated CLAUDE.md")), "{done:?}");
+
+    settings.docs_links = false;
+    store.save_settings(&settings).unwrap();
+    init(root.path(), None, None, central.path()).unwrap();
+    assert!(!read().contains("official documentation"), "taken out again");
 }
 
 #[test]
@@ -241,7 +312,7 @@ fn deinit_takes_out_a_repository_whose_folder_is_gone() {
 #[test]
 fn the_section_comes_out_with_its_blank_line() {
     let text = "# Rules\n\nUse tabs.\n";
-    assert_eq!(without_section(&with_section(text)), text);
+    assert_eq!(without_section(&with_section(text, false)), text);
     let between = format!("# Rules\n\n{START}\nold\n{END}\n\n## More\n");
     assert_eq!(without_section(&between), "# Rules\n\n## More\n");
     assert_eq!(without_section("no section\n"), "no section\n");
@@ -275,12 +346,12 @@ fn a_crlf_agent_file_keeps_its_line_endings() {
 #[test]
 fn the_section_comes_out_of_a_crlf_file_cleanly() {
     let text = "# Rules\r\n\r\nUse tabs.\r\n";
-    assert_eq!(without_section(&with_section(text)), text);
+    assert_eq!(without_section(&with_section(text, false)), text);
     let between = format!("# Rules\r\n\r\n{START}\r\nold\r\n{END}\r\n\r\n## More\r\n");
     assert_eq!(without_section(&between), "# Rules\r\n\r\n## More\r\n");
     let first = format!("{START}\r\nold\r\n{END}\r\n\r\n## More\r\n");
     assert_eq!(without_section(&first), "## More\r\n");
-    assert_eq!(without_section(&with_section("")), "");
+    assert_eq!(without_section(&with_section("", false)), "");
 }
 
 #[test]
@@ -292,14 +363,14 @@ fn a_section_an_older_kanbrain_wrote_with_lf_into_a_crlf_file_is_mended() {
         (format!("# Rules\r\n\r\n{START}\nold\n{END}\n\r\n"), format!("# Rules\r\n\r\n{block}")),
         (format!("{START}\nold\n{END}\n\r\n"), block.clone()),
     ] {
-        assert_eq!(with_section(&damaged), mended);
-        assert_eq!(with_section(&mended), mended, "and stays as it is");
+        assert_eq!(with_section(&damaged, false), mended);
+        assert_eq!(with_section(&mended, false), mended, "and stays as it is");
     }
 }
 
 #[test]
 fn a_file_holding_only_a_byte_order_mark_counts_as_empty() {
-    let once = with_section("\u{FEFF}");
+    let once = with_section("\u{FEFF}", false);
     assert_eq!(once, format!("\u{FEFF}{START}\n{SECTION}\n{END}\n"));
     assert_eq!(without_section(&once), "", "so deinit removes the file");
     let first = format!("\u{FEFF}{START}\nold\n{END}\n\n## More\n");

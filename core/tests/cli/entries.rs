@@ -1,6 +1,6 @@
 use super::args::search_args;
 use super::project::project_text;
-use super::show::run_archive_rule;
+use super::show::{run_archive_rule, run_docs_links};
 use super::wait::{Watch, minutes, read_for, settled};
 use super::*;
 use crate::api::ApiError;
@@ -668,6 +668,35 @@ fn the_archive_rule_is_saved_and_said() {
     run_archive_rule(&mut brain, ArchiveRule::Off, false).unwrap();
     assert_eq!(saved(dir.path()), None);
     assert_eq!(brain.archive_after, None);
+    assert!(!dir.path().join("settings").exists(), "nothing set, no file");
+}
+
+#[test]
+fn docs_links_takes_on_off_or_nothing() {
+    assert_eq!(parse(&["docs-links"]).unwrap().command, EntryCommand::DocsLinks(None));
+    assert_eq!(parse(&["docs-links", "on"]).unwrap().command, EntryCommand::DocsLinks(Some(true)));
+    assert_eq!(parse(&["docs-links", "off"]).unwrap().command, EntryCommand::DocsLinks(Some(false)));
+    let said = |args: &[&str]| parse(args).unwrap_err().to_string();
+    assert!(said(&["docs-links", "maybe"]).contains("`maybe` isn't on or off"));
+    assert!(said(&["docs-links", "on", "extra"]).contains("unexpected argument `extra`"));
+    assert!(said(&["docs-links", "on", "off", "x"]).contains("unexpected argument `off`"));
+}
+
+#[test]
+fn docs_links_is_saved_in_the_settings_and_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let saved = || crate::store::Store::at(dir.path()).unwrap().load_settings().unwrap().docs_links;
+    run_docs_links(&brain, None, false).unwrap();
+    assert!(!saved(), "showing changes nothing");
+    assert!(!dir.path().join("settings").exists());
+    run_docs_links(&brain, Some(true), false).unwrap();
+    assert!(saved());
+    assert_eq!(std::fs::read_to_string(dir.path().join("settings")).unwrap(), "docs-links: on\n");
+    run_docs_links(&brain, None, true).unwrap();
+    assert!(saved(), "showing it keeps it");
+    run_docs_links(&brain, Some(false), true).unwrap();
+    assert!(!saved());
     assert!(!dir.path().join("settings").exists(), "nothing set, no file");
 }
 

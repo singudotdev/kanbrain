@@ -275,6 +275,7 @@ fn context_starts_with_what_the_project_is_about() {
     let context = brain.context_markdown();
     assert!(context.contains("Not described yet. Before other work, describe the application"), "{context}");
     assert!(context.contains("`kb project describe -`"), "{context}");
+    assert!(context.contains("More: `kb help agents project`."), "{context}");
     assert!(
         context.contains(
             "Its role isn't described yet. Before other work, describe it from the README and manifests: \
@@ -762,6 +763,32 @@ fn context_leaves_retired_notes_out_and_marks_the_ones_not_reviewed_for_90_days(
     assert!(notes.contains(&format!("- #{reviewed} Reviewed\n")), "{notes}");
     assert!(!notes.contains("Retired"), "{notes}");
     assert_eq!(notes.matches("not reviewed").count(), 1, "{notes}");
+}
+
+#[test]
+fn context_points_to_a_help_topic_only_where_it_applies() {
+    let (mut brain, _dir) = brain();
+    let pointer = |brain: &Brain| brain.context_markdown().lines().find(|l| l.starts_with("More: ")).map(String::from);
+    assert_eq!(pointer(&brain), None, "an empty brain has nothing to point to");
+
+    old_note(&mut brain, "Fresh", 10);
+    brain.add(new(Kind::Task, "Plain task")).unwrap();
+    assert_eq!(pointer(&brain), None, "a fresh note and a task nobody asked about");
+
+    old_note(&mut brain, "Stale", 120);
+    let said = pointer(&brain).unwrap();
+    assert!(said.starts_with("More: `kb help agents TOPIC`: notes (") && said.ends_with(")."), "{said}");
+    assert!(!said.contains("waiting"), "{said}");
+
+    let asked = brain.add(new(Kind::Task, "Pick a region")).unwrap();
+    brain.ask(asked, "Which region?").unwrap();
+    let said = pointer(&brain).unwrap();
+    assert!(said.contains("notes (") && said.contains("; waiting ("), "{said}");
+
+    let stale = brain.tasks.iter().find(|t| t.title == "Stale").unwrap().id;
+    brain.retire(stale, None).unwrap();
+    let said = pointer(&brain).unwrap();
+    assert!(!said.contains("notes") && said.contains("waiting ("), "retired notes aren't to review: {said}");
 }
 
 #[test]

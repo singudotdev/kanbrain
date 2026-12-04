@@ -37,74 +37,46 @@ const CODEX_DIR: &str = ".codex";
 const SECTION: &str = "\
 ## Project memory: kanbrain
 
-This project's tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI.
-The user follows them live on a kanban board: keep it showing what you're doing as you go, not at the end.
+This project's tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI; never
+edit its files by hand. The user follows them live on a kanban board: keep it showing what you're doing as you go,
+not at the end.
 
 - Start of session: `kb context`, unless its output is already above (a session hook adds it).
 - Work that changes the repository, or that the user should see, gets a task; questions and lookups don't. Find it
   (`search WORDS`) or create it (`add TITLE`), then `start ID` (`add --start TITLE` does both). \"Todos\", a plan or
-  what's pending, in any language, are tasks here, one `add` each; your built-in to-do list isn't on the board, so
-  keep it for steps within the task you've started. A task with real work gets a body, `add --body - TITLE`:
-  **Goal** (what and why, a line or two) and **Done when** (what the user will check).
+  what's pending, in any language, are tasks here, one `add` each; your own to-do list isn't on the board, so keep it
+  for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why, a line
+  or two) and **Done when** (what the user will check).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
-  `park ID`. Doing isn't limited: several of your tasks can run at once. Never park, finish or move a task
-  you didn't start (the user's, or another session's). A pull request, issue, CI run, commit or page named in a
-  comment or body goes with its markdown link, `[PR #39](URL)`, not just `PR #39` or the bare URL: the user opens it
-  from the board. An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart
-  (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
+  `park ID`. Several of your tasks can run at once.
+- Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
+  commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
-  you skipped it), the turn's work is commented there, and a finished task is `done`. Work that goes through a pull
-  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
-  `await ID URL` naming the PR (the next session's `context` reminds you to check it and `done` it). Nothing is
-  `done` without its evidence commented first: the tests or checks run and their result, or what shows it works (a
-  CI run's link, the output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it,
-  saying what's left and how.
-- Splitting work between subagents: give each part that changes the repository its own task, and run the board
-  yourself: `add --start` it before launching the subagent, then `comment` its result and `done` it. Subagents
-  only do the work; lookups and research get no task. `kb` commands can run in parallel.
+  you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
+  evidence commented first: the tests or checks run and their result, or what shows it works (a CI run's link, the
+  output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying what's left
+  and how. Work that goes through a pull request is finished once every check has passed and it's merged; until then
+  its task stays in Doing, with `await ID URL` naming the PR.
+- A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
+  `[PR #39](URL)`, not just `PR #39` or the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another
+  repository of the project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
 - Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT` parks the task with the
-  question; don't guess. A choice you shouldn't make alone and weren't asked to (architecture, a dependency,
-  storage, a public interface): `propose ID --body - TITLE`, Context / Options / Recommendation on stdin; it parks
-  the task until the user accepts or rejects it. Then, unless the user said they're away, if your tool can run a
-  command in the background and wake you when it exits, run `kb wait ID` (the task) that way and end your turn: it
-  prints the answer, or that there's none yet (then stop, don't wait again). Otherwise go on with other work or
-  stop; answers come first in `context`, under Answered: `show ID`, then pick the task up. If the user answers in
-  the chat instead, `start` the task (that ends the wait). `accept`/`reject` a decision only when the user tells
-  you to.
-- Choosing between approaches within your task: `search` for earlier decisions (only accepted ones are in force),
-  then `add --decision --link ID --body - TITLE` with Context / Decision / Consequences on stdin.
-- Notes: what you learned that neither the code nor the task says and the next session would otherwise rediscover
-  (a cause you traced, a constraint, a trap, how something really behaves). Before you finish a task, if you
-  learned one: `add --note --link ID --body - TITLE`, what it is and how you know. A problem someone has to fix is
-  a task instead, in the repository that has to change. A note `context` marks `not reviewed since DATE`: `review ID`
-  if it still holds, `retire ID WHY` if it no longer does (`add --note --replaces ID` for its replacement).
+  question; don't guess. A choice you shouldn't make alone (architecture, a dependency, storage, a public
+  interface): `propose ID --body - TITLE`. Then, if your tool can run a command in the background and wake you when
+  it exits, `kb wait ID` that way (`kb help agents waiting`).
+- In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
+- More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, documentation,
+  project, waiting, dependencies, archive, people); `context` points to the one that applies.";
+
+/// What the section adds where the brain's settings turn `docs-links` on: a user's preference, not kanbrain's, so it
+/// isn't in every repository's section. Its text is the `documentation` topic of `kb help agents`.
+const DOCS_LINKS_BULLET: &str = "\
 - Always base what you do and write on official documentation: that of the language, library, tool or API, at the
   version this repository pins (its manifest or lockfile), never on memory or posts elsewhere. Whatever you write
   that rests on it (a description, decision, note or comment) links the page it rests on with a markdown link,
   `[serde: field attributes](URL)`, not a bare URL, so the user opens it from the board and checks where it comes
-  from. With no official documentation for it, say so.
-- `## Project` in `context` is the application's shared context. If it isn't described, or you're asked to set up
-  or load the brain, describe it first, from the README and manifests: `project describe -` (what the app is, its
-  services and how they connect, conventions they share: the big picture, in at most five lines, without tables,
-  columns, function signatures, files or dependencies, which the code already says). Rewrite it when the big
-  picture changes (a service added, another storage), not after every change. With several repositories, this
-  one's role too: `project notes -`. How to build, test and run this repository, and its code style, go in this
-  file, outside this section: add them as you learn them.
-- People: a task assigned to a person is theirs: don't start, move or park it unless asked (commenting is fine).
-  `assign` and `unassign` only when asked. `comment ID --as NAME TEXT` relays what a named person said in the chat.
-- Waiting on a CI run or a release: `comment` what you wait for and `await ID URL` the run's page.
-- `list` hides archived tasks: when it shows nothing but you expect something, `list --archived`.
-- Before an `add`, `search WORDS --since 30d` (or `--status todo`, or `#tag`) finds recent or related work, archived
-  included, so you don't duplicate it. `--project NAME`, anywhere on the line, runs a command on another repository's
-  brain of the project (or `central`). `todo ID` puts a task you started back in the backlog.
-- When the user corrects how to work, write it in this repository's agent file (build, test, style) or as a note,
-  not only in the chat.
-- In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
-- Also: `show ID` (one entry in full), `describe ID TEXT`, `rename ID TITLE`, `tag ID +TAG -TAG` (add or remove
-  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project), `block ID BY…` (the
-  task waits until they're done, and `context` lists it apart; `unblock` frees it); `-` reads text from stdin.
-  Never edit the files in `.brain/` by hand: `kb` keeps them consistent.";
+  from. With no official documentation for it, say so.";
 
 /// [`init_steps`], each step as its line.
 #[deprecated(since = "0.6.3", note = "use `init_steps`, which says what each line is")]
@@ -404,6 +376,8 @@ fn write_agent_files(root: &Path, targets: &[&str]) -> Result<Vec<(bool, String)
     if root.join(CODEX_DIR).is_dir() {
         done.extend(codex_lines(root));
     }
+    // Read from the brain beside the files: one that can't be read leaves the section as every repository's.
+    let docs_links = Store::at(root.join(PROJECT_DIR)).and_then(|s| s.load_settings()).is_ok_and(|s| s.docs_links);
     for &name in targets {
         let path = root.join(name);
         // Only a missing file is empty: one it can't read (not UTF-8) would be written over with the section alone.
@@ -415,7 +389,7 @@ fn write_agent_files(root: &Path, targets: &[&str]) -> Result<Vec<(bool, String)
                 continue;
             }
         };
-        let after = with_section(&before);
+        let after = with_section(&before, docs_links);
         if after == before {
             done.push((false, format!("{name} already tells agents about kanbrain")));
             continue;
@@ -594,11 +568,16 @@ fn line_break(text: &str) -> &'static str {
     }
 }
 
+/// The section, with the `docs-links` bullet where `docs_links` says the brain's settings turn it on.
+pub(super) fn section_text(docs_links: bool) -> String {
+    if docs_links { format!("{SECTION}\n{DOCS_LINKS_BULLET}") } else { SECTION.to_string() }
+}
+
 /// `text` with the section between the markers: replaced where it already is, else appended after
-/// a blank line. Written with `text`'s line breaks.
-fn with_section(text: &str) -> String {
+/// a blank line. Written with `text`'s line breaks. `docs_links`: the brain turns that setting on.
+fn with_section(text: &str, docs_links: bool) -> String {
     let eol = line_break(text);
-    let block = format!("{START}\n{SECTION}\n{END}\n").replace('\n', eol);
+    let block = format!("{START}\n{}\n{END}\n", section_text(docs_links)).replace('\n', eol);
     if let Some((start, end)) = section(text) {
         return format!("{}{block}{}", &text[..start], &text[end..]);
     }

@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "unblock",
     "archive",
     "unarchive",
+    "docs-links",
     "project",
     "context",
     "list",
