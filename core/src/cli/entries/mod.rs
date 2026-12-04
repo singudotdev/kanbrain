@@ -714,11 +714,17 @@ fn context_text(brain: &Brain) -> String {
     // A release that adds a hook reaches the project with its next session. Never in the context's way: a session
     // starts all the same without it.
     let dir = brain.store.dir();
+    let mut older = String::new();
     if let Some(root) = dir.parent().filter(|_| dir.file_name() == Some(store::PROJECT_DIR.as_ref())) {
         let _ = super::claude::update_to(root, &super::claude::CLAUDE);
+        // Said once per file, only where its section is older than this `kb`: nothing otherwise.
+        for line in super::init::outdated_instructions(dir) {
+            older.push_str(&line);
+            older.push('\n');
+        }
     }
     let usage = if brain.project.is_some() { "" } else { CONTEXT_USAGE };
-    format!("{}{usage}", brain.context_markdown())
+    format!("{}{usage}{older}", brain.context_markdown())
 }
 
 /// Says on stderr, so stdout stays the entry's line for scripts, that a command left an entry as it was, and what it was already.

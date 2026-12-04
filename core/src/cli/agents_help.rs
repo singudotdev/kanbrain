@@ -23,7 +23,11 @@ const TOPICS: [Topic; 9] = [
         text: "\
 Splitting work between subagents: give each part that changes the repository its own task, and run the board
 yourself: `add --start` it before launching the subagent, then `comment` its result and `done` it. Subagents
-only do the work; lookups and research get no task. `kb` commands can run in parallel.",
+only do the work; lookups and research get no task. `kb` commands can run in parallel.
+
+A subagent reports only when it has finished: its branch pushed, the pull request open, the checks run, with their
+result. Until then it hasn't finished, and neither has the task: don't `done` it on a promise. Comment the result as
+`Done:` what changed, `Checked:` what ran and what it showed, `Not checked:` what's left, and only then `done`.",
     },
     Topic {
         name: "notes",

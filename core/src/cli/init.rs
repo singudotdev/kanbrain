@@ -8,6 +8,7 @@
 //! repository's, often committed with it, so deleting them is left to the user.
 
 use super::claude;
+use super::hook::Agent;
 use super::manage::{Step, StepKind};
 use crate::model::counted;
 use crate::projects;
@@ -20,20 +21,27 @@ use std::path::Path;
 const AGENT_FILES: [&str; 2] = ["CLAUDE.md", "AGENTS.md"];
 /// Created when the project has none of `AGENT_FILES`.
 const DEFAULT_AGENT_FILE: &str = "CLAUDE.md";
-/// Marks where the section starts and ends, so running `init` again updates it in place instead of
-/// adding another, and everything around it is left alone.
-const START: &str = "<!-- kanbrain:start -->";
-/// See [`START`].
+/// What every start marker begins with. The section starts and ends with markers, so running `init` again updates it in
+/// place instead of adding another, and everything around it is left alone. A marker carries the version of the `kb`
+/// that wrote it, `<!-- kanbrain:start v0.9.5 -->` (see [`start_marker`]); one before 0.9.5 has none, and `kb context`
+/// says so when the section is older than the `kb` running.
+const START_PREFIX: &str = "<!-- kanbrain:start";
+/// What ends a start marker, after its version if it has one.
+const MARKER_END: &str = " -->";
+/// See [`START_PREFIX`].
 const END: &str = "<!-- kanbrain:end -->";
+/// The running `kb`'s version, which the markers it writes carry.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// UTF-8's byte order mark, which some Windows editors start a file with.
 const BOM: &str = "\u{FEFF}";
 
 /// Codex's folder in a repository: the hooks go in it when it's there.
 const CODEX_DIR: &str = ".codex";
 
-/// The section. Read at the start of every session, so it's short, yet the whole CLI an agent needs is
-/// here. It has to win over the agent's own habits: Claude Code, for one, has a built-in to-do list,
-/// and works through a plan without a word to the board unless told the board is watched live.
+/// The section for Claude Code (`CLAUDE.md`); [`section_text`] adapts it for the other agents. Read at the start of
+/// every session, so it's short, yet the whole CLI an agent needs is here. It has to win over the agent's own habits:
+/// Claude Code, for one, has a built-in to-do list, and works through a plan without a word to the board unless told
+/// the board is watched live.
 const SECTION: &str = "\
 ## Project memory: kanbrain
 
@@ -44,9 +52,9 @@ not at the end.
 - Start of session: `kb context`, unless its output is already above (a session hook adds it).
 - Work that changes the repository, or that the user should see, gets a task; questions and lookups don't. Find it
   (`search WORDS`) or create it (`add TITLE`), then `start ID` (`add --start TITLE` does both). \"Todos\", a plan or
-  what's pending, in any language, are tasks here, one `add` each; your own to-do list isn't on the board, so keep it
-  for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why, a line
-  or two) and **Done when** (what the user will check).
+  what's pending, in any language, are tasks here, one `add` each; your built-in to-do list isn't on the board, so
+  keep it for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why,
+  a line or two) and **Done when** (what the user will check).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
   `park ID`. Several of your tasks can run at once.
@@ -54,10 +62,12 @@ not at the end.
   commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
-  evidence commented first: the tests or checks run and their result, or what shows it works (a CI run's link, the
-  output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying what's left
-  and how. Work that goes through a pull request is finished once every check has passed and it's merged; until then
-  its task stays in Doing, with `await ID URL` naming the PR.
+  evidence commented first: `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's
+  link, the output, a screenshot), `Not checked:` what's left. What you couldn't check isn't done: `ask ID TEXT` the
+  user to check it, saying how. Work that goes through a pull request is finished once every check has passed and
+  it's merged; until then its task stays in Doing, with `await ID URL` naming the PR.
+- Subagents only do the work and report once it's finished (pushed, PR open, checks run); you run the board:
+  `add --start` each part that changes the repository before launching it, then `comment` its result and `done` it.
 - A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
   `[PR #39](URL)`, not just `PR #39` or the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another
   repository of the project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
@@ -68,6 +78,17 @@ not at the end.
 - In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
 - More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, documentation,
   project, waiting, dependencies, archive, people); `context` points to the one that applies.";
+
+/// What [`SECTION`] says of Claude Code's own to-do list, and what Codex's text says instead.
+const CLAUDE_TODO: &str = "your built-in to-do list isn't on the board, so\n  keep it for steps within the task.";
+/// See [`CLAUDE_TODO`]: no tool of Codex's is named, as the text has to hold for whatever to-do list it keeps.
+const CODEX_TODO: &str = "a to-do list of your own isn't on the board, so\n  keep it for steps within the task.";
+/// What [`SECTION`] says of a command that runs in the background and wakes the agent when it exits, which Claude Code
+/// has and Codex doesn't.
+const CLAUDE_WAIT: &str = "Then, if your tool can run a command in the background and wake you when
+  it exits, `kb wait ID` that way (`kb help agents waiting`).";
+/// See [`CLAUDE_WAIT`]: the task stays parked, and the answer is in `context` the next session.
+const CODEX_WAIT: &str = "Then stop: the answer comes first in `context` (`kb help agents waiting`).";
 
 /// What the section adds where the brain's settings turn `docs-links` on: a user's preference, not kanbrain's, so it
 /// isn't in every repository's section. Its text is the `documentation` topic of `kb help agents`.
@@ -307,7 +328,7 @@ pub fn init_all(central: &Path) -> Result<Vec<String>> {
         let Some(root) = repo.dir.parent() else { continue };
         let targets: Vec<&str> = AGENT_FILES
             .into_iter()
-            .filter(|name| fs::read_to_string(root.join(name)).is_ok_and(|text| text.contains(START)))
+            .filter(|name| fs::read_to_string(root.join(name)).is_ok_and(|text| section(&text).is_some()))
             .collect();
         if targets.is_empty() {
             continue;
@@ -389,7 +410,7 @@ fn write_agent_files(root: &Path, targets: &[&str]) -> Result<Vec<(bool, String)
                 continue;
             }
         };
-        let after = with_section(&before, docs_links);
+        let after = with_section(&before, agent_of(name), docs_links);
         if after == before {
             done.push((false, format!("{name} already tells agents about kanbrain")));
             continue;
@@ -397,7 +418,7 @@ fn write_agent_files(root: &Path, targets: &[&str]) -> Result<Vec<(bool, String)
         store::write_file(&path, &after)?;
         let what = if before.is_empty() {
             "created"
-        } else if before.contains(START) {
+        } else if section(&before).is_some() {
             "updated"
         } else {
             "added to"
@@ -542,12 +563,18 @@ pub fn deinit(dir: &Path, central: &Path) -> Result<Vec<Step>> {
 /// marker before the first end marker, so a stray unclosed start marker above it is never taken for
 /// the start and the text after it is kept.
 fn section(text: &str) -> Option<(usize, usize)> {
+    locate(text).map(|(start, end, _)| (start, end))
+}
+
+/// [`section`], and the version its start marker carries, if it does.
+fn locate(text: &str) -> Option<(usize, usize, Option<&str>)> {
     let end = text.find(END)? + END.len();
-    let start = text[..end].rfind(START)?;
+    let (start, version) =
+        text[..end].rmatch_indices(START_PREFIX).find_map(|(at, _)| Some((at, parse_start(&text[at..])?.1)))?;
     // `\n\r\n` is what an older kanbrain left in a CRLF file: its section ended with `\n`, and the `\r\n`
     // after the end marker it found there stayed, so both go, or the blank line they make would stay for good.
     let eol = ["\n\r\n", "\r\n", "\n"].into_iter().find(|eol| text[end..].starts_with(eol)).unwrap_or("");
-    Some((start, end + eol.len()))
+    Some((start, end + eol.len(), version))
 }
 
 /// The line break `text` uses, `\r\n` or `\n`, for the section and the blank lines around it: git's
@@ -568,16 +595,78 @@ fn line_break(text: &str) -> &'static str {
     }
 }
 
-/// The section, with the `docs-links` bullet where `docs_links` says the brain's settings turn it on.
-pub(super) fn section_text(docs_links: bool) -> String {
-    if docs_links { format!("{SECTION}\n{DOCS_LINKS_BULLET}") } else { SECTION.to_string() }
+/// The section `agent` reads: [`SECTION`] for Claude Code, which has a built-in to-do list and can run a command in
+/// the background and be woken when it exits, and the same without what only it has for Codex. With the `docs-links`
+/// bullet where `docs_links` says the brain's settings turn it on.
+pub(super) fn section_text(agent: Agent, docs_links: bool) -> String {
+    let text = match agent {
+        Agent::Claude => SECTION.to_string(),
+        Agent::Codex => SECTION.replace(CLAUDE_TODO, CODEX_TODO).replace(CLAUDE_WAIT, CODEX_WAIT),
+    };
+    if docs_links { format!("{text}\n{DOCS_LINKS_BULLET}") } else { text }
+}
+
+/// The agent that reads `file`, one of [`AGENT_FILES`]: Codex reads `AGENTS.md`, and Claude Code `CLAUDE.md`.
+fn agent_of(file: &str) -> Agent {
+    if file == "AGENTS.md" { Agent::Codex } else { Agent::Claude }
+}
+
+/// The marker the running `kb` starts a section with: `<!-- kanbrain:start v0.9.5 -->`.
+fn start_marker() -> String {
+    format!("{START_PREFIX} v{VERSION}{MARKER_END}")
+}
+
+/// The start marker at the beginning of `text`: its length and its version, none for one from before 0.9.5. Any
+/// version is read, so a section a newer or older `kb` wrote is replaced as the running one's.
+fn parse_start(text: &str) -> Option<(usize, Option<&str>)> {
+    let rest = text.strip_prefix(START_PREFIX)?;
+    if rest.starts_with(MARKER_END) {
+        return Some((START_PREFIX.len() + MARKER_END.len(), None));
+    }
+    let versioned = rest.strip_prefix(" v")?;
+    let version = &versioned[..versioned.find(MARKER_END)?];
+    let valid =
+        !version.is_empty() && version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
+    valid.then(|| (START_PREFIX.len() + 2 + version.len() + MARKER_END.len(), Some(version)))
+}
+
+/// Whether the section's version, `found`, is older than the running `kb`'s: a section with none is. A version either
+/// side can't read as `X.Y.Z` is older when it differs.
+fn is_older(found: Option<&str>) -> bool {
+    fn numbers(version: &str) -> Option<Vec<u64>> {
+        version.split(['-', '+']).next()?.split('.').map(|part| part.parse().ok()).collect()
+    }
+    match found {
+        None => true,
+        Some(found) => match (numbers(found), numbers(VERSION)) {
+            (Some(found), Some(running)) => found < running,
+            _ => found != VERSION,
+        },
+    }
+}
+
+/// What `kb context` adds, one line, for each of the project's agent files whose section is older than the running
+/// `kb` (or has no version): the repository whose `.brain/` is `dir`, the files in its folder. Nothing for a file with
+/// no section, or one that's current.
+pub(super) fn outdated_instructions(dir: &Path) -> Vec<String> {
+    let Some(root) = dir.parent() else { return Vec::new() };
+    AGENT_FILES
+        .into_iter()
+        .filter_map(|name| {
+            let text = fs::read_to_string(root.join(name)).ok()?;
+            let (.., version) = locate(&text)?;
+            let from = version.map_or_else(|| "a version without a number".to_string(), ToString::to_string);
+            is_older(version)
+                .then(|| format!("Your instructions in {name} are from {from} (kb is {VERSION}): run `kb update`."))
+        })
+        .collect()
 }
 
 /// `text` with the section between the markers: replaced where it already is, else appended after
-/// a blank line. Written with `text`'s line breaks. `docs_links`: the brain turns that setting on.
-fn with_section(text: &str, docs_links: bool) -> String {
+/// a blank line. Written with `text`'s line breaks, for `agent`. `docs_links`: the brain turns that setting on.
+fn with_section(text: &str, agent: Agent, docs_links: bool) -> String {
     let eol = line_break(text);
-    let block = format!("{START}\n{}\n{END}\n", section_text(docs_links)).replace('\n', eol);
+    let block = format!("{}\n{}\n{END}\n", start_marker(), section_text(agent, docs_links)).replace('\n', eol);
     if let Some((start, end)) = section(text) {
         return format!("{}{block}{}", &text[..start], &text[end..]);
     }

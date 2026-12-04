@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-04
+
+### Added
+
+- The agent section's start marker carries the version of the `kb` that wrote it, `<!-- kanbrain:start v0.9.5 -->`;
+  markers without one (before 0.9.5), or with any version, are still recognized and replaced by `kb init`, `kb update`
+  and `kb deinit`, and `kb init --all` rewrites a section whose version differs. `kb context` adds one line at its end
+  when the project's agent file has a section older than the `kb` running (or from before the versions): "Your
+  instructions in CLAUDE.md are from 0.8.0 (kb is 0.9.5): run `kb update`." It says nothing when they are current.
+- The agent section says that a subagent reports only when it has finished (pushed, PR open, checks run) while the
+  parent runs the board, and asks for the comment before `done` as `Done:`, `Checked:` and `Not checked:`; the
+  `subagents` topic of `kb help agents` says the same.
+
+### Changed
+
+- `AGENTS.md` (read by Codex) gets its own text for the section: the same as `CLAUDE.md`'s without what only Claude
+  Code has (its built-in to-do list, and running `kb wait` in the background to be woken when it exits).
+
 ## [0.9.4] - 2026-12-04
 
 ### Added
@@ -954,7 +972,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/singudotdev/kanbrain/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/singudotdev/kanbrain/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/singudotdev/kanbrain/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/singudotdev/kanbrain/compare/v0.9.1...v0.9.2
