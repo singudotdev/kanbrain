@@ -54,7 +54,25 @@ impl Brain {
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
         self.section(out, "Decisions", &self.newest(|t| t.kind == Kind::Decision), SECTION_LIMIT)?;
         // Retired notes are no longer true: left out, so an agent doesn't act on them.
-        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)
+        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)?;
+        self.write_pointers(out)
+    }
+
+    /// `More: ...`: where the rules for what this context shows are, only for what it shows: the section `kb init`
+    /// writes leaves them out, and an agent reads them when they apply.
+    fn write_pointers(&self, out: &mut String) -> std::fmt::Result {
+        let today = today();
+        let mut topics = Vec::new();
+        if self.tasks.iter().any(|t| t.stale_since(today).is_some()) {
+            topics.push("notes (an old note: review or retire it)");
+        }
+        if self.tasks.iter().any(|t| t.asked().is_some()) {
+            topics.push("waiting (tasks waiting for an answer, or answered)");
+        }
+        if topics.is_empty() {
+            return Ok(());
+        }
+        writeln!(out, "More: `kb help agents TOPIC`: {}.", topics.join("; "))
     }
 
     /// `  related: #12 title · #94 title · +2 more`: the notes and decisions in force linked to `task`, which is
@@ -216,7 +234,7 @@ fn write_project(out: &mut String, project: &ProjectInfo) -> std::fmt::Result {
                 "Not described yet. Before other work, describe the application from the README and manifests: \
                  `kb project describe -` (",
                 crate::projects::description_scope!(),
-                ").\n"
+                "). More: `kb help agents project`.\n"
             )
         )?;
     } else {

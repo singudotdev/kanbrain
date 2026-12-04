@@ -13,6 +13,7 @@
 //! What the command line parses to ([`Command`], [`EntryCommand`], their variants and parts) is `#[non_exhaustive]`,
 //! so a new command, or a new option of one, isn't a breaking change of this crate's API.
 
+mod agents_help;
 mod claude;
 mod completions;
 mod entries;
@@ -60,6 +61,15 @@ impl Program {
         // Right after the command, or `project`'s subcommand, only: in a comment's words (`kb comment 2 pass -h to
         // it`), it's text.
         let help = |flag: &String| flag == "--help" || flag == "-h";
+        // `kb help agents [TOPIC]`: the rules an agent reads when the work needs them.
+        if let [word, agents, topic @ ..] = args.as_slice()
+            && word == "help"
+            && agents == "agents"
+            && topic.len() <= 1
+        {
+            print!("{}", agents_help::help(topic.first().map(String::as_str))?);
+            return Ok(());
+        }
         let asked = match args.as_slice() {
             [word, command] if word == "help" => Some(command.as_str()),
             [command, flag, ..] if help(flag) => Some(command.as_str()),
@@ -173,6 +183,9 @@ usage:
   {pad}           print the current period's tracked time as markdown
   {pad}           (default: {unit}, grouped by {group}); --save also writes it to reports/
 {entries}
+  {name} help agents [TOPIC]
+  {pad}           the rules for coding agents that apply now and then (subagents, notes, decisions,
+  {pad}           documentation, project, waiting, dependencies, archive, people); no topic lists them
   {name} path      print the data directory in use (a project's .brain/ inside it)
   {name} update    install the latest release over this one (and the other app, if it's beside it),
   {pad}           then bring every project up to it (init --all)

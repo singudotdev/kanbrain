@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `kb help agents [TOPIC]` prints the rules for coding agents that apply only now and then: `subagents`, `notes`,
+  `decisions`, `documentation`, `project`, `waiting`, `dependencies`, `archive` and `people` (no topic lists them).
+  `kb context` points to one only where it applies: a project not described, a note not reviewed, a task waiting for an
+  answer or answered.
+- `kb docs-links [on|off]` saves `docs-links: on` in the brain's `settings` file (no option says which it is).
+
+### Changed
+
+- The agent section `kb init` writes (refresh it with `kb init --all`) is less than half its size, 3 KB instead of 7:
+  it keeps what applies every turn (the task loop, evidence before `done`, links, asking the user, what isn't the
+  agent's to touch) and points to `kb help agents` for the rest, which was moved there, not dropped.
+- The rule to base what an agent writes on official documentation, with markdown links, is no longer in every
+  repository's section: it's the user's preference, so it's added only where `docs-links` is on.
+
 ## [0.9.3] - 2026-12-04
 
 ### Added

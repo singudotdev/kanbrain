@@ -318,6 +318,7 @@ fn only_the_commands_that_change_a_brain_write() {
         "context",
         "project",
         "archive",
+        "docs-links",
     ];
     for line in reads {
         let args: Vec<&str> = line.split(' ').collect();
@@ -349,6 +350,8 @@ fn only_the_commands_that_change_a_brain_write() {
         "archive --after 30d",
         "archive --after off",
         "unarchive 1",
+        "docs-links on",
+        "docs-links off",
         "project describe text",
         "project notes text",
         "project rename Shop",
@@ -424,4 +427,17 @@ fn a_brain_that_isnt_a_copy_is_left_alone() {
     assert!(copy_note(&copy, central.path(), true).is_err());
     projects::register(central.path(), "shop", &copy).unwrap();
     assert_eq!(copy_note(&copy, central.path(), true).unwrap(), None);
+}
+
+#[test]
+fn help_agents_prints_a_topic_or_lists_them_and_refuses_the_rest() {
+    let run = |args: &[&str]| Program { name: "kb" }.main(args.iter().map(|s| (*s).to_string()));
+    run(&["help", "agents"]).unwrap();
+    run(&["help", "agents", "notes"]).unwrap();
+    run(&["--project", "x", "help", "agents", "people"]).unwrap();
+    let error = run(&["help", "agents", "cooking"]).unwrap_err().to_string();
+    assert!(error.starts_with("unknown topic `cooking`") && error.contains("subagents"), "{error}");
+    assert!(run(&["help", "agents", "notes", "extra"]).is_err(), "one topic at a time");
+    assert!(run(&["help", "agent"]).is_err(), "not a command");
+    assert!(run(&["agents", "notes"]).is_err(), "only after help");
 }
