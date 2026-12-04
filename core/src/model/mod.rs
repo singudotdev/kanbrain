@@ -28,6 +28,9 @@ use std::path::PathBuf;
 /// How many days a note may go without being reviewed before it counts as stale: `context` marks it, the board too.
 pub const STALE_AFTER_DAYS: i32 = 90;
 
+/// How long a task in `doing` can go with no comment and no move before `kb context` says so (see [`Task::quiet_for`]).
+pub const QUIET_AFTER: SignedDuration = SignedDuration::from_hours(4);
+
 named_enum! {
     /// Where a task stands. Declared in the order the task list shows them, so
     /// `position()` is the sort key; the names are what task files contain.
@@ -718,6 +721,44 @@ impl Task {
             None if self.comments.iter().any(|c| c.body.to_lowercase().contains(term)) => IN_COMMENT,
             None => 0,
         }
+    }
+
+    /// Whether the task has been said nothing on since it was started (the last move to `doing`, or its creation if it
+    /// never was): a task not done yet that has no comment, by anyone, from then on. A task already done lacks nothing.
+    pub fn lacks_evidence(&self) -> bool {
+        let since = self.history.iter().rev().find(|c| c.to == Status::Doing).map_or(self.created, |c| c.at);
+        self.is_task() && self.status != Status::Done && !self.comments.iter().any(|c| c.created >= since)
+    }
+
+    /// The warning for moving the task to `status` (`doing`, `parked` or `done`; any other, or no change, has none)
+    /// while it's assigned to people: the command line acts as an agent, whose name isn't any of theirs, so it names
+    /// them all.
+    pub fn assignee_warning(&self, status: Status) -> Option<String> {
+        if self.assigned.is_empty()
+            || self.status == status
+            || !matches!(status, Status::Doing | Status::Parked | Status::Done)
+        {
+            return None;
+        }
+        let people = self.assigned.iter().map(|a| format!("@{a}")).collect::<Vec<_>>().join(", ");
+        let verb = match status {
+            Status::Doing => "starting",
+            Status::Parked => "parking",
+            _ => "finishing",
+        };
+        Some(format!(
+            "warning: #{} is assigned to {people}: {verb} it takes it from them (`kb comment` to say why)",
+            self.id
+        ))
+    }
+
+    /// How long a task in `doing` has gone with no comment and no move, if it's [`QUIET_AFTER`] or more.
+    pub fn quiet_for(&self, now: Timestamp) -> Option<SignedDuration> {
+        if !self.is_task() || self.status != Status::Doing {
+            return None;
+        }
+        let last = self.comments.iter().map(|c| c.created).fold(self.status_since(), Timestamp::max);
+        Some(now - last).filter(|quiet| *quiet >= QUIET_AFTER)
     }
 
     /// The entry's last change: when it was created, commented (or a comment edited), moved, or its title, tags,

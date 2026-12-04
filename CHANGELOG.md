@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `kb done ID` warns on stderr, and still finishes the task, when nothing was commented on it since it was started;
+  `--no-evidence` silences that. `kb start|park|done ID` warns, and goes on, when the task is assigned to someone: the
+  command line acts as an agent, whose name is none of theirs. `kb context` marks a task in doing with no comment and
+  no move for 4 hours or more (`· no comment for 5h`).
+
 ## [0.9.3] - 2026-12-04
 
 ### Added
