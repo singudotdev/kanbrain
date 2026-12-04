@@ -24,7 +24,8 @@ kb init        # creates .brain/ and tells the project's agents about it
    `AGENTS.md`, whichever exist, or creates `CLAUDE.md` if there's neither. Agents read that file at the start of
    every session, so from the first one they know to run `kb context` and how to record their work.
    With nothing else in the repository, it's enough for an agent to work this way from its first session.
-   The section sits between `<!-- kanbrain:start -->` and `<!-- kanbrain:end -->`; the rest of the file
+   The section sits between `<!-- kanbrain:start v0.9.5 -->` (the version of the `kb` that wrote it; one from before
+   0.9.5 has none, and any of them is replaced) and `<!-- kanbrain:end -->`; the rest of the file
    isn't touched, and the section is written with the file's line endings (CRLF, as git checks it out on Windows,
    or LF). Running `init` again updates the section in place, and upgrading does it in every project: the
    installer and `kb update` run `kb init --all`.
@@ -99,9 +100,9 @@ not at the end.
 - Start of session: `kb context`, unless its output is already above (a session hook adds it).
 - Work that changes the repository, or that the user should see, gets a task; questions and lookups don't. Find it
   (`search WORDS`) or create it (`add TITLE`), then `start ID` (`add --start TITLE` does both). "Todos", a plan or
-  what's pending, in any language, are tasks here, one `add` each; your own to-do list isn't on the board, so keep it
-  for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why, a line
-  or two) and **Done when** (what the user will check).
+  what's pending, in any language, are tasks here, one `add` each; your built-in to-do list isn't on the board, so
+  keep it for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why,
+  a line or two) and **Done when** (what the user will check).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
   `park ID`. Several of your tasks can run at once.
@@ -109,10 +110,12 @@ not at the end.
   commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
-  evidence commented first: the tests or checks run and their result, or what shows it works (a CI run's link, the
-  output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying what's left
-  and how. Work that goes through a pull request is finished once every check has passed and it's merged; until then
-  its task stays in Doing, with `await ID URL` naming the PR.
+  evidence commented first: `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's
+  link, the output, a screenshot), `Not checked:` what's left. What you couldn't check isn't done: `ask ID TEXT` the
+  user to check it, saying how. Work that goes through a pull request is finished once every check has passed and
+  it's merged; until then its task stays in Doing, with `await ID URL` naming the PR.
+- Subagents only do the work and report once it's finished (pushed, PR open, checks run); you run the board:
+  `add --start` each part that changes the repository before launching it, then `comment` its result and `done` it.
 - A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
   `[PR #39](URL)`, not just `PR #39` or the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another
   repository of the project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
@@ -124,6 +127,26 @@ not at the end.
 - More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, documentation,
   project, waiting, dependencies, archive, people); `context` points to the one that applies.
 ```
+
+Each agent gets the text its tool can follow: that of `CLAUDE.md` is the one above, which mentions Claude Code's
+built-in to-do list and running a command in the background to be woken when it exits; the one in `AGENTS.md`, which
+Codex reads, is the same except for these two places, which name nothing only Claude Code has:
+
+```markdown
+a to-do list of your own isn't on the board, so
+  keep it for steps within the task.
+```
+
+```markdown
+Then stop: the answer comes first in `context` (`kb help agents waiting`).
+```
+
+The first replaces "your built-in to-do list isn't on the board, so keep it for steps within the task." and the second
+the sentence about running `kb wait ID` in the background. The marker's version lets `kb context` say, in one line at
+its end, "Your instructions in CLAUDE.md are from 0.8.0 (kb is 0.9.5): run `kb update`." when the project's agent file has
+a section older than the `kb` running (or from before the versions); with the current one, no section or no file, it
+says nothing. `kb update` and `kb init --all` rewrite the section whenever its version differs.
+
 
 It's read every session, so it holds only what applies every turn: the task loop, links, asking the user, and what
 isn't the agent's to touch. The rules for the cases that come up now and then are on demand: `kb help agents` lists

@@ -741,3 +741,22 @@ fn people_are_named_when_adding_assigning_searching_and_commenting() {
     assert!(!filter.is_empty() && args(&["--assigned"]).is_err() && args(&["--assigned", "a b"]).is_err());
     assert!(parse(&["search", "--assigned", "ana"]).is_ok(), "a filter alone searches");
 }
+
+#[test]
+fn context_ends_with_the_old_instructions_line_only_where_there_is_one() {
+    let (root, central) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    crate::cli::init::init_steps(root.path(), Some("shop"), None, central.path()).unwrap();
+    let open = || Brain::open_in(crate::store::Store::at(root.path().join(".brain")).unwrap(), central.path()).unwrap();
+    let current = context_text(&open());
+    assert!(!current.contains("kb update"), "{current}");
+    let file = root.path().join("CLAUDE.md");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let version = env!("CARGO_PKG_VERSION");
+    let old = text.replacen(&format!("v{version}"), "v0.8.0", 1);
+    assert_ne!(old, text);
+    std::fs::write(&file, old).unwrap();
+    let said = context_text(&open());
+    let line = format!("Your instructions in CLAUDE.md are from 0.8.0 (kb is {version}): run `kb update`.\n");
+    assert!(said.ends_with(&line), "{said}");
+    assert_eq!(said.matches("kb update").count(), 1);
+}

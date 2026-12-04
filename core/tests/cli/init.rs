@@ -2,13 +2,16 @@
 
 use super::*;
 
+/// The marker before 0.9.5, which has no version: what a section an older `kb` wrote starts with.
+const START: &str = "<!-- kanbrain:start -->";
+
 #[test]
 fn creates_the_brain_and_a_claude_md_when_there_is_none() {
     let (root, central) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let done = init(root.path(), None, None, central.path()).unwrap();
     assert!(root.path().join(".brain").is_dir());
     let claude = fs::read_to_string(root.path().join("CLAUDE.md")).unwrap();
-    assert!(claude.starts_with(START) && claude.contains("kb context"), "{claude}");
+    assert!(claude.starts_with(&start_marker()) && claude.contains("kb context"), "{claude}");
     // Not necessarily the last line: without `kb` on PATH, a warning about it follows.
     assert!(done.iter().any(|line| line.starts_with("created CLAUDE.md")), "{done:?}");
     assert!(!root.path().join("AGENTS.md").exists(), "only one file is created");
@@ -21,7 +24,9 @@ fn adds_to_existing_agent_files_and_updates_in_place() {
     fs::write(root.path().join("AGENTS.md"), "Be brief.").unwrap();
     init(root.path(), None, None, central.path()).unwrap();
     let claude = fs::read_to_string(root.path().join("CLAUDE.md")).unwrap();
-    assert!(claude.starts_with("# Rules\n\nUse tabs.\n\n<!-- kanbrain:start -->\n## Project memory"));
+    assert!(
+        claude.starts_with(&format!("# Rules\n\nUse tabs.\n\n<!-- kanbrain:start v{VERSION} -->\n## Project memory"))
+    );
     assert!(fs::read_to_string(root.path().join("AGENTS.md")).unwrap().contains("## Project memory"));
 
     // An older section, with text after it, is replaced; the rest stays as it was.
@@ -30,7 +35,7 @@ fn adds_to_existing_agent_files_and_updates_in_place() {
     let done = init(root.path(), None, None, central.path()).unwrap();
     let claude = fs::read_to_string(root.path().join("CLAUDE.md")).unwrap();
     assert!(!claude.contains("old advice") && claude.ends_with(&format!("{END}\n\n## More rules\n")), "{claude}");
-    assert_eq!(claude.matches(START).count(), 1);
+    assert_eq!(claude.matches(START_PREFIX).count(), 1);
     assert!(done.iter().any(|l| l.starts_with("updated CLAUDE.md")), "{done:?}");
     assert!(done.iter().any(|l| l == "AGENTS.md already tells agents about kanbrain"), "{done:?}");
 }
@@ -49,9 +54,9 @@ fn an_agent_file_it_cant_read_is_left_as_it_is() {
 #[test]
 fn an_unclosed_marker_is_left_alone() {
     let text = format!("{START}\nmy notes\n");
-    let once = with_section(&text, false);
+    let once = with_section(&text, Agent::Claude, false);
     assert!(once.starts_with(text.trim_end()) && once.ends_with(&format!("{END}\n")));
-    assert_eq!(with_section(&once, false), once, "and running again doesn't eat it");
+    assert_eq!(with_section(&once, Agent::Claude, false), once, "and running again doesn't eat it");
 }
 
 #[test]
@@ -59,6 +64,14 @@ fn the_docs_show_the_section_as_written() {
     // On Windows, git may check the docs out with CRLF line endings.
     let docs = include_str!("../../../docs/agents.md").replace("\r\n", "\n");
     assert!(docs.contains(&format!("```markdown\n{SECTION}\n```")), "docs/agents.md quotes SECTION word for word");
+}
+
+#[test]
+fn the_docs_show_what_the_codex_text_says_instead() {
+    let docs = include_str!("../../../docs/agents.md").replace("\r\n", "\n");
+    for instead in [CODEX_TODO, CODEX_WAIT] {
+        assert!(docs.contains(&format!("```markdown\n{instead}\n```")), "docs/agents.md quotes {instead}");
+    }
 }
 
 #[test]
@@ -113,16 +126,16 @@ fn the_section_keeps_what_applies_every_turn() {
     ] {
         assert!(section.contains(needle), "the section says {needle}");
     }
-    assert!(SECTION.lines().count() <= 40 && SECTION.len() < 3500, "short: it's read in every session");
+    assert!(SECTION.lines().count() <= 40 && SECTION.len() < 3400, "short: it's read in every session");
     assert!(!section.contains("official documentation"), "that one is the user's to turn on");
 }
 
 #[test]
 fn the_docs_links_bullet_is_in_the_section_only_where_the_brain_turns_it_on() {
-    assert_eq!(section_text(false), SECTION);
-    assert_eq!(section_text(true), format!("{SECTION}\n{DOCS_LINKS_BULLET}"));
-    assert!(with_section("", true).contains("official documentation"));
-    assert!(!with_section("", false).contains("official documentation"));
+    assert_eq!(section_text(Agent::Claude, false), SECTION);
+    assert_eq!(section_text(Agent::Claude, true), format!("{SECTION}\n{DOCS_LINKS_BULLET}"));
+    assert!(with_section("", Agent::Claude, true).contains("official documentation"));
+    assert!(!with_section("", Agent::Claude, false).contains("official documentation"));
     // The same bullet is the `documentation` topic's rule.
     let topic = words(super::super::agents_help::text_of("documentation"));
     assert!(topic.contains(words(DOCS_LINKS_BULLET).trim_start_matches("- ")), "{topic}");
@@ -312,7 +325,7 @@ fn deinit_takes_out_a_repository_whose_folder_is_gone() {
 #[test]
 fn the_section_comes_out_with_its_blank_line() {
     let text = "# Rules\n\nUse tabs.\n";
-    assert_eq!(without_section(&with_section(text, false)), text);
+    assert_eq!(without_section(&with_section(text, Agent::Claude, false)), text);
     let between = format!("# Rules\n\n{START}\nold\n{END}\n\n## More\n");
     assert_eq!(without_section(&between), "# Rules\n\n## More\n");
     assert_eq!(without_section("no section\n"), "no section\n");
@@ -326,7 +339,10 @@ fn a_crlf_agent_file_keeps_its_line_endings() {
     fs::write(&path, "# Rules\r\n\r\nUse tabs.\r\n").unwrap();
     init(root.path(), None, None, central.path()).unwrap();
     let once = fs::read_to_string(&path).unwrap();
-    assert!(once.starts_with(&format!("# Rules\r\n\r\nUse tabs.\r\n\r\n{START}\r\n## Project memory")), "{once:?}");
+    assert!(
+        once.starts_with(&format!("# Rules\r\n\r\nUse tabs.\r\n\r\n{}\r\n## Project memory", start_marker())),
+        "{once:?}"
+    );
     assert_eq!(once.matches('\n').count(), once.matches("\r\n").count(), "every line ends with CRLF");
     assert!(once.ends_with(&format!("{END}\r\n")), "{once:?}");
 
@@ -346,32 +362,32 @@ fn a_crlf_agent_file_keeps_its_line_endings() {
 #[test]
 fn the_section_comes_out_of_a_crlf_file_cleanly() {
     let text = "# Rules\r\n\r\nUse tabs.\r\n";
-    assert_eq!(without_section(&with_section(text, false)), text);
+    assert_eq!(without_section(&with_section(text, Agent::Claude, false)), text);
     let between = format!("# Rules\r\n\r\n{START}\r\nold\r\n{END}\r\n\r\n## More\r\n");
     assert_eq!(without_section(&between), "# Rules\r\n\r\n## More\r\n");
     let first = format!("{START}\r\nold\r\n{END}\r\n\r\n## More\r\n");
     assert_eq!(without_section(&first), "## More\r\n");
-    assert_eq!(without_section(&with_section("", false)), "");
+    assert_eq!(without_section(&with_section("", Agent::Claude, false)), "");
 }
 
 #[test]
 fn a_section_an_older_kanbrain_wrote_with_lf_into_a_crlf_file_is_mended() {
     // It replaced the section and kept the `\r\n` after its end marker: `END\n\r\n`.
-    let block = format!("{START}\r\n{}\r\n{END}\r\n", SECTION.replace('\n', "\r\n"));
+    let block = format!("{}\r\n{}\r\n{END}\r\n", start_marker(), SECTION.replace('\n', "\r\n"));
     for (damaged, mended) in [
         (format!("{START}\nold\n{END}\n\r\n\r\n## More\r\n"), format!("{block}\r\n## More\r\n")),
         (format!("# Rules\r\n\r\n{START}\nold\n{END}\n\r\n"), format!("# Rules\r\n\r\n{block}")),
         (format!("{START}\nold\n{END}\n\r\n"), block.clone()),
     ] {
-        assert_eq!(with_section(&damaged, false), mended);
-        assert_eq!(with_section(&mended, false), mended, "and stays as it is");
+        assert_eq!(with_section(&damaged, Agent::Claude, false), mended);
+        assert_eq!(with_section(&mended, Agent::Claude, false), mended, "and stays as it is");
     }
 }
 
 #[test]
 fn a_file_holding_only_a_byte_order_mark_counts_as_empty() {
-    let once = with_section("\u{FEFF}", false);
-    assert_eq!(once, format!("\u{FEFF}{START}\n{SECTION}\n{END}\n"));
+    let once = with_section("\u{FEFF}", Agent::Claude, false);
+    assert_eq!(once, format!("\u{FEFF}{}\n{SECTION}\n{END}\n", start_marker()));
     assert_eq!(without_section(&once), "", "so deinit removes the file");
     let first = format!("\u{FEFF}{START}\nold\n{END}\n\n## More\n");
     assert_eq!(without_section(&first), "\u{FEFF}## More\n");
@@ -813,4 +829,168 @@ fn a_codex_hook_that_looks_like_kanbrains_is_said_with_its_own_file() {
     let said = codex_lines(root.path());
     let told = ".codex/hooks.json: a hook for Stop runs `cd /x && kb hook stop --codex`";
     assert!(said.iter().any(|(_, l)| l.starts_with(told)), "{said:?}");
+}
+
+#[test]
+fn the_markers_carry_the_version_and_any_marker_is_replaced() {
+    assert_eq!(start_marker(), format!("<!-- kanbrain:start v{} -->", env!("CARGO_PKG_VERSION")));
+    assert!(with_section("", Agent::Claude, false).starts_with(&format!("<!-- kanbrain:start v{VERSION} -->\n")));
+    for old in [START, "<!-- kanbrain:start v0.8.0 -->", "<!-- kanbrain:start v99.1.2-rc.1+b3 -->"] {
+        let text = format!("# Rules\n\n{old}\nold advice\n{END}\n\n## More\n");
+        let new = with_section(&text, Agent::Claude, false);
+        assert!(new.starts_with(&format!("# Rules\n\n{}\n## Project memory", start_marker())), "{old}: {new}");
+        assert!(new.ends_with(&format!("{END}\n\n## More\n")) && !new.contains("old advice"), "{old}: {new}");
+        assert_eq!(new.matches(START_PREFIX).count(), 1, "{old}");
+        assert_eq!(with_section(&new, Agent::Claude, false), new, "and stays as it is");
+        assert_eq!(without_section(&new), "# Rules\n\n## More\n", "{old}: taken out whatever its version");
+    }
+}
+
+#[test]
+fn only_a_whole_marker_starts_a_section() {
+    // A marker with a space or nothing where the version goes, or no closing, is text of the user's.
+    for other in [
+        "<!-- kanbrain:start vx y -->",
+        "<!-- kanbrain:start v -->",
+        "<!-- kanbrain:start v1.0",
+        "<!-- kanbrain:startled -->",
+        "<!-- kanbrain:start 1.0 -->",
+    ] {
+        let text = format!("{other}\nmine\n{END}\n");
+        assert_eq!(section(&text), None, "{other}");
+    }
+    assert_eq!(parse_start("<!-- kanbrain:start -->x"), Some((START.len(), None)));
+    let versioned = "<!-- kanbrain:start v0.9.5 -->";
+    assert_eq!(parse_start(&format!("{versioned}x")), Some((versioned.len(), Some("0.9.5"))));
+    assert_eq!(parse_start("nothing"), None);
+    // The last start marker before the end is the section's, whichever kind the one above it is.
+    let text = format!("<!-- kanbrain:start v1.0.0 -->\nmine\n{START}\nsection\n{END}\n");
+    assert_eq!(locate(&text), Some((text.find(START).unwrap(), text.len(), None)));
+    let text = format!("{START}\nmine\n<!-- kanbrain:start v1.0.0 -->\nsection\n{END}\n");
+    assert_eq!(locate(&text).map(|(_, _, version)| version), Some(Some("1.0.0")));
+}
+
+#[test]
+fn init_all_rewrites_a_section_whose_version_differs() {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = code.path().join("api");
+    fs::create_dir_all(&root).unwrap();
+    init(&root, Some("shop"), None, central.path()).unwrap();
+    assert!(init_all(central.path()).unwrap().iter().all(|l| l.contains("already had")));
+    // The same text under another version: only the marker differs.
+    let file = root.join("CLAUDE.md");
+    let text = fs::read_to_string(&file).unwrap().replace(&start_marker(), "<!-- kanbrain:start v0.0.1 -->");
+    fs::write(&file, text).unwrap();
+    let done = init_all(central.path()).unwrap();
+    assert_eq!(done.len(), 1, "{done:?}");
+    assert!(done[0].starts_with("shop: updated CLAUDE.md"), "{done:?}");
+    assert!(fs::read_to_string(&file).unwrap().starts_with(&start_marker()));
+}
+
+#[test]
+fn each_agent_file_gets_the_text_of_its_agent() {
+    let (root, central) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::write(root.path().join("CLAUDE.md"), "# Claude\n").unwrap();
+    fs::write(root.path().join("AGENTS.md"), "# Agents\n").unwrap();
+    init(root.path(), None, None, central.path()).unwrap();
+    let claude = fs::read_to_string(root.path().join("CLAUDE.md")).unwrap();
+    let agents = fs::read_to_string(root.path().join("AGENTS.md")).unwrap();
+    assert!(claude.contains(&section_text(Agent::Claude, false)) && claude.contains("built-in to-do list"));
+    assert!(agents.contains(&section_text(Agent::Codex, false)) && !agents.contains("built-in"));
+    assert_eq!(agent_of("CLAUDE.md"), Agent::Claude);
+    assert_eq!(agent_of("AGENTS.md"), Agent::Codex);
+}
+
+#[test]
+fn the_codex_text_is_the_claude_one_without_what_only_claude_code_has() {
+    let (claude, codex) = (words(&section_text(Agent::Claude, false)), words(&section_text(Agent::Codex, false)));
+    assert_ne!(claude, codex);
+    // Claude Code's own to-do list, and a command run in the background that wakes the agent when it exits.
+    for only_claude in ["built-in", "in the background", "wake you", "`kb wait ID`"] {
+        assert!(claude.contains(only_claude), "Claude Code's text says {only_claude}");
+        assert!(!codex.contains(only_claude), "Codex's doesn't say {only_claude}");
+    }
+    assert!(codex.contains("a to-do list of your own isn't on the board"), "{codex}");
+    assert!(codex.contains("Then stop: the answer comes first in `context` (`kb help agents waiting`)."), "{codex}");
+    // The rest is the same, word for word: what differs is the two replacements.
+    let same = |text: &str| {
+        let text = text.replace(&words(CLAUDE_TODO), "").replace(&words(CODEX_TODO), "");
+        text.replace(&words(CLAUDE_WAIT), "").replace(&words(CODEX_WAIT), "")
+    };
+    assert_eq!(same(&claude), same(&codex));
+    // Both keep the size, and the docs-links bullet goes on either.
+    assert!(section_text(Agent::Codex, false).len() < 3400 && codex.len() <= claude.len());
+    assert!(section_text(Agent::Codex, true).ends_with(DOCS_LINKS_BULLET));
+}
+
+#[test]
+fn the_section_has_the_subagent_and_comment_template_lines() {
+    let section = words(SECTION);
+    for needle in [
+        "Subagents only do the work and report once it's finished (pushed, PR open, checks run)",
+        "you run the board",
+        "`Done:` what changed, `Checked:` the tests or checks run and their result",
+        "`Not checked:` what's left",
+    ] {
+        assert!(section.contains(needle), "the section says {needle}");
+    }
+    let topic = words(super::super::agents_help::text_of("subagents"));
+    assert!(topic.contains("A subagent reports only when it has finished"), "{topic}");
+    assert!(topic.contains("`Done:` what changed, `Checked:`") && topic.contains("`Not checked:`"), "{topic}");
+}
+
+#[test]
+fn a_version_is_older_when_it_is_missing_or_below_the_running_kb() {
+    let mut parts = VERSION.split('.').map(|p| p.parse::<u64>().unwrap());
+    let (major, minor, patch) = (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap());
+    assert!(is_older(None));
+    assert!(!is_older(Some(VERSION)));
+    assert!(is_older(Some("0.0.1")) && is_older(Some("0.8.0")));
+    assert!(!is_older(Some(&format!("{major}.{minor}.{}", patch + 1))), "a newer one isn't older");
+    assert!(!is_older(Some(&format!("{major}.{}.0", minor + 1))));
+    assert!(!is_older(Some(&format!("{}.0.0", major + 1))));
+    assert!(!is_older(Some(&format!("{VERSION}-rc.1"))), "its pre-release suffix is left out: it's the same one");
+    assert!(is_older(Some("1.x")), "one that can't be read, and differs");
+    if patch > 0 {
+        assert!(is_older(Some(&format!("{major}.{minor}.{}", patch - 1))));
+    }
+    if minor > 0 {
+        assert!(is_older(Some(&format!("{major}.{}.{}", minor - 1, patch + 5))));
+    }
+}
+
+#[test]
+fn context_says_when_the_instructions_are_older_than_kb_and_otherwise_nothing() {
+    let (root, central) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::write(root.path().join("AGENTS.md"), "# Agents\n").unwrap();
+    init(root.path(), None, None, central.path()).unwrap();
+    let dir = root.path().join(".brain");
+    assert_eq!(outdated_instructions(&dir), Vec::<String>::new(), "current");
+    let file = root.path().join("AGENTS.md");
+    let current = fs::read_to_string(&file).unwrap();
+    let with = |marker: &str| current.replace(&start_marker(), marker);
+    // Older, with its version said.
+    fs::write(&file, with("<!-- kanbrain:start v0.8.0 -->")).unwrap();
+    assert_eq!(
+        outdated_instructions(&dir),
+        [format!("Your instructions in AGENTS.md are from 0.8.0 (kb is {VERSION}): run `kb update`.")]
+    );
+    // From before the version was in the markers.
+    fs::write(&file, with(START)).unwrap();
+    let said = outdated_instructions(&dir);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("Your instructions in AGENTS.md are from") && said[0].ends_with("run `kb update`."));
+    // A newer one, no section at all, or no such file: nothing.
+    fs::write(&file, with("<!-- kanbrain:start v99.0.0 -->")).unwrap();
+    assert_eq!(outdated_instructions(&dir), Vec::<String>::new());
+    fs::write(&file, "# Agents\n").unwrap();
+    assert_eq!(outdated_instructions(&dir), Vec::<String>::new());
+    fs::remove_file(&file).unwrap();
+    assert_eq!(outdated_instructions(&dir), Vec::<String>::new());
+    assert_eq!(outdated_instructions(Path::new("/")), Vec::<String>::new(), "a folder with no parent");
+    // Both files, each said by its name.
+    fs::write(&file, with("<!-- kanbrain:start v0.1.0 -->")).unwrap();
+    fs::write(root.path().join("CLAUDE.md"), with("<!-- kanbrain:start v0.2.0 -->")).unwrap();
+    let said = outdated_instructions(&dir);
+    assert!(said[0].contains("CLAUDE.md") && said[1].contains("AGENTS.md"), "{said:?}");
 }
