@@ -228,3 +228,14 @@ fn archive_rule(words: &[String]) -> Result<Option<ArchiveRule>> {
         _ => Ok(None),
     }
 }
+
+/// What `docs-links`'s words say: `on` or `off` to change it, none to show it.
+pub(super) fn docs_links_args(words: &mut Vec<String>) -> Result<Option<bool>> {
+    match std::mem::take(words).as_slice() {
+        [] => Ok(None),
+        [value] if value == "on" => Ok(Some(true)),
+        [value] if value == "off" => Ok(Some(false)),
+        [value] => bail!("`{value}` isn't on or off for docs-links"),
+        [_, extra, ..] => bail!("unexpected argument `{extra}`"),
+    }
+}

@@ -92,80 +92,59 @@ The section reads:
 ```markdown
 ## Project memory: kanbrain
 
-This project's tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI.
-The user follows them live on a kanban board: keep it showing what you're doing as you go, not at the end.
+This project's tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI; never
+edit its files by hand. The user follows them live on a kanban board: keep it showing what you're doing as you go,
+not at the end.
 
 - Start of session: `kb context`, unless its output is already above (a session hook adds it).
 - Work that changes the repository, or that the user should see, gets a task; questions and lookups don't. Find it
   (`search WORDS`) or create it (`add TITLE`), then `start ID` (`add --start TITLE` does both). "Todos", a plan or
-  what's pending, in any language, are tasks here, one `add` each; your built-in to-do list isn't on the board, so
-  keep it for steps within the task you've started. A task with real work gets a body, `add --body - TITLE`:
-  **Goal** (what and why, a line or two) and **Done when** (what the user will check).
+  what's pending, in any language, are tasks here, one `add` each; your own to-do list isn't on the board, so keep it
+  for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why, a line
+  or two) and **Done when** (what the user will check).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
-  `park ID`. Doing isn't limited: several of your tasks can run at once. Never park, finish or move a task
-  you didn't start (the user's, or another session's). A pull request, issue, CI run, commit or page named in a
-  comment or body goes with its markdown link, `[PR #39](URL)`, not just `PR #39` or the bare URL: the user opens it
-  from the board. An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart
-  (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
+  `park ID`. Several of your tasks can run at once.
+- Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
+  commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
-  you skipped it), the turn's work is commented there, and a finished task is `done`. Work that goes through a pull
-  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
-  `await ID URL` naming the PR (the next session's `context` reminds you to check it and `done` it). Nothing is
-  `done` without its evidence commented first: the tests or checks run and their result, or what shows it works (a
-  CI run's link, the output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it,
-  saying what's left and how.
-- Splitting work between subagents: give each part that changes the repository its own task, and run the board
-  yourself: `add --start` it before launching the subagent, then `comment` its result and `done` it. Subagents
-  only do the work; lookups and research get no task. `kb` commands can run in parallel.
+  you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
+  evidence commented first: the tests or checks run and their result, or what shows it works (a CI run's link, the
+  output, a screenshot). What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying what's left
+  and how. Work that goes through a pull request is finished once every check has passed and it's merged; until then
+  its task stays in Doing, with `await ID URL` naming the PR.
+- A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
+  `[PR #39](URL)`, not just `PR #39` or the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another
+  repository of the project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
 - Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT` parks the task with the
-  question; don't guess. A choice you shouldn't make alone and weren't asked to (architecture, a dependency,
-  storage, a public interface): `propose ID --body - TITLE`, Context / Options / Recommendation on stdin; it parks
-  the task until the user accepts or rejects it. Then, unless the user said they're away, if your tool can run a
-  command in the background and wake you when it exits, run `kb wait ID` (the task) that way and end your turn: it
-  prints the answer, or that there's none yet (then stop, don't wait again). Otherwise go on with other work or
-  stop; answers come first in `context`, under Answered: `show ID`, then pick the task up. If the user answers in
-  the chat instead, `start` the task (that ends the wait). `accept`/`reject` a decision only when the user tells
-  you to.
-- Choosing between approaches within your task: `search` for earlier decisions (only accepted ones are in force),
-  then `add --decision --link ID --body - TITLE` with Context / Decision / Consequences on stdin.
-- Notes: what you learned that neither the code nor the task says and the next session would otherwise rediscover
-  (a cause you traced, a constraint, a trap, how something really behaves). Before you finish a task, if you
-  learned one: `add --note --link ID --body - TITLE`, what it is and how you know. A problem someone has to fix is
-  a task instead, in the repository that has to change. A note `context` marks `not reviewed since DATE`: `review ID`
-  if it still holds, `retire ID WHY` if it no longer does (`add --note --replaces ID` for its replacement).
+  question; don't guess. A choice you shouldn't make alone (architecture, a dependency, storage, a public
+  interface): `propose ID --body - TITLE`. Then, if your tool can run a command in the background and wake you when
+  it exits, `kb wait ID` that way (`kb help agents waiting`).
+- In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
+- More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, documentation,
+  project, waiting, dependencies, archive, people); `context` points to the one that applies.
+```
+
+It's read every session, so it holds only what applies every turn: the task loop, links, asking the user, and what
+isn't the agent's to touch. The rules for the cases that come up now and then are on demand: `kb help agents` lists
+the topics (`subagents`, `notes`, `decisions`, `documentation`, `project`, `waiting`, `dependencies`, `archive`,
+`people`) and `kb help agents TOPIC` prints one. `kb context` points to a topic only when it applies: a note to
+review, a project not described, a task waiting for an answer or answered. It's also blunt on purpose: agents have habits of their own. Claude Code keeps a built-in to-do list, and works through
+a plan without a word to the board, unless it's told that the board is watched live and that "make the todos" means
+kanbrain tasks.
+
+One rule is yours to turn on: asking agents to base what they write on official documentation, with markdown links
+to the pages. It isn't kanbrain's, so it isn't in every repository's section. `kb docs-links on` saves
+`docs-links: on` in the brain's `settings` file (`kb docs-links off` takes it back, `kb docs-links` says which), and
+`kb init --all` refreshes the sections, which then end with:
+
+```markdown
 - Always base what you do and write on official documentation: that of the language, library, tool or API, at the
   version this repository pins (its manifest or lockfile), never on memory or posts elsewhere. Whatever you write
   that rests on it (a description, decision, note or comment) links the page it rests on with a markdown link,
   `[serde: field attributes](URL)`, not a bare URL, so the user opens it from the board and checks where it comes
   from. With no official documentation for it, say so.
-- `## Project` in `context` is the application's shared context. If it isn't described, or you're asked to set up
-  or load the brain, describe it first, from the README and manifests: `project describe -` (what the app is, its
-  services and how they connect, conventions they share: the big picture, in at most five lines, without tables,
-  columns, function signatures, files or dependencies, which the code already says). Rewrite it when the big
-  picture changes (a service added, another storage), not after every change. With several repositories, this
-  one's role too: `project notes -`. How to build, test and run this repository, and its code style, go in this
-  file, outside this section: add them as you learn them.
-- People: a task assigned to a person is theirs: don't start, move or park it unless asked (commenting is fine).
-  `assign` and `unassign` only when asked. `comment ID --as NAME TEXT` relays what a named person said in the chat.
-- Waiting on a CI run or a release: `comment` what you wait for and `await ID URL` the run's page.
-- `list` hides archived tasks: when it shows nothing but you expect something, `list --archived`.
-- Before an `add`, `search WORDS --since 30d` (or `--status todo`, or `#tag`) finds recent or related work, archived
-  included, so you don't duplicate it. `--project NAME`, anywhere on the line, runs a command on another repository's
-  brain of the project (or `central`). `todo ID` puts a task you started back in the backlog.
-- When the user corrects how to work, write it in this repository's agent file (build, test, style) or as a note,
-  not only in the chat.
-- In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
-- Also: `show ID` (one entry in full), `describe ID TEXT`, `rename ID TITLE`, `tag ID +TAG -TAG` (add or remove
-  tags), `link ID OTHER…` (an id here, or `REPO#ID` in another repository of the project), `block ID BY…` (the
-  task waits until they're done, and `context` lists it apart; `unblock` frees it); `-` reads text from stdin.
-  Never edit the files in `.brain/` by hand: `kb` keeps them consistent.
 ```
-
-It's read every session, so it's short, yet it's the whole CLI an agent needs; `context` gives the state. It's
-also blunt on purpose: agents have habits of their own. Claude Code keeps a built-in to-do list, and works through
-a plan without a word to the board, unless it's told that the board is watched live and that "make the todos" means
-kanbrain tasks.
 
 ### What goes where
 
@@ -256,9 +235,10 @@ While a repository's role isn't written down, `context` asks for it (`project no
 
 Everything an agent reads costs tokens and context, so the outputs are made for that:
 
-- **The section** in `CLAUDE.md` / `AGENTS.md` is about 1,200 tokens, read every session. It's the one place the
-  commands are explained: `context` doesn't repeat them inside a project. What only matters with several
-  repositories (their roles, tasks in a sibling) is in `context`, and only in those projects.
+- **The section** in `CLAUDE.md` / `AGENTS.md` is about 800 tokens (3 KB), read every session. The core
+  commands are explained there, the rest on demand with `kb help agents`: `context` doesn't repeat them inside a
+  project. What only matters with several repositories (their roles, tasks in a sibling) is in `context`, and only in
+  those projects.
 - **`context`** lists titles and ids, not contents. Each section stops at 20 entries (5 for recently done) and says
   how many more there are, so it stays the same size however big the brain grows. Tasks in doing or parked also show
   their latest comment, which is usually where the work stopped.
@@ -294,14 +274,15 @@ its file stays where it is, and `kb search` and `kb show` still find it, marking
 
 | command | does |
 | --- | --- |
-| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done (archived ones are left out); decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); outside a project, also how to use the commands |
+| `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done (archived ones are left out); decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); tasks in doing with no comment or move for 4 hours or more are marked `· no comment for 5h`; outside a project, also how to use the commands |
 | `add [--note\|--decision] [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--assign` names a person it's assigned to (see [People](tasks-and-tags.md#people)); `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
 | `archive\|unarchive ID…` | `archive` archives done tasks by hand (`- archived:` in their files, which stay where they are); all or none: a task that isn't done refuses them all. Prints each as a line. `unarchive` takes it back, refused for a task only the automatic setting archives. See [Archiving done tasks](#archiving-done-tasks) |
+| `docs-links [on\|off]` | whether the agent section `init` writes asks for links to official documentation (`docs-links: on` in the brain's `settings` file): with `on` or `off`, changes it; without options, says what it is |
 | `archive [--after AGE\|off]` | the brain's automatic archiving: with `--after`, done tasks last changed more than `AGE` ago (`30d`, `2w`, `12h`) count as archived; `off` stops it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
 | `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
-| `start\|park\|done\|todo ID` | changes a task's status; `start` runs its clock, whoever starts it and however many tasks are in doing already ([time tracking](time-tracking.md#how-it-works)) |
+| `start\|park\|done\|todo ID [--no-evidence]` | changes a task's status, warning on stderr (and going on) when it is assigned to someone, and, for `done`, when nothing was commented since it was started (`--no-evidence` silences that); `start` runs its clock, whoever starts it and however many tasks are in doing already ([time tracking](time-tracking.md#how-it-works)) |
 | `comment ID [--as NAME] TEXT…\|-` | adds a timestamped comment; `--as NAME` (right after the id) says which person it speaks for, such as a user of your forge, as typed: `show` marks it `as NAME`, and `--json` has `as` |
 | `assign\|unassign ID NAME…` | assigns an entry to people, or takes them off it (see [People](tasks-and-tags.md#people)); names are compared whatever their case and kept as typed; `show`, `list`, `context` and `search` say them as `@name`, `--json` has `assigned` |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |

@@ -5,6 +5,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-04
+
+### Added
+
+- `kb help agents [TOPIC]` prints the rules for coding agents that apply only now and then: `subagents`, `notes`,
+  `decisions`, `documentation`, `project`, `waiting`, `dependencies`, `archive` and `people` (no topic lists them).
+  `kb context` points to one only where it applies: a project not described, a note not reviewed, a task waiting for an
+  answer or answered.
+- `kb docs-links [on|off]` saves `docs-links: on` in the brain's `settings` file (no option says which it is).
+- `kb done ID` warns on stderr, and still finishes the task, when nothing was commented on it since it was started;
+  `--no-evidence` silences that. `kb start|park|done ID` warns, and goes on, when the task is assigned to someone: the
+  command line acts as an agent, whose name is none of theirs. `kb context` marks a task in doing with no comment and
+  no move for 4 hours or more (`· no comment for 5h`).
+
+### Changed
+
+- The agent section `kb init` writes (refresh it with `kb init --all`) is less than half its size, 3 KB instead of 7:
+  it keeps what applies every turn (the task loop, evidence before `done`, links, asking the user, what isn't the
+  agent's to touch) and points to `kb help agents` for the rest, which was moved there, not dropped.
+- The rule to base what an agent writes on official documentation, with markdown links, is no longer in every
+  repository's section: it's the user's preference, so it's added only where `docs-links` is on.
+
 ## [0.9.3] - 2026-12-04
 
 ### Added
@@ -932,7 +954,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.4...HEAD
+[0.9.4]: https://github.com/singudotdev/kanbrain/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/singudotdev/kanbrain/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/singudotdev/kanbrain/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/singudotdev/kanbrain/compare/v0.9.0...v0.9.1

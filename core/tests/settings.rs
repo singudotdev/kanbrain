@@ -38,3 +38,27 @@ fn ages_are_written_in_their_largest_whole_unit() {
 fn key_spacing_is_free() {
     assert_eq!(Settings::parse("archive-after : 5d").archive_after, Some(SignedDuration::from_hours(120)));
 }
+
+#[test]
+fn docs_links_is_on_or_off_and_anything_else_is_kept() {
+    assert!(!Settings::default().docs_links, "off unless set");
+    assert!(Settings::parse("docs-links: on").docs_links);
+    assert!(Settings::parse(" docs-links : on ").docs_links);
+    assert!(!Settings::parse("docs-links: off").docs_links);
+    for bad in ["docs-links: yes", "docs-links:", "docs-links", "docs-links on", "docs-links: On"] {
+        let settings = Settings::parse(bad);
+        assert!(!settings.docs_links, "{bad}");
+        assert_eq!(settings.to_text(), format!("{bad}\n"), "{bad}");
+    }
+}
+
+#[test]
+fn docs_links_is_written_beside_the_other_settings() {
+    let settings = Settings::parse("archive-after: 30d\ndocs-links: on\nnewer: thing\n");
+    assert!(settings.docs_links);
+    assert_eq!(settings.archive_after, Some(SignedDuration::from_hours(30 * 24)));
+    assert_eq!(settings.to_text(), "archive-after: 30d\ndocs-links: on\nnewer: thing\n");
+    assert_eq!(Settings::parse("docs-links: on").to_text(), "docs-links: on\n");
+    assert_eq!(Settings::parse("docs-links: off").to_text(), "", "off is the default: nothing to keep");
+    assert_eq!(Settings::parse("other: docs-links: on").to_text(), "other: docs-links: on\n");
+}

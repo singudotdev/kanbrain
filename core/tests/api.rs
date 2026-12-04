@@ -275,6 +275,7 @@ fn context_starts_with_what_the_project_is_about() {
     let context = brain.context_markdown();
     assert!(context.contains("Not described yet. Before other work, describe the application"), "{context}");
     assert!(context.contains("`kb project describe -`"), "{context}");
+    assert!(context.contains("More: `kb help agents project`."), "{context}");
     assert!(
         context.contains(
             "Its role isn't described yet. Before other work, describe it from the README and manifests: \
@@ -765,6 +766,32 @@ fn context_leaves_retired_notes_out_and_marks_the_ones_not_reviewed_for_90_days(
 }
 
 #[test]
+fn context_points_to_a_help_topic_only_where_it_applies() {
+    let (mut brain, _dir) = brain();
+    let pointer = |brain: &Brain| brain.context_markdown().lines().find(|l| l.starts_with("More: ")).map(String::from);
+    assert_eq!(pointer(&brain), None, "an empty brain has nothing to point to");
+
+    old_note(&mut brain, "Fresh", 10);
+    brain.add(new(Kind::Task, "Plain task")).unwrap();
+    assert_eq!(pointer(&brain), None, "a fresh note and a task nobody asked about");
+
+    old_note(&mut brain, "Stale", 120);
+    let said = pointer(&brain).unwrap();
+    assert!(said.starts_with("More: `kb help agents TOPIC`: notes (") && said.ends_with(")."), "{said}");
+    assert!(!said.contains("waiting"), "{said}");
+
+    let asked = brain.add(new(Kind::Task, "Pick a region")).unwrap();
+    brain.ask(asked, "Which region?").unwrap();
+    let said = pointer(&brain).unwrap();
+    assert!(said.contains("notes (") && said.contains("; waiting ("), "{said}");
+
+    let stale = brain.tasks.iter().find(|t| t.title == "Stale").unwrap().id;
+    brain.retire(stale, None).unwrap();
+    let said = pointer(&brain).unwrap();
+    assert!(!said.contains("notes") && said.contains("waiting ("), "retired notes aren't to review: {said}");
+}
+
+#[test]
 fn context_lists_no_retired_note_under_a_task_in_progress() {
     let (mut brain, _dir) = brain();
     let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Fix login") }).unwrap();
@@ -906,4 +933,38 @@ fn people_show_in_lines_context_json_and_comments_and_filter_a_search() {
     assert_eq!(ids("carl", ""), [docs]);
     assert_eq!(ids("dan", ""), [0; 0]);
     assert!(!SearchFilter { assigned: Some("ana".into()), ..SearchFilter::default() }.is_empty());
+}
+
+#[test]
+fn context_marks_a_task_in_doing_with_no_comment_for_four_hours() {
+    let (mut brain, _dir) = brain();
+    let quiet = brain.add(NewEntry { start: true, ..new(Kind::Task, "Gone quiet") }).unwrap();
+    let heard = brain.add(NewEntry { start: true, ..new(Kind::Task, "Heard from") }).unwrap();
+    let parked = brain.add(new(Kind::Task, "Parked long ago")).unwrap();
+    brain.set_status(parked, Status::Parked).unwrap();
+    let ago = |hours| now() - SignedDuration::from_hours(hours);
+    for task in &mut brain.tasks {
+        match task.id {
+            id if id == quiet => task.history[0].at = ago(5),
+            id if id == heard => {
+                task.history[0].at = ago(9);
+                task.comments.push(crate::model::Comment {
+                    created: ago(1),
+                    edited: None,
+                    body: "still at it".into(),
+                    author: Author::Agent,
+                    by: None,
+                    question: false,
+                    answer: false,
+                    unknown: Vec::new(),
+                });
+            }
+            _ => task.history[0].at = ago(30),
+        }
+    }
+    let context = brain.context_markdown();
+    let line_of = |title: &str| context.lines().find(|l| l.contains(title)).unwrap().to_string();
+    assert!(line_of("Gone quiet").contains(" · no comment for 5h"), "{context}");
+    assert!(!line_of("Heard from").contains("no comment"), "{context}");
+    assert!(!line_of("Parked long ago").contains("no comment"), "{context}");
 }

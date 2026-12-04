@@ -39,13 +39,18 @@
   kb archive [--after AGE|off]
                archive done tasks automatically once their last change is older than AGE (30d, 2w,
                12h), saved in this brain's settings; off stops it; no option prints the setting
+  kb docs-links [on|off]
+               ask agents, in the section `init` writes, to base what they write on official
+               documentation and link it, saved in this brain's settings; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
                find entries by title, tags, description or comments (#tag: tags only), best match
                first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
                AGE (30d, 2w, 12h) or DATE (2026-11-01)
-  kb start|park|done|todo ID
-               change a task's status (start runs its clock; any number of tasks can be in doing)
+  kb start|park|done|todo ID [--no-evidence]
+               change a task's status (start runs its clock; any number of tasks can be in doing);
+               warns on stderr, and goes on, when the task is assigned to someone, and when `done` finds
+               no comment since the task was started (`--no-evidence`, on done, silences that)
   kb comment ID [--as NAME] TEXT…|-
                add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
                forge, say), as typed
@@ -89,6 +94,9 @@
                rename the project, or this repository in it; move this repository to another project;
                take every repository of the project out (--purge: and delete their tasks)
   kb context   what's going on: active tasks, decisions and notes, for an agent to read first
+  kb help agents [TOPIC]
+               the rules for coding agents that apply now and then (subagents, notes, decisions,
+               documentation, project, waiting, dependencies, archive, people); no topic lists them
   kb path      print the data directory in use (a project's .brain/ inside it)
   kb update    install the latest release over this one (and the other app, if it's beside it),
                then bring every project up to it (init --all)
