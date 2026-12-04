@@ -399,3 +399,80 @@ fn people_are_set_and_logged_as_who_it_got_and_lost() {
     assert_eq!(task.activity.len(), 2);
     assert_eq!(task.activity[1].change, change(&["carl"], &["Ana"]));
 }
+
+/// A comment written `at` a time, by an agent.
+fn comment_at(at: Timestamp) -> Comment {
+    Comment {
+        created: at,
+        edited: None,
+        body: "x".into(),
+        author: Author::Agent,
+        by: None,
+        question: false,
+        answer: false,
+        unknown: Vec::new(),
+    }
+}
+
+#[test]
+fn a_task_lacks_evidence_until_something_is_said_after_it_was_started() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let hour = SignedDuration::from_hours(1);
+    let mut task = Task::new(1, "x".into(), t0);
+    task.comments.push(comment_at(t0 - hour));
+    assert!(task.lacks_evidence(), "a comment from before it existed said nothing since");
+    task.comments.push(comment_at(t0));
+    assert!(!task.lacks_evidence(), "never started: a comment since its creation counts, the second included");
+
+    let mut task = Task::new(2, "x".into(), t0);
+    task.comments.push(comment_at(t0 + hour));
+    task.set_status(Status::Doing, t0 + hour * 2, Author::Agent);
+    assert!(task.lacks_evidence(), "the comment came before the start");
+    task.set_status(Status::Parked, t0 + hour * 3, Author::Agent);
+    task.set_status(Status::Doing, t0 + hour * 4, Author::Agent);
+    task.comments.push(comment_at(t0 + hour * 3));
+    assert!(task.lacks_evidence(), "the last start counts, not the first");
+    task.comments.push(comment_at(t0 + hour * 4));
+    assert!(!task.lacks_evidence(), "a comment in the second of the start counts");
+    task.comments.clear();
+    task.set_status(Status::Done, t0 + hour * 5, Author::Agent);
+    assert!(!task.lacks_evidence(), "a done task lacks nothing");
+    let mut note = Task::new(3, "x".into(), t0);
+    note.kind = Kind::Note;
+    assert!(!note.lacks_evidence(), "only tasks");
+}
+
+#[test]
+fn moving_a_task_assigned_to_people_warns_naming_them() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let mut task = Task::new(7, "x".into(), t0);
+    for status in [Status::Doing, Status::Parked, Status::Done] {
+        assert_eq!(task.assignee_warning(status), None, "nobody to warn of");
+    }
+    task.assigned = vec!["ana".into(), "Bo".into()];
+    let doing = task.assignee_warning(Status::Doing).unwrap();
+    assert!(doing.starts_with("warning: #7 is assigned to @ana, @Bo: starting it"), "{doing}");
+    assert!(task.assignee_warning(Status::Parked).unwrap().contains("parking it"));
+    assert!(task.assignee_warning(Status::Done).unwrap().contains("finishing it"));
+    assert_eq!(task.assignee_warning(Status::Todo), None, "not one of the three");
+    task.set_status(Status::Doing, t0, Author::Agent);
+    assert_eq!(task.assignee_warning(Status::Doing), None, "nothing moves");
+    assert!(task.assignee_warning(Status::Done).is_some());
+}
+
+#[test]
+fn a_task_in_doing_goes_quiet_after_four_hours_with_no_comment_or_move() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let hour = SignedDuration::from_hours(1);
+    let mut task = Task::new(1, "x".into(), t0);
+    assert_eq!(task.quiet_for(t0 + hour * 9), None, "not doing");
+    task.set_status(Status::Doing, t0, Author::Agent);
+    assert_eq!(task.quiet_for(t0 + hour * 4 - SignedDuration::from_secs(1)), None);
+    assert_eq!(task.quiet_for(t0 + hour * 4), Some(hour * 4));
+    assert_eq!(task.quiet_for(t0 + hour * 5), Some(hour * 5));
+    task.comments.push(comment_at(t0 + hour * 3));
+    assert_eq!(task.quiet_for(t0 + hour * 6), None, "a comment starts the count again");
+    assert_eq!(task.quiet_for(t0 + hour * 7), Some(hour * 4));
+    task.kind = Kind::Note;
+    assert_eq!(task.quiet_for(t0 + hour * 7), None, "only tasks");
+}

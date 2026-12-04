@@ -44,8 +44,10 @@
                find entries by title, tags, description or comments (#tag: tags only), best match
                first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
                AGE (30d, 2w, 12h) or DATE (2026-11-01)
-  kb start|park|done|todo ID
-               change a task's status (start runs its clock; any number of tasks can be in doing)
+  kb start|park|done|todo ID [--no-evidence]
+               change a task's status (start runs its clock; any number of tasks can be in doing);
+               warns on stderr, and goes on, when the task is assigned to someone, and when `done` finds
+               no comment since the task was started (`--no-evidence`, on done, silences that)
   kb comment ID [--as NAME] TEXT…|-
                add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
                forge, say), as typed

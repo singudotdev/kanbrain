@@ -63,7 +63,11 @@ fn search_takes_its_filter_before_a_double_dash() {
 
 #[test]
 fn ids_text_and_stdin() {
-    assert_eq!(parse(&["done", "#4"]).unwrap().command, EntryCommand::SetStatus(4, Status::Done));
+    assert_eq!(parse(&["done", "#4"]).unwrap().command, EntryCommand::SetStatus(4, Status::Done, false));
+    for words in [["done", "--no-evidence", "#4"], ["done", "4", "--no-evidence"]] {
+        assert_eq!(parse(&words).unwrap().command, EntryCommand::SetStatus(4, Status::Done, true));
+    }
+    assert!(parse(&["start", "4", "--no-evidence"]).is_err(), "only done takes it");
     assert_eq!(
         parse(&["comment", "4", "found", "it"]).unwrap().command,
         EntryCommand::Comment(4, Text::Given("found it".into()), None)

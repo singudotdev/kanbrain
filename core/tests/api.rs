@@ -907,3 +907,37 @@ fn people_show_in_lines_context_json_and_comments_and_filter_a_search() {
     assert_eq!(ids("dan", ""), [0; 0]);
     assert!(!SearchFilter { assigned: Some("ana".into()), ..SearchFilter::default() }.is_empty());
 }
+
+#[test]
+fn context_marks_a_task_in_doing_with_no_comment_for_four_hours() {
+    let (mut brain, _dir) = brain();
+    let quiet = brain.add(NewEntry { start: true, ..new(Kind::Task, "Gone quiet") }).unwrap();
+    let heard = brain.add(NewEntry { start: true, ..new(Kind::Task, "Heard from") }).unwrap();
+    let parked = brain.add(new(Kind::Task, "Parked long ago")).unwrap();
+    brain.set_status(parked, Status::Parked).unwrap();
+    let ago = |hours| now() - SignedDuration::from_hours(hours);
+    for task in &mut brain.tasks {
+        match task.id {
+            id if id == quiet => task.history[0].at = ago(5),
+            id if id == heard => {
+                task.history[0].at = ago(9);
+                task.comments.push(crate::model::Comment {
+                    created: ago(1),
+                    edited: None,
+                    body: "still at it".into(),
+                    author: Author::Agent,
+                    by: None,
+                    question: false,
+                    answer: false,
+                    unknown: Vec::new(),
+                });
+            }
+            _ => task.history[0].at = ago(30),
+        }
+    }
+    let context = brain.context_markdown();
+    let line_of = |title: &str| context.lines().find(|l| l.contains(title)).unwrap().to_string();
+    assert!(line_of("Gone quiet").contains(" · no comment for 5h"), "{context}");
+    assert!(!line_of("Heard from").contains("no comment"), "{context}");
+    assert!(!line_of("Parked long ago").contains("no comment"), "{context}");
+}
