@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Kanban app: the project's description and the repository's role in the top bar show whole, as markdown, instead of
+  cut to about three lines (a list showed half of its last item); the bar grows with the text.
+
 ## [0.9.5] - 2026-12-04
 
 ### Added
