@@ -19,7 +19,7 @@ fn the_topics_are_the_ones_the_section_and_context_name() {
         ["subagents", "notes", "decisions", "documentation", "project", "waiting", "dependencies", "archive", "people"]
     );
     // Each is listed in the section, which says where the rest is, and none twice.
-    let section = crate::cli::init::section_text(false);
+    let section = crate::cli::init::section_text(crate::cli::hook::Agent::Claude, false);
     for name in &names {
         assert!(section.contains(name), "the section lists {name}");
     }
