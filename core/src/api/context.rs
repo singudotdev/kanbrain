@@ -146,6 +146,9 @@ impl Brain {
             if let Some(running) = task.running_for(now) {
                 write!(out, " · running {}", fmt_clock(running))?;
             }
+            if let Some(quiet) = task.quiet_for(now) {
+                write!(out, " · no comment for {}", fmt_age(quiet))?;
+            }
             if let Some(note) = state_note(task) {
                 write!(out, " · {note}")?;
             }

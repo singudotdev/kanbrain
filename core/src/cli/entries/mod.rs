@@ -56,8 +56,10 @@ pub const USAGE: &str = "\
             find entries by title, tags, description or comments (#tag: tags only), best match
             first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
             AGE (30d, 2w, 12h) or DATE (2026-11-01)
-  start|park|done|todo ID
-            change a task's status (start runs its clock; any number of tasks can be in doing)
+  start|park|done|todo ID [--no-evidence]
+            change a task's status (start runs its clock; any number of tasks can be in doing);
+            warns on stderr, and goes on, when the task is assigned to someone, and when `done` finds
+            no comment since the task was started (`--no-evidence`, on done, silences that)
   comment ID [--as NAME] TEXT…|-
             add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
             forge, say), as typed
@@ -127,7 +129,7 @@ pub enum EntryCommand {
     Search(String, SearchFilter),
     /// `start|park|done|todo ID`.
     #[non_exhaustive]
-    SetStatus(u32, Status),
+    SetStatus(u32, Status, bool),
     /// `comment ID [--as NAME] TEXT…|-`: the comment, and the person it speaks for, if any.
     #[non_exhaustive]
     Comment(u32, Text, Option<String>),
@@ -360,7 +362,12 @@ impl EntryArgs {
             _ => None,
         };
         let command = match (name, status) {
-            (_, Some(status)) => EntryCommand::SetStatus(first_id(&mut rest)?, status),
+            (_, Some(status)) => {
+                // Only a finished task is checked for evidence, so only `done` takes the flag.
+                let silenced = name == "done" && rest.iter().any(|a| a == NO_EVIDENCE);
+                rest.retain(|a| !(silenced && a == NO_EVIDENCE));
+                EntryCommand::SetStatus(first_id(&mut rest)?, status, silenced)
+            }
             ("add", None) => EntryCommand::Add(AddArgs::parse(rest.drain(..), "add needs a title")?),
             ("show", None) => EntryCommand::Show(first_id(&mut rest)?),
             ("search", None) => {
@@ -455,7 +462,7 @@ impl EntryArgs {
             | EntryCommand::Retire(id, _)
             | EntryCommand::Wait(id, _)
             | EntryCommand::Await(id, _) => Some(id),
-            EntryCommand::SetStatus(id, status) if status != Status::Doing => Some(id),
+            EntryCommand::SetStatus(id, status, _) if status != Status::Doing => Some(id),
             _ => None,
         }
     }
@@ -474,7 +481,8 @@ impl EntryArgs {
                 id
             }
             EntryCommand::Search(query, filter) => return print_search(&brain, &query, &filter, json),
-            EntryCommand::SetStatus(id, status) => {
+            EntryCommand::SetStatus(id, status, no_evidence) => {
+                warn_before_moving(&brain, id, status, no_evidence);
                 unchanged(brain.set_status(id, status)?, &format!("#{id} was already {}", status.as_str()));
                 id
             }
@@ -678,6 +686,27 @@ fn assign(brain: &mut Brain, id: u32, names: &[String], add: bool) -> Result<u32
         unchanged(brain.unassign(id, names)?, &format!("#{id} wasn't assigned to them"));
     }
     Ok(id)
+}
+
+/// What `done` takes to say there is no evidence to wait for.
+const NO_EVIDENCE: &str = "--no-evidence";
+
+/// Warns on stderr, never stopping the move, of what `start`, `park` or `done` on task `id` may be getting wrong: the
+/// task is someone else's, or (for `done`, unless `no_evidence`) nothing was said on it since it was started.
+fn warn_before_moving(brain: &Brain, id: u32, status: Status, no_evidence: bool) {
+    let Ok(task) = brain.entry(id) else { return };
+    if !task.is_task() {
+        return;
+    }
+    if let Some(warning) = task.assignee_warning(status) {
+        eprintln!("{warning}");
+    }
+    if status == Status::Done && !no_evidence && task.lacks_evidence() {
+        eprintln!(
+            "warning: #{id} has no comment since it was started: `kb comment {id}` what was checked (tests run, \
+             output, a link) before `done`; `--no-evidence` silences this"
+        );
+    }
 }
 
 /// The context to print, after updating the hooks of the project it is in.

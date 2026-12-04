@@ -964,3 +964,39 @@ fn a_copy_of_a_brain_reads_with_a_note_refuses_writes_and_init_registers_it() {
     assert!(ok(&init).contains("Mine"));
     assert_eq!(String::from_utf8_lossy(&init.stderr), "");
 }
+
+#[test]
+fn done_warns_without_evidence_and_moving_a_task_of_someone_else_warns_but_goes_on() {
+    let (central, repo) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(repo.path(), central.path(), args, "");
+    let stderr = |output: &Output| String::from_utf8_lossy(&output.stderr).into_owned();
+    ok(&run(&["init", "demo"]));
+    ok(&run(&["add", "--start", "Quiet work"]));
+    let quiet = run(&["done", "1"]);
+    assert_eq!(ok(&quiet), "#1 Quiet work (done)\n", "the task is done all the same");
+    assert!(stderr(&quiet).starts_with("warning: #1 has no comment since it was started"), "{}", stderr(&quiet));
+
+    ok(&run(&["add", "--start", "Silenced"]));
+    let silenced = run(&["done", "2", "--no-evidence"]);
+    assert_eq!(ok(&silenced), "#2 Silenced (done)\n");
+    assert_eq!(stderr(&silenced), "");
+
+    ok(&run(&["add", "--start", "Proved"]));
+    ok(&run(&["comment", "3", "tests pass"]));
+    let proved = run(&["done", "3"]);
+    assert_eq!(ok(&proved), "#3 Proved (done)\n");
+    assert_eq!(stderr(&proved), "");
+
+    ok(&run(&["add", "--assign", "ana", "--assign", "bo", "Theirs"]));
+    for (command, verb) in [("start", "starting"), ("park", "parking")] {
+        let moved = run(&[command, "4"]);
+        assert!(moved.status.success());
+        let said = stderr(&moved);
+        assert!(said.contains(&format!("warning: #4 is assigned to @ana, @bo: {verb} it")), "{said}");
+    }
+    ok(&run(&["comment", "4", "done by me"]));
+    let finished = run(&["done", "4"]);
+    assert!(stderr(&finished).contains("assigned to @ana, @bo: finishing it"), "{}", stderr(&finished));
+    assert!(!stderr(&finished).contains("no comment"), "it has one");
+    assert!(ok(&run(&["show", "4"])).contains("done"));
+}
