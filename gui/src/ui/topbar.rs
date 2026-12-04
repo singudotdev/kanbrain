@@ -26,9 +26,6 @@ const SEARCH_MIN: f32 = 160.;
 /// Widest the search box gets: enough for a few words and tags.
 const SEARCH_MAX: f32 = 260.;
 
-/// Tallest the project card's description gets in the bar, about three lines: the rest is in Manage project.
-const CARD_HEIGHT: f32 = 60.;
-
 /// Side of the logo that starts the bar: the height of the tabs beside it.
 const LOGO_SIZE: f32 = 28.;
 
@@ -128,7 +125,7 @@ fn scope_dropdown(
 }
 
 /// The shown project's description, shared by its repositories, and the shown repository's role, each drawn as
-/// markdown, clamped to [`CARD_HEIGHT`] (all of it is in Manage project), with an Edit button.
+/// markdown, whole however tall (the bar grows with it), with an Edit button.
 fn project_card(board: &Board, cx: &mut Context<BrainView>) -> Option<Div> {
     let src = board.project_src()?;
     let project = board.brain(src).project.as_ref()?;
@@ -149,7 +146,7 @@ fn project_card(board: &Board, cx: &mut Context<BrainView>) -> Option<Div> {
     Some(card.children(repo))
 }
 
-/// One line of the card: its `label`, the markdown `text` clamped to [`CARD_HEIGHT`] and the Edit `button`.
+/// One line of the card: its `label`, the markdown `text`, all of it, and the Edit `button`.
 fn card_line(
     board: &Board,
     label: String,
@@ -166,7 +163,7 @@ fn card_line(
         .gap_2()
         .text_size(px(12.))
         .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(label))
-        .child(said.flex_1().min_w_0().max_h(px(CARD_HEIGHT)).overflow_hidden())
+        .child(said.flex_1().min_w_0())
         .child(small(button))
 }
 
