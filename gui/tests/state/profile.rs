@@ -1,6 +1,7 @@
 //! The profile: made once, renamed, never another person's name, and what it gives the People menu.
 
 use super::*;
+use kanbrain_core::users;
 
 /// The board with Ana assigned the first task and Bo speaking in a comment on the second.
 fn fixture() -> Fixture {
@@ -24,10 +25,22 @@ fn name(f: &Fixture) -> Option<&str> {
 }
 
 #[test]
-fn the_board_people_are_the_assigned_and_the_authors_once_each() {
+fn the_users_are_those_acting_or_assigned_once_each_whatever_the_case() {
     let mut f = fixture();
     f.board.brain_mut(0).assign(2, &["ANA".into()]).unwrap();
-    assert_eq!(f.board.board_people(), ["Ana", "Bo"]);
+    assert_eq!(f.board.users(), ["Ana", "Bo"], "made users as they were assigned or spoke");
+}
+
+#[test]
+fn a_name_only_entries_carry_is_no_user() {
+    let mut f = fixture();
+    users::delete(&f.board.central, "central", "Ana").unwrap();
+    assert_eq!(f.board.users(), ["Bo"]);
+    assert_eq!(f.board.brain(0).task(1).unwrap().assigned, ["Ana"], "still assigned");
+    enter(&mut f, "Cy");
+    enter(&mut f, "ana");
+    assert_eq!(name(&f), Some("ana"), "a rename to a name no user has, though entries still name it");
+    assert_eq!(f.board.users(), ["Bo", "ana"]);
 }
 
 #[test]
@@ -105,7 +118,10 @@ fn a_rename_rewrites_every_reference_to_the_old_name_in_every_brain() {
     assert_eq!(authors, [Some("Dee".to_string()), Some("Bo".to_string())]);
     assert_eq!(task(&board, 2).comments[0].by.as_deref(), Some("Dee"));
     assert_eq!(task(&board, 3).assigned, ["Dee"]);
-    assert_eq!(board.board_people(), ["Bo", "Dee"], "no one is Cy any more");
+    assert_eq!(board.users(), ["Dee", "Bo"], "no one is Cy any more: its entry became Dee's, in each project's list");
+    assert_eq!(users::list(central.path(), "central"), ["Dee", "Bo"]);
+    assert_eq!(users::list(central.path(), "shop"), ["Dee"]);
+    assert_eq!(users::list(central.path(), "blog"), ["Dee"]);
     // On disk too, in a brain of a repository.
     let dir = board.brain(3).store.dir().to_path_buf();
     let (tasks, _) = Store::at(&dir).unwrap().load_entries().unwrap();
@@ -175,9 +191,9 @@ fn the_dialog_starts_from_the_name_now_and_opens_from_the_palette_key() {
 fn the_people_menu_has_mine_once_there_is_a_profile_and_the_profile_row_always() {
     let mut f = fixture();
     let picker = Picker::default();
-    assert_eq!(f.board.person_rows(&picker), [PersonRow::Profile]);
+    assert_eq!(f.board.person_rows(&picker), [PersonRow::NewUser, PersonRow::Profile]);
     enter(&mut f, "Cy");
-    assert_eq!(f.board.person_rows(&picker), [PersonRow::Mine("Cy".into()), PersonRow::Profile]);
+    assert_eq!(f.board.person_rows(&picker), [PersonRow::Mine("Cy".into()), PersonRow::NewUser, PersonRow::Profile]);
     let searched = Picker::named("a");
     assert!(f.board.person_rows(&searched).is_empty(), "not while searching people");
 }
@@ -193,16 +209,20 @@ fn mine_filters_by_the_profile_alone_and_profile_opens_its_dialog() {
     assert_eq!(f.board.search.text(), "words @Cy", "other people's filters go, the words stay");
     assert!(matches!(f.board.mode, Mode::People(_)), "the menu stays open");
     f.board.choose_person(people + 1);
-    assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"));
+    assert!(matches!(&f.board.mode, Mode::NewUser(input) if input.text().is_empty()));
+    f.press(KeyCode::Esc);
     f.board.open_people();
     f.board.choose_person(people + 2);
+    assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"));
+    f.board.open_people();
+    f.board.choose_person(people + 3);
     assert!(matches!(f.board.mode, Mode::People(_)), "no row there");
 }
 
 #[test]
 fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     let mut f = fixture();
-    // Two assigned people and "everyone": three rows before the two after them (2 + 2 is also 2 * 2).
+    // Two assigned people and "everyone": three rows before the three after them.
     f.board.brain_mut(0).assign(2, &["Dan".into()]).unwrap();
     enter(&mut f, "Cy");
     f.board.open_people();
@@ -213,6 +233,13 @@ fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"), "the Profile row is the last");
     f.press(KeyCode::Esc);
     f.board.open_people();
+    for _ in 0..4 {
+        f.press(KeyCode::Down);
+    }
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::NewUser(_)), "New user is the row before it");
+    f.press(KeyCode::Esc);
+    f.board.open_people();
     let people = f.board.people_candidates(&Picker::default()).len();
     assert_eq!(people, 3);
     for _ in 0..people {
@@ -220,4 +247,101 @@ fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     }
     f.press(KeyCode::Enter);
     assert_eq!(f.board.search.text(), "@Cy", "Mine is the row after the people");
+}
+
+/// Types `name` in the new user's dialog, then `enter`.
+fn create(f: &mut Fixture, name: &str) {
+    f.board.open_new_user();
+    f.type_text(name);
+    f.press(KeyCode::Enter);
+}
+
+#[test]
+fn any_number_of_users_are_made_from_the_dialog_and_listed() {
+    let mut f = fixture();
+    create(&mut f, " Cy ");
+    assert!(matches!(f.board.mode, Mode::Normal), "closed once made");
+    assert_eq!(f.board.message(), Some("Cy is a user now"));
+    create(&mut f, "dee");
+    create(&mut f, "Eve");
+    assert_eq!(f.board.users(), ["Ana", "Bo", "Cy", "dee", "Eve"]);
+    assert_eq!(users::list(&f.board.central, "central"), ["Ana", "Bo", "Cy", "dee", "Eve"], "kept on disk");
+    assert!(name(&f).is_none(), "a user isn't the profile");
+}
+
+#[test]
+fn a_new_user_is_made_in_every_project_of_the_board_and_never_twice() {
+    let (central, _code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    board.open_new_user();
+    "Cy".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
+    press(&mut board, KeyCode::Enter);
+    for list in ["central", "shop", "blog"] {
+        assert_eq!(users::list(central.path(), list), ["Cy"], "{list}");
+    }
+    assert_eq!(board.users(), ["Cy"], "once");
+}
+
+#[test]
+fn a_new_user_that_exists_or_is_no_name_is_refused_and_the_dialog_stays() {
+    let mut f = fixture();
+    for taken in ["Ana", "ana", "BO"] {
+        create(&mut f, taken);
+        assert!(matches!(f.board.mode, Mode::NewUser(_)), "{taken}");
+        assert_eq!(f.board.message().map(|m| m.ends_with("is a user of this board already")), Some(true), "{taken}");
+        f.press(KeyCode::Esc);
+    }
+    create(&mut f, "cy dee");
+    assert_eq!(f.board.message(), Some("\"cy dee\" isn't one name, as ana"));
+    f.board.select_all();
+    f.type_text("  ");
+    f.press(KeyCode::Enter);
+    assert_eq!(f.board.message(), Some("type the new user's name"));
+    assert!(matches!(f.board.mode, Mode::NewUser(_)));
+    f.press(KeyCode::Esc);
+    assert!(matches!(f.board.mode, Mode::Normal));
+    assert_eq!(f.board.users(), ["Ana", "Bo"], "none made");
+}
+
+#[test]
+fn a_new_user_that_cannot_be_kept_is_said() {
+    let mut f = fixture();
+    // The central brain's folder holds a file where the list's folder goes.
+    std::fs::remove_dir_all(f.dir.path().join("projects")).ok();
+    std::fs::write(f.dir.path().join("projects"), "").unwrap();
+    create(&mut f, "Cy");
+    assert!(matches!(f.board.mode, Mode::NewUser(_)), "stays open");
+    assert!(f.board.message().is_some_and(|m| m.contains("projects")), "{:?}", f.board.message());
+}
+
+#[test]
+fn a_profile_name_made_or_renamed_is_a_user() {
+    let mut f = fixture();
+    enter(&mut f, "Cy");
+    assert_eq!(f.board.users(), ["Ana", "Bo", "Cy"], "made with the profile");
+    enter(&mut f, "Dee");
+    assert_eq!(f.board.users(), ["Ana", "Bo", "Dee"], "its entry became the new name");
+    assert_eq!(users::list(&f.board.central, "central"), ["Ana", "Bo", "Dee"], "in place");
+    // A profile that wasn't listed (made by `kb profile`) is added by its rename.
+    f.board.profile = Some(Profile { name: "Zed".into() });
+    enter(&mut f, "Zee");
+    assert_eq!(f.board.users(), ["Ana", "Bo", "Dee", "Zee"]);
+}
+
+#[test]
+fn a_comment_written_as_the_profile_makes_it_a_user() {
+    let mut f = fixture();
+    f.board.brain_mut(0).add_comment_as(1, "from the app", "Cy").unwrap();
+    assert!(f.board.users().contains(&"Cy".to_string()));
+}
+
+#[test]
+fn a_rename_that_cannot_keep_the_list_says_so_and_keeps_the_old_profile() {
+    let mut f = fixture();
+    enter(&mut f, "Cy");
+    std::fs::remove_dir_all(f.dir.path().join("projects")).unwrap();
+    std::fs::write(f.dir.path().join("projects"), "").unwrap();
+    enter(&mut f, "Dee");
+    assert_eq!(name(&f), Some("Cy"));
+    assert!(matches!(f.board.mode, Mode::Profile(_)));
 }

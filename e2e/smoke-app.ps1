@@ -35,7 +35,10 @@ try {
     $id = ([regex]::Match((Invoke-App @('add', '"Paginate GET /orders"')), '#(\d+)')).Groups[1].Value
     Invoke-App @('done', $id) | Out-Null
     # With no profile the app opens a dialog asking for a name, whose cursor blinks: the idle check below is of the board.
-    Invoke-App @('profile', 'smoke') | Out-Null
+    # (`profile NAME` is for a person at a terminal, so the file the app reads is written here.)
+    New-Item -ItemType Directory -Force (Join-Path $env:KANBRAIN_STATE_DIR 'kanbrain-app') | Out-Null
+    Set-Content -Path (Join-Path $env:KANBRAIN_STATE_DIR 'kanbrain-app/profile') -Value 'smoke'
+
 
     $process = Start-Process -FilePath $App -PassThru
     # Its first frames, fonts loaded.

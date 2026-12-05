@@ -34,7 +34,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `M` | **move** to another project: a list of every other brain, with a search box (see [Moving to another project](tasks-and-tags.md#moving-to-another-project)) |
 | `/` | **search** titles and tags, on every tab; `#tag` matches tags only (several `#tags`: entries with all of them), `@name` the people entries are assigned to |
 | `#` | **filter by tags**, on every tab: a dropdown of the tags of what the tab shows, with a search box; each pick adds or takes out `#tag` in the search box, and it stays open for several (`esc` closes) |
-| `@` | **filter by people**, on every tab: a dropdown of the people the shown entries are [assigned to](tasks-and-tags.md#people), with a search box; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there and **Profile…** opens the profile's dialog |
+| `@` | **filter by people**, on every tab: a dropdown of the people the shown entries are [assigned to](tasks-and-tags.md#people), with a search box; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there, **New user…** makes a [user](tasks-and-tags.md#users) and **Profile…** opens the profile's dialog |
 | `esc` | close the details; with them closed, clear the search (words and tags) |
 | `f` | on the board, show every done task, or only the latest 20 |
 | `F` | on the board, show the **archived** done tasks (see [Archiving done tasks](agents.md#archiving-done-tasks)), or leave them out again |
@@ -65,7 +65,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `t` | back to the current period |
 | `g` | group by task or by tag |
 | `#` | **filter by tags**: a dropdown of the shown project's task tags; each pick adds or takes out `#tag` in the search box, and it stays open for several (`esc` closes) |
-| `@` | **filter by people**: a dropdown of the people the shown project's tasks are assigned to; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there and **Profile…** opens the profile's dialog |
+| `@` | **filter by people**: a dropdown of the people the shown project's tasks are assigned to; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there, **New user…** makes a [user](tasks-and-tags.md#users) and **Profile…** opens the profile's dialog |
 | `e` | export to `reports/` as markdown |
 
 ## Calendar tab
@@ -78,7 +78,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `d` `w` `m` | a day, week or month |
 | `t` | back to the current period |
 | `#` | **filter by tags**: a dropdown of the shown project's tags; each pick adds or takes out `#tag` in the search box, and it stays open for several (`esc` closes) |
-| `@` | **filter by people**: a dropdown of the people the shown project's entries are assigned to; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there and **Profile…** opens the profile's dialog |
+| `@` | **filter by people**: a dropdown of the people the shown project's entries are assigned to; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there, **New user…** makes a [user](tasks-and-tags.md#users) and **Profile…** opens the profile's dialog |
 | `i` | which interactions: all, time, moves, comments, new entries |
 | `↑` `↓` | select the entries shown, in the order of their first interaction |
 | `enter` / `space` | show or hide the selected entry's details |

@@ -122,7 +122,9 @@ alone says what it is.",
         text: "\
 A task assigned to a person is theirs: don't start, move or park it unless asked (commenting is fine).
 `assign ID NAME…` and `unassign ID NAME…` only when asked. `comment ID --as NAME TEXT` relays what a named person
-said in the chat.",
+said in the chat. A name given to `--as` or `assign` becomes a user of the board (`kb user` lists them, `kb user add NAME`
+makes one). Never run `kb user delete NAME`, `kb user rename OLD NEW` or `kb profile NAME`: they change who someone is, run
+only with a terminal and the name typed to confirm, and are the user's to run; if one is needed, ask the user to run it.",
     },
 ];
 

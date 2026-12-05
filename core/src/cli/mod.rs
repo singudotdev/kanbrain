@@ -21,6 +21,7 @@ mod hook;
 mod init;
 mod manage;
 pub mod update;
+pub mod user;
 
 pub use entries::{AddArgs, ArchiveRule, EntryArgs, EntryCommand, ProjectChange, ProjectPart, TagChange, Text};
 #[expect(deprecated, reason = "kept for code built on kanbrain-core: the `_steps` functions replace them")]
@@ -189,7 +190,12 @@ usage:
   {name} path      print the data directory in use (a project's .brain/ inside it)
   {name} profile [NAME]
   {pad}           print the kanban app's profile (who it writes comments as), or set it to NAME, new or an
-  {pad}           existing person's; an open app picks it up
+  {pad}           existing person's (a person at a terminal, who types NAME to confirm); an open app picks
+  {pad}           it up
+  {name} user [add NAME|rename OLD NEW|delete NAME]
+  {pad}           list the board's users, or add one; rename and delete are for a person at a terminal,
+  {pad}           who types the name to confirm (never an agent). Deleting only takes the name off the
+  {pad}           list; renaming rewrites every task, comment and activity that names it
   {name} update    install the latest release over this one (and the other app, if it's beside it),
   {pad}           then bring every project up to it (init --all)
   {name} completions bash|zsh|fish|powershell
@@ -272,6 +278,9 @@ pub enum Command {
     /// `profile [NAME]`: print the app's profile, or set it (see [`crate::profile`]).
     #[non_exhaustive]
     Profile(Option<String>),
+    /// `user [add NAME|rename OLD NEW|delete NAME]`: the board's users (see [`user`]).
+    #[non_exhaustive]
+    User(user::UserCommand),
     /// `completions SHELL`: print a tab completion script.
     #[non_exhaustive]
     Completions(completions::Shell),
@@ -355,6 +364,7 @@ impl Command {
             Some("path") => Command::Path,
             Some("update") => Command::Update,
             Some("profile") => Command::Profile(args.next()),
+            Some("user") => Command::User(user::UserCommand::parse(args.by_ref().collect())?),
             Some("completions") => {
                 let name = args
                     .next()
@@ -405,7 +415,7 @@ impl Command {
             }
             Command::Profile(name) => {
                 platform::ensure_not_root()?;
-                return crate::profile::run(name.as_deref());
+                return run_profile(name.as_deref(), &mut user::Terminal);
             }
             Command::Update => {
                 platform::ensure_not_root()?;
@@ -469,6 +479,7 @@ impl Command {
                 Ok(())
             }
             Command::Entries(args) => run_entries(store, &central, args),
+            Command::User(command) => run_user(&command, store.dir(), &central),
             Command::Report(args) => print_report(store, &args),
             Command::Path => {
                 println!("{}", store.dir().display());
@@ -498,6 +509,7 @@ impl Command {
         match self {
             Self::List(_) | Self::Status | Self::Path | Self::Complete(_) => false,
             Self::Report(args) => args.save,
+            Self::User(command) => command.writes(),
             Self::Entries(args) => args.command.writes(),
             _ => true,
         }
@@ -520,6 +532,22 @@ impl Command {
     fn is_context(&self) -> bool {
         matches!(self, Self::Entries(args) if args.command == EntryCommand::Context)
     }
+}
+
+/// Runs `kb user …` on the brain in `dir`, as the person or agent at this terminal.
+fn run_user(command: &user::UserCommand, dir: &Path, central: &Path) -> Result<()> {
+    let project = user::project_of(dir, central)?;
+    let folder = crate::profile::app_folder();
+    println!("{}", user::run(command, central, &project, folder.as_deref(), &mut user::Terminal)?);
+    Ok(())
+}
+
+/// Runs `kb profile [NAME]`: prints the app's profile, or, with a name, sets it as the person at `console` confirms.
+fn run_profile(name: Option<&str>, console: &mut dyn user::Console) -> Result<()> {
+    let Some(name) = name else { return crate::profile::run(None) };
+    let folder = crate::profile::app_folder().context("no state folder to keep the profile in")?;
+    println!("{}", user::set_profile(&folder, name, console)?);
+    Ok(())
 }
 
 /// Runs `kb hook EVENT`: answers the agent's hook call on stdout.

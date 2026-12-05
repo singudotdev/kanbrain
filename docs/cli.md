@@ -100,7 +100,12 @@
   kb path      print the data directory in use (a project's .brain/ inside it)
   kb profile [NAME]
                print the kanban app's profile (who it writes comments as), or set it to NAME, new or an
-               existing person's; an open app picks it up
+               existing person's (a person at a terminal, who types NAME to confirm); an open app picks
+               it up
+  kb user [add NAME|rename OLD NEW|delete NAME]
+               list the board's users, or add one; rename and delete are for a person at a terminal,
+               who types the name to confirm (never an agent). Deleting only takes the name off the
+               list; renaming rewrites every task, comment and activity that names it
   kb update    install the latest release over this one (and the other app, if it's beside it),
                then bring every project up to it (init --all)
   kb completions bash|zsh|fish|powershell
@@ -356,9 +361,41 @@ Handy for scripts: `cd "$(kb path)"` (in PowerShell, `cd (kb path)`).
 see [the profile](tasks-and-tags.md#the-profile)), or says there is none. `kb profile NAME` sets it, whether the name is
 new or an existing person's, and an open app picks it up within a second; it rewrites nothing in the brains (only
 renaming the profile in the app does). It is the way to change who the app is
-when the app can't (it never switches to an existing person, and renames only to a new name, rewriting the old one everywhere): a wrong first choice,
-another computer, a board an agent sets up. The profile is kept per user in the app's state folder, not in a brain, so
+when the app can't (it never switches to an existing user, and renames only to a new name, rewriting the old one everywhere): a wrong first choice,
+another computer, a board an agent sets up.
+
+Setting it is **manual**: `kb profile NAME` runs only with a terminal on stdin, and asks you to type the name to
+confirm; without a terminal (an agent's shell) it refuses, telling the agent to ask you to run it. Printing it
+(`kb profile`) is open to everyone. The profile is kept per user in the app's state folder, not in a brain, so
 it is not shared between computers or projects, and `kb --as` stays free for comments written by an agent.
+
+## `kb user`
+
+A board's **users** are the people who act on it or are assigned to its tasks: an explicit list of names, once each
+whatever the case, kept for the project in the central brain (`projects/NAME.users`, beside its card; `central.users` for
+the central brain), so versions without users never read it. A name is a user when it is in the list. Making one is
+open to agents: `kb user add NAME`, and also the first `kb comment ID --as NAME`, `kb assign ID NAME` or
+`kb add --assign NAME` for a name that isn't a user yet, and **New user…** in the app's People menu.
+
+- `kb user` lists the users, one a line (`no users yet` otherwise). Open to everyone.
+- `kb user add NAME` makes NAME a user if it isn't. Open to everyone.
+- `kb user delete NAME` takes NAME out of the list, and nothing else: tasks stay assigned, comments keep their author and
+  the activity isn't touched. The name can be created again afterwards, by anyone who can create users, even though old
+  entries still carry it: they refer to a name, not to the entry.
+- `kb user rename OLD NEW` replaces OLD with NEW in the list and in every task's people, comment's author (not marked as
+  edited) and activity entry naming it, in all the repositories of the project, after a backup of each brain it
+  changes (in the cache folder, `backups/`). NEW must not be a user, so a rename can't merge two people. If the app's
+  profile is OLD, it follows.
+
+`delete` and `rename` are **manual**: they run only with a terminal on stdin and ask you to type the name to confirm; with
+none (an agent's shell, a pipe) they refuse with a message asking the user to run them. Agents are told never to run
+`kb user delete|rename` or `kb profile NAME`, and the Bash tool hook of Claude Code and Codex denies them. On one operating
+system account nothing can fully tell a person from an agent that fakes a terminal: this stops mistakes and the usual
+agent flow, not a determined one. For the same reason, a deleted name can be created again, so seeing a name is not
+proof it is the same person as before.
+
+`kb init --all` makes the list once, of the names tasks and comments already use, after its backup, for a project that
+has none; a user deleted afterwards stays deleted.
 
 ## `kb update`
 

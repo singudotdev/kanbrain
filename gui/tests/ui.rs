@@ -3453,6 +3453,33 @@ fn closing_the_profile_dialog_leaves_the_app_without_one_until_the_next_start(cx
 }
 
 #[gpui::test]
+fn the_new_user_dialog_lists_the_users_and_makes_one_with_enter(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_in(state.path());
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+        view.board.open_new_user();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog New user").is_some(), "the dialog");
+    assert!(cx.debug_bounds("user-name").is_some(), "with a box for the name");
+    assert!(cx.debug_bounds("user-rule").is_some(), "and the users there are");
+    cx.simulate_keystrokes("b o enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog New user").is_none(), "closed once made");
+    view.read_with(cx, |view, _| assert_eq!(view.board.users(), ["Ana", "bo"]));
+    view.update(cx, |view, cx| {
+        view.board.open_new_user();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog New user").is_none(), "esc closes it");
+}
+
+#[gpui::test]
 fn the_app_picks_up_a_profile_kb_set_while_it_is_open(cx: &mut gpui::TestAppContext) {
     use kanbrain_core::profile::Profile;
     let state = tempfile::tempdir().unwrap();

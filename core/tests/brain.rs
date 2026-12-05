@@ -1104,20 +1104,26 @@ fn a_rename_leaves_a_backup_of_the_brain_first_and_nothing_when_nobody_is_named(
 }
 
 #[test]
-fn a_rename_to_another_persons_name_or_a_bad_name_is_refused_and_writes_nothing() {
+fn a_rename_to_a_bad_name_is_refused_and_writes_nothing() {
     let mut f = people_fixture();
     let before = f.reloaded();
-    for taken in ["Bo", "bo", "BO"] {
-        assert_eq!(error(f.brain.rename_person("ana", taken)), ApiError::PersonExists(taken.into()));
-    }
     for bad in ["", "ana bo", "a(b"] {
         assert_eq!(error(f.brain.rename_person("ana", bad)), ApiError::BadName(bad.into()));
     }
     assert_eq!(format!("{:?}", f.reloaded()), format!("{before:?}"), "nothing written");
-    // The same person in another case is no one else: it changes the spelling.
+    // The same person in another case only changes the spelling.
     assert_eq!(f.brain.rename_person("ana", "ANA").unwrap(), 2);
     assert_eq!(f.reloaded()[0].assigned, ["ANA"]);
     assert_eq!(f.brain.rename_person("ana", "ANA").unwrap(), 0, "already spelled so");
+}
+
+#[test]
+fn a_rename_leaves_whether_the_new_name_is_free_to_the_caller() {
+    // The users' list says who exists (`users::check_rename`); a name only entries carry, of a user deleted, is free.
+    let mut f = people_fixture();
+    assert!(f.brain.all_names().iter().any(|n| n.eq_ignore_ascii_case("bo")));
+    assert_eq!(f.brain.rename_person("ana", "bo").unwrap(), 2);
+    assert_eq!(f.reloaded()[0].assigned, ["bo"]);
 }
 
 #[test]
@@ -1139,8 +1145,6 @@ fn a_rename_runs_in_each_brain_of_a_project_alike() {
 fn an_entry_only_the_activity_names_is_rewritten_too() {
     let mut f = Fixture::with_titles(&["one", "two"]);
     // Ana was taken off the first entry and has no comment: only its activity says she was there.
-    f.brain.assign(1, &words(&["Ana"])).unwrap();
-    f.brain.unassign(1, &words(&["Ana"])).unwrap();
     let at = f.brain.tasks.iter().position(|t| t.id == 1).unwrap();
     let later = f.brain.tasks[at].created + SignedDuration::from_secs(60);
     f.brain.tasks[at].log(later, Author::Human, Changed::Assigned { added: words(&[]), removed: words(&["ANA"]) });
@@ -1153,4 +1157,79 @@ fn an_entry_only_the_activity_names_is_rewritten_too() {
     assert_eq!(f.brain.rename_person("ana", "Anna").unwrap(), 1);
     let logged: Vec<_> = changes(&f.reloaded()[0]).into_iter().map(|(_, c)| c).collect();
     assert_eq!(logged, [Changed::Assigned { added: words(&[]), removed: words(&["Anna"]) }]);
+}
+
+/// A brain of project `shop` that knows its central brain, as `kb` opens it.
+fn shop_brain() -> (Brain, TempDir, TempDir) {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let dir = code.path().join("api/.brain");
+    let store = Store::at(&dir).unwrap();
+    for id in 1..=2 {
+        store.save(&mut Task::new(id, format!("task {id}"), now())).unwrap();
+    }
+    crate::projects::register(central.path(), "shop", &dir).unwrap();
+    let card = crate::projects::RepoCard { project: "shop".into(), repo: None, notes: String::new() };
+    crate::projects::write_repo_card(&dir, &card).unwrap();
+    (Brain::open_in(Store::at(&dir).unwrap(), central.path()).unwrap(), central, code)
+}
+
+#[test]
+fn whoever_comments_as_or_is_assigned_becomes_a_user_of_the_project() {
+    let (mut brain, central, _code) = shop_brain();
+    let users = || crate::users::list(central.path(), "shop");
+    assert_eq!(users(), Vec::<String>::new());
+    brain.add_comment_as(1, "relayed", "Ana").unwrap();
+    assert_eq!(users(), ["Ana"], "--as");
+    brain.add_comment_as(1, "again", "ANA").unwrap();
+    brain.assign(2, &words(&["bo", "ana"])).unwrap();
+    assert_eq!(users(), ["Ana", "bo"], "assign, once each");
+    brain.set_assigned(2, &words(&["Cy"])).unwrap();
+    assert_eq!(users(), ["Ana", "bo", "Cy"], "the app's form");
+    let new = NewEntry { title: "from the form".into(), assigned: words(&["Dee"]), ..NewEntry::default() };
+    brain.add(new).unwrap();
+    assert_eq!(users(), ["Ana", "bo", "Cy", "Dee"], "add --assign");
+    // Taking someone off, or a plain comment, makes nobody.
+    brain.unassign(2, &words(&["Cy"])).unwrap();
+    brain.add_comment(1, "plain").unwrap();
+    assert_eq!(users().len(), 4);
+}
+
+#[test]
+fn a_comment_or_assignment_that_fails_makes_no_user() {
+    let (mut brain, central, _code) = shop_brain();
+    assert!(brain.add_comment_as(9, "nowhere", "Ana").is_err(), "no such entry");
+    assert!(brain.add_comment_as(1, "bad", "a b").is_err());
+    assert!(brain.assign(9, &words(&["Ana"])).is_err());
+    assert!(brain.set_assigned(9, &words(&["Ana"])).is_err());
+    assert!(!crate::users::exists(central.path(), "shop"), "no list at all");
+}
+
+#[test]
+fn a_deleted_user_is_made_again_by_acting() {
+    let (mut brain, central, _code) = shop_brain();
+    brain.assign(1, &words(&["Ana"])).unwrap();
+    crate::users::delete(central.path(), "shop", "Ana").unwrap();
+    brain.add_comment_as(1, "i'm back", "ana").unwrap();
+    assert_eq!(crate::users::list(central.path(), "shop"), ["ana"]);
+}
+
+#[test]
+fn a_brain_that_knows_no_project_makes_no_users() {
+    let mut f = Fixture::with_titles(&["one"]);
+    f.brain.assign(1, &words(&["Ana"])).unwrap();
+    f.brain.add_comment_as(1, "x", "Bo").unwrap();
+    // Opened in a central brain that doesn't know its folder either.
+    let central = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open_in(Store::at(f.dir.path()).unwrap(), central.path()).unwrap();
+    brain.assign(1, &words(&["Cy"])).unwrap();
+    assert!(!central.path().join("projects").exists());
+}
+
+#[test]
+fn the_central_brain_has_users_too() {
+    let central = tempfile::tempdir().unwrap();
+    Store::at(central.path()).unwrap().save(&mut Task::new(1, "passport".into(), now())).unwrap();
+    let mut brain = Brain::open_in(Store::at(central.path()).unwrap(), central.path()).unwrap();
+    brain.assign(1, &words(&["Ana"])).unwrap();
+    assert_eq!(crate::users::list(central.path(), crate::projects::CENTRAL), ["Ana"]);
 }

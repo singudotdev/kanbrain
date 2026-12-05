@@ -63,6 +63,12 @@ pub enum Agent {
 pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, here: &Path) -> Option<String> {
     let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
     let cwd = input["cwd"].as_str().map_or_else(|| here.to_path_buf(), PathBuf::from);
+    // Before the copy check: a person's commands are refused wherever the agent runs them.
+    if event == HookEvent::Tool
+        && let Some(refused) = refuse_manual_command(&input)
+    {
+        return Some(refused);
+    }
     // In an unregistered copy of a brain, `kb` writes nothing (see `Command::run`): reminding of what can't be
     // answered there would only loop.
     let in_copy = || store::find_project(&cwd).is_some_and(|dir| projects::unregistered_copy(&dir, central).is_some());
@@ -83,6 +89,71 @@ pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, h
         (HookEvent::Tool, _) => tell_of_comments(&cwd),
         (HookEvent::Prompt | HookEvent::Stop, _) => remind(event, agent, &input, &cwd, central),
     }
+}
+
+/// `tool`'s answer to the Bash tool about to run a command only a person runs: `kb user delete`, `kb user rename` or
+/// `kb profile NAME`. The commands refuse without a terminal anyway; this is the reminder, before they run.
+fn refuse_manual_command(input: &Value) -> Option<String> {
+    if input["tool_name"].as_str() != Some("Bash") {
+        return None;
+    }
+    let manual = manual_command(input["tool_input"]["command"].as_str()?)?;
+    Some(
+        json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": format!(
+                    "kanbrain: `kb {manual}` changes who the board's users are and is for the user to run, in a \
+                     terminal, typing the name to confirm. Never run it; ask the user to run it themselves."
+                ),
+            },
+        })
+        .to_string(),
+    )
+}
+
+/// The `kb` command in `shell`, a Bash command line, that only a person runs, as `user delete`, `user rename` or
+/// `profile NAME`; `None` for any other line. Looks at each command of the line (split at `;`, `|`, `&`, line breaks
+/// and parentheses) that starts with `kb` (or `kanbrain`), after environment assignments and `sudo`-like wrappers,
+/// and in what a shell is told to run with `-c`. `--project NAME` and `--json` may stand anywhere.
+fn manual_command(shell: &str) -> Option<&'static str> {
+    const WRAPPERS: [&str; 7] = ["sudo", "env", "command", "exec", "time", "nohup", "nice"];
+    const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "fish", "ksh"];
+    let program = |word: &str| {
+        let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
+        matches!(name, "kb" | "kb.exe" | "kanbrain" | "kanbrain.exe")
+    };
+    for command in shell.split([';', '|', '&', '\n', '(', ')']) {
+        let words: Vec<&str> =
+            command.split_whitespace().map(|w| w.trim_matches(['"', '\'', '`'])).filter(|w| !w.is_empty()).collect();
+        let at = words.iter().position(|w| !(w.contains('=') || WRAPPERS.contains(w) || w.starts_with('-')));
+        let Some(at) = at else { continue };
+        let name = words[at].rsplit(['/', '\\']).next().unwrap_or(words[at]);
+        if SHELLS.contains(&name) {
+            // What follows the shell's name is read as a command line of its own: its flags (`-c`) are skipped there.
+            if let Some(found) = manual_command(&words[at + 1..].join(" ")) {
+                return Some(found);
+            }
+        } else if program(words[at]) {
+            let mut args = Vec::new();
+            let mut rest = words[at + 1..].iter();
+            while let Some(&word) = rest.next() {
+                match word {
+                    "--project" => drop(rest.next()),
+                    "--json" => {}
+                    other => args.push(other),
+                }
+            }
+            return match args.as_slice() {
+                ["user", "delete", ..] => Some("user delete"),
+                ["user", "rename", ..] => Some("user rename"),
+                ["profile", _, ..] => Some("profile NAME"),
+                _ => continue,
+            };
+        }
+    }
+    None
 }
 
 /// `edit`'s word to an agent about to change a file that isn't a brain's: it has no task in doing, so the board shows

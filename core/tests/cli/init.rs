@@ -120,6 +120,7 @@ fn the_section_keeps_what_applies_every_turn() {
         "Never park, finish or move a task you didn't start",
         "`assign` only when asked",
         "`comment ID --as NAME TEXT`",
+        "Never `kb user delete|rename` or `kb profile NAME`",
         "never edit its files by hand",
         "`kb` refuses to write",
         "`kb help agents` lists the topics",
@@ -993,4 +994,63 @@ fn context_says_when_the_instructions_are_older_than_kb_and_otherwise_nothing() 
     fs::write(root.path().join("CLAUDE.md"), with("<!-- kanbrain:start v0.2.0 -->")).unwrap();
     let said = outdated_instructions(&dir);
     assert!(said[0].contains("CLAUDE.md") && said[1].contains("AGENTS.md"), "{said:?}");
+}
+
+#[test]
+fn init_all_lists_the_users_of_each_project_once_from_the_names_tasks_and_comments_use() {
+    use crate::brain::Brain;
+    use crate::store::Store;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (api, web, blog) = (code.path().join("api"), code.path().join("web"), code.path().join("blog"));
+    for (root, project) in [(&api, "shop"), (&web, "shop"), (&blog, "blog")] {
+        fs::create_dir_all(root).unwrap();
+        init(root, Some(project), None, central.path()).unwrap();
+    }
+    // Names used before there were users: no list is made by plain brains.
+    let brain = |root: &Path| Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    let mut a = brain(&api);
+    a.add(crate::brain::NewEntry { title: "one".into(), ..Default::default() }).unwrap();
+    a.assign(1, &["Ana".into(), "Bo".into()]).unwrap();
+    let mut w = brain(&web);
+    w.add(crate::brain::NewEntry { title: "two".into(), ..Default::default() }).unwrap();
+    w.add_comment_as(1, "hi", "ana").unwrap();
+    w.add_comment_as(1, "hi", "Cy").unwrap();
+    let mut b = brain(&blog);
+    b.add(crate::brain::NewEntry { title: "post".into(), ..Default::default() }).unwrap();
+    b.assign(1, &["Dee".into()]).unwrap();
+    assert!(!crate::users::exists(central.path(), "shop"));
+    let done = init_all(central.path()).unwrap();
+    assert!(done.contains(&"shop: listed its users (3 names)".to_string()), "{done:?}");
+    assert!(done.contains(&"blog: listed its users (1 name)".to_string()), "{done:?}");
+    assert_eq!(
+        done.iter().filter(|l| l.contains("listed its users")).count(),
+        2,
+        "an empty central brain says nothing"
+    );
+    let mut shop = crate::users::list(central.path(), "shop");
+    shop.sort();
+    assert_eq!(shop, ["Ana", "Bo", "Cy"], "once each whatever the case, across the project's repositories");
+    assert_eq!(crate::users::list(central.path(), "blog"), ["Dee"]);
+    assert!(crate::users::exists(central.path(), "central"), "the central brain's too, though empty");
+    // Once: a user deleted afterwards stays deleted, and names used since are left to be made as they act.
+    crate::users::delete(central.path(), "shop", "Bo").unwrap();
+    w.assign(1, &["Eve".into()]).unwrap();
+    let again = init_all(central.path()).unwrap();
+    assert!(again.iter().all(|l| !l.contains("listed")), "{again:?}");
+    let mut shop = crate::users::list(central.path(), "shop");
+    shop.sort();
+    assert_eq!(shop, ["Ana", "Cy"]);
+}
+
+#[test]
+fn init_all_waits_to_list_the_users_of_a_project_a_newer_kanbrain_wrote() {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (api, web) = (code.path().join("api"), code.path().join("web"));
+    for root in [&api, &web] {
+        fs::create_dir_all(root).unwrap();
+        init(root, Some("shop"), None, central.path()).unwrap();
+    }
+    fs::write(web.join(".brain/format"), "999\n").unwrap();
+    init_all(central.path()).unwrap();
+    assert!(!crate::users::exists(central.path(), "shop"), "its names can't be read yet");
 }

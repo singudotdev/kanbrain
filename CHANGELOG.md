@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-05
+
+### Added
+
+- A board has an explicit list of **users**, once each whatever the case, kept in the project's `projects/NAME.users`
+  beside its card, which older versions never read. `kb comment --as NAME`, `kb assign`, `kb add --assign` and the new
+  `kb user add NAME` add a name that isn't there; `kb user` lists them; `kb init --all` makes the list once from the
+  names tasks and comments already use. The app's People menu has **New user…**, any number of them.
+- `kb user rename OLD NEW` renames a user and every task, comment author and activity entry naming it, in all the
+  repositories of the project, after a backup; `kb user delete NAME` only takes the name off the list, leaving everything
+  that names it, so the name can be created again.
+
+### Changed
+
+- `kb user rename`, `kb user delete` and `kb profile NAME` are manual: they run only with a terminal on stdin and ask
+  for the name to be typed to confirm, refusing otherwise, and the agents' section and `kb help agents people` tell
+  agents never to run them; the Bash tool hook of Claude Code and Codex denies them.
+- The app checks a name for its profile (a rename) and a new user against the list of users, not against the people
+  tasks and comments name. `Brain::rename_person` leaves that check to the caller (`users::check_rename`).
+
 ## [0.9.9] - 2026-12-05
 
 ### Added
@@ -1021,7 +1041,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...HEAD
+[0.9.10]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/singudotdev/kanbrain/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/singudotdev/kanbrain/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/singudotdev/kanbrain/compare/v0.9.6...v0.9.7

@@ -5,6 +5,7 @@ use crate::text::editor::LineInput;
 use crate::text::event::{KeyCode, KeyEvent};
 use kanbrain_core::model::{one_name, same_name};
 pub use kanbrain_core::profile::Profile;
+use kanbrain_core::{projects, users};
 
 /// An extra row of the People filter's menu, after the people.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,21 +14,40 @@ pub enum PersonRow {
     Mine(String),
     /// Open the profile's dialog.
     Profile,
+    /// Open the dialog that makes a new user.
+    NewUser,
 }
 
 impl Board {
-    /// The people on the board, those `kb context` lists in each brain (assigned, or a comment speaks for them), once
-    /// each whatever the case.
-    pub fn board_people(&self) -> Vec<String> {
-        let mut people: Vec<String> = Vec::new();
-        for source in &self.sources {
-            for name in source.brain().people() {
-                if !people.iter().any(|p| same_name(p, name)) {
-                    people.push(name.to_string());
+    /// The users of the board: those of each project it shows, and of the central brain, once each whatever the case.
+    /// Whatever the tasks say, a name is a user only when it is in these lists.
+    pub fn users(&self) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for project in self.user_lists() {
+            for name in users::list(&self.central, &project) {
+                if !all.iter().any(|n| same_name(n, &name)) {
+                    all.push(name);
                 }
             }
         }
-        people
+        all
+    }
+
+    /// The names the users' lists are kept under: each project the sources are of, and `central`'s, once each.
+    fn user_lists(&self) -> Vec<String> {
+        let mut lists: Vec<String> = Vec::new();
+        for source in &self.sources {
+            let list = source.project.clone().unwrap_or_else(|| projects::CENTRAL.to_string());
+            if !lists.contains(&list) {
+                lists.push(list);
+            }
+        }
+        lists
+    }
+
+    /// Makes `name` a user in every list of the board, if it isn't there yet.
+    fn add_user_everywhere(&self, name: &str) -> anyhow::Result<()> {
+        self.user_lists().iter().try_for_each(|list| users::add(&self.central, list, name).map(drop))
     }
 
     /// Opens the profile's dialog: to make it, or to rename it, starting from the name now.
@@ -46,7 +66,7 @@ impl Board {
         }
         let Some(name) = one_name(typed) else { return Err(format!("\"{typed}\" isn't one name, as ana")) };
         let Some(profile) = &self.profile else { return Ok(name) };
-        let taken = self.board_people().iter().any(|p| same_name(p, &name) && !same_name(p, &profile.name));
+        let taken = self.users().iter().any(|p| same_name(p, &name) && !same_name(p, &profile.name));
         if taken {
             return Err(format!("{name} is someone else's name on this board: pick another"));
         }
@@ -79,7 +99,19 @@ impl Board {
         };
         // A rename takes the new name to every entry that has the old one, in every brain.
         let old = self.profile.as_ref().map(|p| p.name.clone()).filter(|old| *old != name);
-        if let Some(Err(why)) = old.map(|old| self.rename_person_everywhere(&old, &name)) {
+        if let Some(Err(why)) = old.as_ref().map(|old| self.rename_person_everywhere(old, &name)) {
+            return self.notify_error(&why);
+        }
+        // The name is a user from now on: the old one's entry becomes it, in every list that has it.
+        let listed = || -> anyhow::Result<()> {
+            for list in self.user_lists() {
+                if let Some(old) = &old {
+                    users::replace(&self.central, &list, old, &name)?;
+                }
+            }
+            self.add_user_everywhere(&name)
+        };
+        if let Err(why) = listed() {
             return self.notify_error(&why);
         }
         self.profile = Some(Profile { name });
@@ -95,14 +127,53 @@ impl Board {
         Ok(())
     }
 
-    /// The extra rows of the People menu: with nothing searched, "Mine" (once there is a profile) and the profile's
-    /// dialog.
+    /// Opens the dialog that makes a new user.
+    pub fn open_new_user(&mut self) {
+        self.mode = Mode::NewUser(LineInput::new(""));
+    }
+
+    /// The new user's dialog keys: `enter` makes the user, `esc` closes it, the rest types the name.
+    pub(super) fn key_new_user(&mut self, mut input: LineInput, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc => self.mode = Mode::Normal,
+            KeyCode::Enter => {
+                self.mode = Mode::NewUser(input);
+                self.save_new_user();
+            }
+            _ => {
+                input.on_key(key);
+                self.mode = Mode::NewUser(input);
+            }
+        }
+    }
+
+    /// Makes the name typed a user, in every list of the board, and closes the dialog; it stays open, saying why, for a
+    /// name that isn't one name, or is a user already (whatever the case).
+    pub fn save_new_user(&mut self) {
+        let Mode::NewUser(input) = &self.mode else { return };
+        let typed = input.text().trim().to_string();
+        if typed.is_empty() {
+            return self.notify("type the new user's name");
+        }
+        let Some(name) = one_name(&typed) else { return self.notify(format!("\"{typed}\" isn't one name, as ana")) };
+        if self.users().iter().any(|user| same_name(user, &name)) {
+            return self.notify(format!("{name} is a user of this board already"));
+        }
+        if let Err(why) = self.add_user_everywhere(&name) {
+            return self.notify_error(&why);
+        }
+        self.mode = Mode::Normal;
+        self.notify(format!("{name} is a user now"));
+    }
+
+    /// The extra rows of the People menu: with nothing searched, "Mine" (once there is a profile), the new user's
+    /// dialog and the profile's.
     pub fn person_rows(&self, picker: &super::Picker) -> Vec<PersonRow> {
         if !picker.is_empty() {
             return Vec::new();
         }
         let mine = self.profile.iter().map(|p| PersonRow::Mine(p.name.clone()));
-        mine.chain([PersonRow::Profile]).collect()
+        mine.chain([PersonRow::NewUser, PersonRow::Profile]).collect()
     }
 
     /// Runs a row of the People menu after the people: "Mine" filters by the profile's name alone.
@@ -113,6 +184,7 @@ impl Board {
                 self.toggle_in_search('@', Some(name));
             }
             Some(PersonRow::Profile) => self.open_profile(),
+            Some(PersonRow::NewUser) => self.open_new_user(),
             None => {}
         }
     }

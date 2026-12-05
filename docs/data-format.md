@@ -15,6 +15,7 @@ per project repository. You can read them, edit them, grep them and version them
 │   └── shop.md                    ← project shop's card, shared by its repositories (named after the project:
 │                                    a name other than its own slug adds a hash of itself, `acme-corp-1a2b3c4d.md`
 │                                    for Acme Corp, so names that slug alike don't share one)
+│   └── shop.users                 ← project shop's users, named as its card (`central.users` for the central brain)
 └── reports/                       ← markdown report exports (never read back)
 
 ~/code/shop-api/.brain/            ← a repository of project shop, made by `kb init shop`
@@ -45,7 +46,12 @@ with it (by an earlier kanbrain, or by hand) reads the same.
 A project's card, `projects/<name>.md` in the central brain, holds the application's horizontal context: what it is,
 its services and how they connect, the conventions they share. A name that isn't its own slug (`My_App`, `日記`) adds
 a hash of itself (`projects/my-app-1a2b3c4d.md`), so names that slug alike keep a card each; its `# name` title says
-whose it is. Every repository of the project shares it:
+whose it is. Every repository of the project shares it. The project's **users** are listed beside it, in
+`projects/<name>.users` (the card's name with `.users`; `central.users` for the central brain, a name no project can
+take), a separate file so that versions without users never read it (a line in the card would show in the description):
+a `# Users of shop` title, then `- name` lines, as typed, once each whatever the case. A name is a user when it is in the
+list; deleting one only takes its line out. Absent until a user is made (or `kb init --all` seeds it). Every repository
+of the project shares it:
 
 ```markdown
 # shop

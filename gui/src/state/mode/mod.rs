@@ -53,6 +53,8 @@ pub enum Mode {
     Manage(Manage),
     /// The profile's name being typed, to make it or rename it.
     Profile(LineInput),
+    /// The name of a new user being typed, from the People menu.
+    NewUser(LineInput),
     /// Before a save on a task an agent is working on: whether to tell it, with a note, as the user's comment.
     Tell(Box<Tell>),
 }
@@ -81,6 +83,7 @@ impl Mode {
             | Self::Palette(_)
             | Self::AddProject(_)
             | Self::Profile(_)
+            | Self::NewUser(_)
             | Self::Manage(_) => None,
         }
     }
@@ -167,6 +170,7 @@ impl Mode {
             | Self::Tags(_)
             | Self::People(_)
             | Self::Profile(_)
+            | Self::NewUser(_)
             | Self::Palette(_)) => other,
             Self::AddProject(add) => {
                 let back = match add.back {

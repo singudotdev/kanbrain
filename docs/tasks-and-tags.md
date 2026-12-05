@@ -315,21 +315,31 @@ and the notes and decisions.
   `@name` keeps those assigned to a name that starts with it. `kb show`, `list` and `context` name them as `@ana`, and
   `--json` has `assigned` (and `as` on a comment).
 
+### Users
+
+A board has an explicit list of **users**: the names that act on it or are assigned to its tasks, once each whatever the
+case. A name is a user only when it is in the list, whatever the tasks say. Anyone who can assign or comment makes one:
+`kb comment --as NAME`, `kb assign`, `kb add --assign` and `kb user add NAME` add the name if it isn't there, and the
+app's People menu has **New user…** (any number of them). Deleting a user (`kb user delete`) takes only its entry out:
+tasks stay assigned, comments keep their author, nothing is rewritten, and the name can be created again. Renaming one
+(`kb user rename`, or your own profile in the app) rewrites every reference, in every repository of the project, to a name
+that isn't a user. Deleting, renaming and `kb profile NAME` are for a person at a terminal: see [`kb user`](cli.md#kb-user).
+
 ### The profile
 
 The kanban app is one person's: it asks who you are in a dialog when it opens without a **profile**, and from then on
 the comments you write there are from that name (`as NAME` in the file, shown as `from NAME` in the editor). Closing
 the dialog leaves comments without a name, as before, and it asks again at the next start.
 
-- The first time, the name can be new, or one of the people already on the board (assignees and `--as` authors, the
-  ones `kb context` lists), which is how you start on a second computer.
+- The first time, the name can be new, or one of the board's [users](cli.md#kb-user), which is how you start on a
+  second computer.
 - After that the app can't make you someone else: its **Profile…** (the `S` key, the Commands window, the People menu)
-  only renames you, and never to another person's name on the board, whatever the case. A rename rewrites every
+  only renames you, and never to another user's name, whatever the case. A rename rewrites every
   reference to the old name: the people tasks, notes and decisions are assigned to, the author of each comment (not
   marked as edited) and the activity that names it, in every repository, after a backup of each brain (in the cache
-  folder, `backups/`).
-- `kb profile` prints it, and `kb profile NAME` sets it, new or an existing person's; an open app picks it up within a
-  second, rewriting nothing. It is how to undo a wrong first choice, or to change computers. See
+  folder, `backups/`), and the user's entry in the list.
+- `kb profile` prints it, and `kb profile NAME` sets it, new or an existing person's (only a person at a terminal, who
+  types the name to confirm: an agent is refused); an open app picks it up within a second, rewriting nothing. It is how to undo a wrong first choice, or to change computers. See
   [`kb profile`](cli.md#kb-profile).
 - It is kept for you alone, in the app's state folder (`kanbrain-app/profile`), not in a brain: not shared, and the
   files don't change. Assigning tasks to anyone stays free, and so does `kb comment --as`: the rule protects what the
