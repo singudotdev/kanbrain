@@ -131,8 +131,8 @@ fn manual_command(shell: &str) -> Option<&'static str> {
         let Some(at) = at else { continue };
         let name = words[at].rsplit(['/', '\\']).next().unwrap_or(words[at]);
         if SHELLS.contains(&name) {
-            let inner = words[at + 1..].iter().skip_while(|w| **w != "-c").skip(1).copied().collect::<Vec<_>>();
-            if let Some(found) = manual_command(&inner.join(" ")) {
+            // What follows the shell's name is read as a command line of its own: its flags (`-c`) are skipped there.
+            if let Some(found) = manual_command(&words[at + 1..].join(" ")) {
                 return Some(found);
             }
         } else if program(words[at]) {

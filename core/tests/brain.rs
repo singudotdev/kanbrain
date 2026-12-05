@@ -1145,8 +1145,6 @@ fn a_rename_runs_in_each_brain_of_a_project_alike() {
 fn an_entry_only_the_activity_names_is_rewritten_too() {
     let mut f = Fixture::with_titles(&["one", "two"]);
     // Ana was taken off the first entry and has no comment: only its activity says she was there.
-    f.brain.assign(1, &words(&["Ana"])).unwrap();
-    f.brain.unassign(1, &words(&["Ana"])).unwrap();
     let at = f.brain.tasks.iter().position(|t| t.id == 1).unwrap();
     let later = f.brain.tasks[at].created + SignedDuration::from_secs(60);
     f.brain.tasks[at].log(later, Author::Human, Changed::Assigned { added: words(&[]), removed: words(&["ANA"]) });
