@@ -472,3 +472,15 @@ fn a_session_id_is_kept_as_a_file_name() {
     assert_eq!(session_key("/.. "), None);
     assert_eq!(session_key(""), None);
 }
+
+#[test]
+fn the_warning_is_recorded_in_the_warned_folder() {
+    let session = format!("record-{}", std::process::id());
+    let marker = warned_dir().join(&session);
+    let _ = std::fs::remove_file(&marker);
+    assert!(first_warning(&session), "the first time is warned");
+    assert!(marker.is_file(), "the session is recorded as a file in the warned folder: {}", marker.display());
+    assert!(!first_warning(&session), "the second time it is not");
+    assert!(!Path::new(&session).exists(), "nothing is written in the folder the hook runs in");
+    std::fs::remove_file(&marker).unwrap();
+}
