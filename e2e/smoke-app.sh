@@ -24,7 +24,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-export HOME="$work/home" KANBRAIN_DIR="$work/home/central"
+export HOME="$work/home" KANBRAIN_DIR="$work/home/central" KANBRAIN_STATE_DIR="$work/home/state"
 # What the app remembers goes under the sandboxed home, never the user's own.
 unset XDG_STATE_HOME
 unset "${agent_variables[@]}"
@@ -33,6 +33,8 @@ mkdir -p "$KANBRAIN_DIR" "$out"
 "$app" add --tag auth "Rate-limit the login endpoint" >/dev/null
 "$app" add --note --body "Retries are idempotent." "Webhooks arrive more than once" >/dev/null
 "$app" "done" "$("$app" add "Paginate GET /orders" | grep -o '#[0-9]*' | tr -d '#')" >/dev/null
+# With no profile the app opens a dialog asking for a name, whose cursor blinks: the idle check below is of the board.
+"$app" profile smoke >/dev/null
 
 # Started with ENV (none: no display at all), the app fails within the timeout saying WHY, rather than running
 # headless, unseen, forever, or panicking.

@@ -1040,3 +1040,117 @@ fn a_comment_speaks_for_one_name() {
     f.brain.assign(1, &["ANA".into(), "al".into()]).unwrap();
     assert_eq!(f.brain.all_names(), ["al", "ANA", "Bo"], "each once, sorted whatever the case");
 }
+
+/// A brain whose entries carry `Ana` (any case) as an assignee, a comment's author and in the activity, and `Bo` the
+/// same: the people a rename must tell apart.
+fn people_fixture() -> Fixture {
+    let mut f = Fixture::with_titles(&["one", "two", "three"]);
+    f.brain.assign(1, &words(&["Ana", "Bo"])).unwrap();
+    f.brain.unassign(1, &words(&["Bo"])).unwrap();
+    f.brain.add_comment_as(1, "hers", "ANA").unwrap();
+    f.brain.add_comment_as(1, "his", "Bo").unwrap();
+    f.brain.add_comment(1, "plain").unwrap();
+    f.brain.add_comment_as(2, "again", "ana").unwrap();
+    f.brain.assign(3, &words(&["Bo"])).unwrap();
+    f
+}
+
+#[test]
+fn renaming_a_person_rewrites_assignees_authors_and_activity_whatever_the_olds_case() {
+    let mut f = people_fixture();
+    // Ana taken off later (another second, so it isn't folded into the first), and Bo put on.
+    let at = f.brain.tasks.iter().position(|t| t.id == 1).unwrap();
+    let later = f.brain.tasks[at].created + SignedDuration::from_secs(60);
+    f.brain.tasks[at].log(later, Author::Human, Changed::Assigned { added: words(&["Bo"]), removed: words(&["ANA"]) });
+    f.brain.store.save(&mut f.brain.tasks[at]).unwrap();
+    let before = f.reloaded();
+    assert_eq!(f.brain.rename_person("aNa", "Anna").unwrap(), 2, "the entries that named her");
+    let after = f.reloaded();
+    assert_eq!(after[0].assigned, ["Anna"]);
+    let authors: Vec<_> = after[0].comments.iter().map(|c| c.by.as_deref()).collect();
+    assert_eq!(authors, [Some("Anna"), Some("Bo"), None], "only hers, as comments");
+    assert_eq!(after[1].comments[0].by.as_deref(), Some("Anna"));
+    let logged: Vec<_> = changes(&after[0]).into_iter().map(|(_, change)| change).collect();
+    let assigned =
+        |added: &[&str], removed: &[&str]| Changed::Assigned { added: words(added), removed: words(removed) };
+    assert!(logged.contains(&assigned(&["Anna"], &[])), "{logged:?}");
+    assert!(logged.contains(&assigned(&["Bo"], &["Anna"])), "taken off, others as they were: {logged:?}");
+    // Everything else is as it was: the third entry untouched, no comment marked edited, nothing else changed.
+    assert_eq!(format!("{:?}", after[2]), format!("{:?}", before[2]));
+    for (b, a) in before[0].comments.iter().zip(&after[0].comments) {
+        assert_eq!((b.body.as_str(), b.created, b.edited, b.author), (a.body.as_str(), a.created, a.edited, a.author));
+        assert_eq!(a.edited, None);
+    }
+    assert_eq!((after[0].title.as_str(), after[0].created), (before[0].title.as_str(), before[0].created));
+    assert_eq!(f.brain.all_names(), ["Anna", "Bo"]);
+    assert_eq!(f.brain.tasks[at].assigned, ["Anna"], "the brain in memory too");
+}
+
+#[test]
+fn a_rename_leaves_a_backup_of_the_brain_first_and_nothing_when_nobody_is_named() {
+    let mut f = people_fixture();
+    let backups = crate::store::cache_dir_of(f.dir.path(), "backups").unwrap();
+    assert_eq!(f.brain.rename_person("zed", "Zee").unwrap(), 0);
+    assert!(!backups.exists(), "nothing to change, nothing backed up");
+    f.brain.rename_person("ana", "Anna").unwrap();
+    let kept: Vec<_> =
+        std::fs::read_dir(&backups).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].ends_with("-rename-person"), "{kept:?}");
+    let backed_up = std::fs::read_dir(backups.join(&kept[0])).unwrap().map(|e| e.unwrap().path());
+    let texts: Vec<String> = backed_up.filter_map(|path| std::fs::read_to_string(path).ok()).collect();
+    assert!(texts.iter().any(|text| text.contains("ANA")), "the entries as they were");
+    assert!(texts.iter().all(|text| !text.contains("Anna")), "before the rename");
+}
+
+#[test]
+fn a_rename_to_another_persons_name_or_a_bad_name_is_refused_and_writes_nothing() {
+    let mut f = people_fixture();
+    let before = f.reloaded();
+    for taken in ["Bo", "bo", "BO"] {
+        assert_eq!(error(f.brain.rename_person("ana", taken)), ApiError::PersonExists(taken.into()));
+    }
+    for bad in ["", "ana bo", "a(b"] {
+        assert_eq!(error(f.brain.rename_person("ana", bad)), ApiError::BadName(bad.into()));
+    }
+    assert_eq!(format!("{:?}", f.reloaded()), format!("{before:?}"), "nothing written");
+    // The same person in another case is no one else: it changes the spelling.
+    assert_eq!(f.brain.rename_person("ana", "ANA").unwrap(), 2);
+    assert_eq!(f.reloaded()[0].assigned, ["ANA"]);
+    assert_eq!(f.brain.rename_person("ana", "ANA").unwrap(), 0, "already spelled so");
+}
+
+#[test]
+fn a_rename_runs_in_each_brain_of_a_project_alike() {
+    let (mut a, mut b) = (people_fixture(), Fixture::with_titles(&["other"]));
+    b.brain.add_comment_as(1, "from the second repository", "ana").unwrap();
+    b.brain.assign(1, &words(&["ANA"])).unwrap();
+    for brain in [&mut a.brain, &mut b.brain] {
+        brain.rename_person("Ana", "Anna").unwrap();
+    }
+    let second = &b.reloaded()[0];
+    assert_eq!(second.assigned, ["Anna"]);
+    assert_eq!(second.comments[0].by.as_deref(), Some("Anna"));
+    assert!(changes(second).iter().all(|(_, c)| !c.said().contains("ANA")), "{:?}", changes(second));
+    assert_eq!(a.brain.all_names(), ["Anna", "Bo"]);
+}
+
+#[test]
+fn an_entry_only_the_activity_names_is_rewritten_too() {
+    let mut f = Fixture::with_titles(&["one", "two"]);
+    // Ana was taken off the first entry and has no comment: only its activity says she was there.
+    f.brain.assign(1, &words(&["Ana"])).unwrap();
+    f.brain.unassign(1, &words(&["Ana"])).unwrap();
+    let at = f.brain.tasks.iter().position(|t| t.id == 1).unwrap();
+    let later = f.brain.tasks[at].created + SignedDuration::from_secs(60);
+    f.brain.tasks[at].log(later, Author::Human, Changed::Assigned { added: words(&[]), removed: words(&["ANA"]) });
+    f.brain.store.save(&mut f.brain.tasks[at]).unwrap();
+    let task = &f.brain.tasks[at];
+    assert!(task.assigned.is_empty() && task.comments.is_empty());
+    assert!(task.names_person("ana", "Anna"), "the activity names her");
+    assert!(!task.names_person("ana", "ANA"), "already spelled so");
+    assert!(!task.names_person("bo", "Bob"), "someone else");
+    assert_eq!(f.brain.rename_person("ana", "Anna").unwrap(), 1);
+    let logged: Vec<_> = changes(&f.reloaded()[0]).into_iter().map(|(_, c)| c).collect();
+    assert_eq!(logged, [Changed::Assigned { added: words(&[]), removed: words(&["Anna"]) }]);
+}

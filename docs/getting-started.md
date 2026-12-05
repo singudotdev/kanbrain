@@ -45,7 +45,7 @@ curl -fsSL https://github.com/singudotdev/kanbrain/releases/latest/download/inst
 A specific release:
 
 ```sh
-curl -fsSL https://github.com/singudotdev/kanbrain/releases/latest/download/install.sh | sh -s -- --version v0.9.8
+curl -fsSL https://github.com/singudotdev/kanbrain/releases/latest/download/install.sh | sh -s -- --version v0.9.9
 ```
 
 Another folder in your home (the default is `~/.local/bin`):
@@ -83,7 +83,7 @@ $env:KANBRAIN_APP = "both"; irm https://github.com/singudotdev/kanbrain/releases
 A specific release:
 
 ```powershell
-$env:KANBRAIN_VERSION = "v0.9.8"; irm https://github.com/singudotdev/kanbrain/releases/latest/download/install.ps1 | iex
+$env:KANBRAIN_VERSION = "v0.9.9"; irm https://github.com/singudotdev/kanbrain/releases/latest/download/install.ps1 | iex
 ```
 
 Another folder in your profile:
@@ -133,6 +133,7 @@ The kanban app checks for a newer release when it opens and once a day, and offe
 **Update to X.Y.Z** (`U`) does the same as `kb update`, then opens the new version. On Windows it closes first,
 since a running program can't be replaced there, and the installer opens it again. `KANBRAIN_NO_UPDATE_CHECK`
 turns the check off ([environment variables](cli.md#environment-variables)).
+The version the app is running, `kanbrain X.Y.Z`, is always at the right end of the status bar.
 
 Both use `curl`, which macOS and Windows have; on Linux, install it if `kb update` says it can't run it.
 

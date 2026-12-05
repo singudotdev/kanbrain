@@ -13,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 $idleLimit = 3
 $work = Join-Path ([IO.Path]::GetTempPath()) "kb-smoke-$(Get-Random)"
 $env:KANBRAIN_DIR = Join-Path $work 'central'
+$env:KANBRAIN_STATE_DIR = Join-Path $work 'state'
 $agentVars = 'CLAUDECODE', 'AI_AGENT', 'AGENT', 'CODEX_SANDBOX', 'CODEX_CI', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'KANBRAIN_AUTHOR'
 foreach ($var in $agentVars) { Remove-Item "Env:$var" -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force -Path $env:KANBRAIN_DIR, $Out | Out-Null
@@ -33,6 +34,8 @@ try {
     Invoke-App @('add', '--note', '--body', '"Retries are idempotent."', '"Webhooks arrive more than once"') | Out-Null
     $id = ([regex]::Match((Invoke-App @('add', '"Paginate GET /orders"')), '#(\d+)')).Groups[1].Value
     Invoke-App @('done', $id) | Out-Null
+    # With no profile the app opens a dialog asking for a name, whose cursor blinks: the idle check below is of the board.
+    Invoke-App @('profile', 'smoke') | Out-Null
 
     $process = Start-Process -FilePath $App -PassThru
     # Its first frames, fonts loaded.

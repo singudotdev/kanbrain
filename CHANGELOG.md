@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-05
+
+### Added
+
+- The kanban app has a **profile**: who you are. It asks for a name in a dialog when it opens without one (closable; it
+  returns at the next start), the first time a new name or an existing person's, and keeps it for you alone in its
+  state folder. Comments written in the app are from it, the editor showing who (`S`, the Commands window and the
+  People menu rename it, never to another person's name on the board, and the rename rewrites the old name in every
+  assignee, comment author and activity entry, in every repository, after a backup). The People filter gets a
+  **Mine** shortcut.
+- `kb profile [NAME]` prints the app's profile, or sets it, new or an existing person's (rewriting nothing); an open
+  app picks it up.
+- The app shows its version, `kanbrain 0.9.8`, at the right end of the bottom bar; in a narrow window the tip gives way
+  first.
+
+### Changed
+
+- The app's comment editor no longer has the **as** box of 0.9.2 to type another name: a comment written in the app is
+  always from its profile (`kb comment --as` is unchanged). Without a profile a comment has no name, as before 0.9.2.
+
 ## [0.9.8] - 2026-12-05
 
 ### Changed
@@ -1001,7 +1021,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.8...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...HEAD
+[0.9.9]: https://github.com/singudotdev/kanbrain/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/singudotdev/kanbrain/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/singudotdev/kanbrain/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/singudotdev/kanbrain/compare/v0.9.5...v0.9.6

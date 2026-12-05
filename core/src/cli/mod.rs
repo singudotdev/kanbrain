@@ -187,6 +187,9 @@ usage:
   {pad}           the rules for coding agents that apply now and then (subagents, notes, decisions,
   {pad}           documentation, project, waiting, dependencies, archive, people); no topic lists them
   {name} path      print the data directory in use (a project's .brain/ inside it)
+  {name} profile [NAME]
+  {pad}           print the kanban app's profile (who it writes comments as), or set it to NAME, new or an
+  {pad}           existing person's; an open app picks it up
   {name} update    install the latest release over this one (and the other app, if it's beside it),
   {pad}           then bring every project up to it (init --all)
   {name} completions bash|zsh|fish|powershell
@@ -266,6 +269,9 @@ pub enum Command {
     /// `update`: install the latest release.
     #[non_exhaustive]
     Update,
+    /// `profile [NAME]`: print the app's profile, or set it (see [`crate::profile`]).
+    #[non_exhaustive]
+    Profile(Option<String>),
     /// `completions SHELL`: print a tab completion script.
     #[non_exhaustive]
     Completions(completions::Shell),
@@ -348,6 +354,7 @@ impl Command {
             Some("report") => Command::Report(ReportArgs::parse(args.by_ref())?),
             Some("path") => Command::Path,
             Some("update") => Command::Update,
+            Some("profile") => Command::Profile(args.next()),
             Some("completions") => {
                 let name = args
                     .next()
@@ -396,6 +403,10 @@ impl Command {
                 print!("{}", completions::script(shell, program.name));
                 return Ok(());
             }
+            Command::Profile(name) => {
+                platform::ensure_not_root()?;
+                return crate::profile::run(name.as_deref());
+            }
             Command::Update => {
                 platform::ensure_not_root()?;
                 return update::update_program(&projects::central_dir()?, program);
@@ -420,18 +431,7 @@ impl Command {
                 init::init_all(&projects::central_dir()?)?.iter().for_each(|line| println!("{line}"));
                 return Ok(());
             }
-            Command::Hook(event, agent) => {
-                // Claude Code sends the event as JSON on stdin; typed at a terminal, there's none to wait for.
-                let mut input = String::new();
-                if !std::io::stdin().is_terminal() {
-                    std::io::stdin().read_to_string(&mut input).context("reading the hook's input")?;
-                }
-                let here = std::env::current_dir().context("reading the current directory")?;
-                if let Some(out) = hook::respond_to(agent, event, &input, &projects::central_dir()?, &here) {
-                    println!("{out}");
-                }
-                return Ok(());
-            }
+            Command::Hook(event, agent) => return run_hook(agent, event),
             Command::Deinit(purge) => {
                 platform::ensure_not_root()?;
                 let central = projects::central_dir()?;
@@ -483,6 +483,7 @@ impl Command {
             | Command::Help
             | Command::Completions(_)
             | Command::Update
+            | Command::Profile(_)
             | Command::Init(..)
             | Command::InitAll
             | Command::Deinit(_)
@@ -519,6 +520,20 @@ impl Command {
     fn is_context(&self) -> bool {
         matches!(self, Self::Entries(args) if args.command == EntryCommand::Context)
     }
+}
+
+/// Runs `kb hook EVENT`: answers the agent's hook call on stdout.
+fn run_hook(agent: hook::Agent, event: hook::HookEvent) -> Result<()> {
+    // Claude Code sends the event as JSON on stdin; typed at a terminal, there's none to wait for.
+    let mut input = String::new();
+    if !std::io::stdin().is_terminal() {
+        std::io::stdin().read_to_string(&mut input).context("reading the hook's input")?;
+    }
+    let here = std::env::current_dir().context("reading the current directory")?;
+    if let Some(out) = hook::respond_to(agent, event, &input, &projects::central_dir()?, &here) {
+        println!("{out}");
+    }
+    Ok(())
 }
 
 /// What to say of the brain in `dir` when it is an unregistered copy of another (see [`projects::unregistered_copy`]):

@@ -1,5 +1,5 @@
 //! What the app remembers between sessions for whoever runs it, apart from the brains, which are shared: the
-//! details' width and the minimized columns. One file per value in [`folder`]. See `docs/decisions/0015-the-app-remembers-in-the-state-folder.md`.
+//! details' width, the minimized columns and the profile. One file per value in [`folder`]. See `docs/decisions/0015-the-app-remembers-in-the-state-folder.md`.
 
 use crate::state::COLUMNS;
 use kanbrain_core::model::Status;
@@ -16,7 +16,7 @@ const COLLAPSED_COLUMNS: &str = "collapsed-columns";
 /// `kanbrain` is the central brain.
 #[cfg(not(test))]
 pub fn folder() -> Option<PathBuf> {
-    dirs::state_dir().or_else(dirs::data_local_dir).map(|dir| dir.join("kanbrain-app"))
+    kanbrain_core::profile::app_folder()
 }
 
 #[cfg(test)]
@@ -30,9 +30,18 @@ pub fn folder() -> Option<PathBuf> {
     FOLDER.with_borrow(Clone::clone)
 }
 
-/// Makes `dir` this test's (this thread's) [`folder`].
+/// Makes `dir` this test's (this thread's) [`folder`], with a profile in it so the dialog that asks for one when the
+/// app has none stays out of the way (a folder that can't be written has none: [`remember_without_profile_in`]).
 #[cfg(test)]
 pub fn remember_in(dir: &Path) {
+    remember_without_profile_in(dir);
+    let tester = kanbrain_core::profile::Profile { name: "tester".into() };
+    _ = kanbrain_core::profile::write(dir, &tester);
+}
+
+/// [`remember_in`] with no profile: the app asks for one when it opens.
+#[cfg(test)]
+pub fn remember_without_profile_in(dir: &Path) {
     FOLDER.set(Some(dir.to_path_buf()));
 }
 

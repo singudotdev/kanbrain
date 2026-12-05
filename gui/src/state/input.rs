@@ -61,9 +61,6 @@ impl Board {
                     return self.discard_edit();
                 } else if edit.merge.is_some() {
                     return self.key_merge(edit, key);
-                } else if self.key_comment_as(&mut edit, key) {
-                    self.mode = Mode::Edit(edit);
-                    return;
                 } else if edit.editor.on_key(key) == Outcome::Save || (ctrl && key.code == KeyCode::Enter) {
                     // A save that stops puts the editor back.
                     self.save_edit(edit, Telling::Ask);
@@ -95,7 +92,7 @@ impl Board {
                 self.pick(picker, key, count, |p| p, Mode::Tags, Self::choose_tag);
             }
             Mode::People(picker) => {
-                let count = self.people_candidates(&picker).len();
+                let count = self.people_candidates(&picker).len() + self.person_rows(&picker).len();
                 self.pick(picker, key, count, |p| p, Mode::People, Self::choose_person);
             }
             Mode::ManageProject(src) => self.key_manage_project(src, key),
@@ -103,6 +100,7 @@ impl Board {
             Mode::AddProject(add) => self.key_add_project(add, key),
             Mode::Manage(manage) => self.key_manage(manage, key),
             // `enter` tells the agent, `ctrl+enter` just saves; `esc` goes back to what was saving.
+            Mode::Profile(input) => self.key_profile(input, key),
             Mode::Tell(mut tell) => match key.code {
                 KeyCode::Esc => self.mode = tell.pending.into_mode(),
                 KeyCode::Enter => self.answer_tell(*tell, key.modifiers.contains(KeyModifiers::CONTROL)),
@@ -344,13 +342,17 @@ impl Board {
         let Mode::People(picker) = &mut self.mode else { return };
         picker.sel = index;
         let Mode::People(picker) = &self.mode else { return };
-        let Some(candidate) = self.people_candidates(picker).into_iter().nth(index) else { return };
-        self.toggle_in_search('@', candidate);
+        let candidates = self.people_candidates(picker);
+        let Some(candidate) = candidates.get(index) else {
+            let row = self.person_rows(picker).into_iter().nth(index - candidates.len());
+            return self.choose_person_row(row);
+        };
+        self.toggle_in_search('@', candidate.clone());
     }
 
     /// Adds `candidate`, preceded by `mark`, to the words of the search, or takes it out if it's there (whatever the
     /// case); with `None`, takes out every word that starts with `mark`.
-    fn toggle_in_search(&mut self, mark: char, candidate: Option<String>) {
+    pub(super) fn toggle_in_search(&mut self, mark: char, candidate: Option<String>) {
         let words = self.search.text().split_whitespace().map(str::to_string);
         let text: Vec<String> = match candidate {
             None => words.filter(|w| !w.starts_with(mark)).collect(),
@@ -591,11 +593,9 @@ impl Board {
             Mode::Manage(manage) => manage.picker_mut().map(|picker| Typing::Line(&mut picker.search)),
             // The conflicts show in the text's place: nothing types into the text, unseen.
             Mode::Edit(edit) if edit.merge.is_some() => None,
-            Mode::Edit(Edit { by: Some(by), editor, .. }) => {
-                Some(if by.typing { Typing::Line(&mut by.input) } else { Typing::Text(editor) })
-            }
             Mode::Edit(edit) => Some(Typing::Text(&mut edit.editor)),
             Mode::Tell(tell) => Some(Typing::Line(&mut tell.note)),
+            Mode::Profile(input) => Some(Typing::Line(input)),
             Mode::Normal | Mode::Confirm(_) | Mode::ManageProject(_) | Mode::Menu(_) | Mode::Comments(_) => None,
         }
     }

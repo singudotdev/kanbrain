@@ -347,6 +347,13 @@ pub const ACTIONS: &[Action] = &[
         "Manage project: rename, move or remove it and its repositories; its description and time",
         Board::open_manage_project,
     ),
+    letter(
+        "S",
+        Tabs::Every,
+        When::Always,
+        "Your profile: the name comments from here are written as",
+        Board::open_profile,
+    ),
     letter("E", Tabs::Every, When::Project, "Edit the project's description", Board::edit_project_description),
     letter("N", Tabs::Every, When::Repo, "Edit the repository's role in its project", Board::edit_repo_notes),
     letter("A", Tabs::Every, When::Always, "Add a project: pick a code folder, as kb init there", |b| {
