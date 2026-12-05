@@ -2500,6 +2500,25 @@ fn the_list_layout_hints_only_at_empty_sections(cx: &mut gpui::TestAppContext) {
     assert!(cx.debug_bounds("hint doing").is_some(), "doing has none");
 }
 
+#[test]
+fn the_version_label_names_the_running_app() {
+    assert_eq!(version_label(), format!("kanbrain {}", env!("CARGO_PKG_VERSION")));
+    assert!(version_label().starts_with("kanbrain 0."), "the name, a space and the number");
+}
+
+#[gpui::test]
+fn the_status_bar_ends_with_the_version_even_in_a_narrow_window(cx: &mut gpui::TestAppContext) {
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    for width in [1000., 300.] {
+        cx.simulate_resize(gpui::size(px(width), px(600.)));
+        next_frames(cx);
+        let version = cx.debug_bounds("app version").expect("the version is drawn");
+        assert!(version.right() <= px(width), "{width}: inside the window");
+        assert!(version.right() > px(width - 20.), "{width}: at the right end, past the brain's path");
+        assert!(version.size.height < px(20.), "{width}: on one line");
+    }
+}
+
 /// Comes to `from`, presses the left button there, drags to `to` by way of halfway, lets go and draws what that
 /// asked for.
 fn drag_on(cx: &mut gpui::VisualTestContext, from: gpui::Point<gpui::Pixels>, to: gpui::Point<gpui::Pixels>) {
