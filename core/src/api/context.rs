@@ -13,7 +13,9 @@ use std::fmt::Write;
 /// Entries listed per section; the rest are counted, to keep the context short.
 const SECTION_LIMIT: usize = 20;
 /// Recently finished tasks listed, so an agent doesn't redo what was just done.
-const DONE_LIMIT: usize = 5;
+const DONE_LIMIT: usize = 3;
+/// Decisions listed, the latest; proposed ones (the user's to answer) are listed whatever their age.
+const DECISION_LIMIT: usize = 8;
 /// Longest excerpt of a latest comment, in characters.
 const EXCERPT_CHARS: usize = 120;
 /// Notes and decisions in force listed under a task in progress; the rest are counted.
@@ -52,10 +54,44 @@ impl Brain {
         let mut done = self.newest(|t| t.is_task() && t.status == Status::Done && !self.is_archived(t));
         done.sort_by_key(|t| std::cmp::Reverse(t.status_since()));
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
-        self.section(out, "Decisions", &self.newest(|t| t.kind == Kind::Decision), SECTION_LIMIT)?;
+        self.write_decisions(out)?;
         // Retired notes are no longer true: left out, so an agent doesn't act on them.
         self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)?;
+        write_people(out, &self.people())?;
         self.write_pointers(out)
+    }
+
+    /// `## Decisions`: the latest [`DECISION_LIMIT`] and every proposed one; the rest are counted, with the command
+    /// that lists them all (`search` can't tell a decision from a task).
+    fn write_decisions(&self, out: &mut String) -> std::fmt::Result {
+        let all = self.newest(|t| t.kind == Kind::Decision);
+        let shown: Vec<&Task> = all
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| *i < DECISION_LIMIT || t.decision == DecisionState::Proposed)
+            .map(|(_, t)| *t)
+            .collect();
+        let hidden = all.len() - shown.len();
+        let more = (hidden > 0).then(|| format!("- … {hidden} more: `kb list decisions` lists them all"));
+        self.list_section(out, "Decisions", &shown, more.as_deref())
+    }
+
+    /// The people already on the board, sorted: those entries are assigned to and those whose comments speak for
+    /// them (`--as`), once each whatever the case (the first spelling found, oldest entry first).
+    fn people(&self) -> Vec<&str> {
+        let mut by_id: Vec<&Task> = self.tasks.iter().collect();
+        by_id.sort_by_key(|t| t.id);
+        let names = by_id.iter().flat_map(|t| {
+            t.assigned.iter().map(String::as_str).chain(t.comments.iter().filter_map(|c| c.by.as_deref()))
+        });
+        let mut people: Vec<&str> = Vec::new();
+        for name in names {
+            if !people.iter().any(|p| p.to_lowercase() == name.to_lowercase()) {
+                people.push(name);
+            }
+        }
+        people.sort_by_key(|p| p.to_lowercase());
+        people
     }
 
     /// `More: ...`: where the rules for what this context shows are, only for what it shows: the section `kb init`
@@ -134,13 +170,20 @@ impl Brain {
     /// question they wait on, or its answer; those in doing, the notes and decisions in force linked to them; an
     /// accepted decision, what it decided.
     fn section(&self, out: &mut String, title: &str, tasks: &[&Task], limit: usize) -> std::fmt::Result {
+        let hidden = tasks.len().saturating_sub(limit);
+        let more = (hidden > 0).then(|| format!("- … {hidden} more: `kb search` finds them"));
+        self.list_section(out, title, &tasks[..tasks.len().min(limit)], more.as_deref())
+    }
+
+    /// [`section`](Self::section) of `tasks`, all listed, then the `more` line that says what isn't.
+    fn list_section(&self, out: &mut String, title: &str, tasks: &[&Task], more: Option<&str>) -> std::fmt::Result {
         if tasks.is_empty() {
             return Ok(());
         }
         writeln!(out, "## {title}\n")?;
         let now = now();
         let today = today();
-        for task in tasks.iter().take(limit) {
+        for task in tasks {
             out.push_str("- ");
             head(out, task)?;
             if let Some(running) = task.running_for(now) {
@@ -183,12 +226,25 @@ impl Brain {
                 writeln!(out, "  decided: {decided}")?;
             }
         }
-        if let Some(more) = tasks.len().checked_sub(limit).filter(|&n| n > 0) {
-            writeln!(out, "- … {more} more: `kb search` finds them")?;
+        if let Some(more) = more {
+            writeln!(out, "{more}")?;
         }
         out.push('\n');
         Ok(())
     }
+}
+
+/// `People on this board: ana, bob (…)`, so an agent spells a name as the others did; nothing without people.
+fn write_people(out: &mut String, people: &[&str]) -> std::fmt::Result {
+    if people.is_empty() {
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "People on this board: {} (use these spellings with kb assign / comment --as).
+",
+        people.join(", ")
+    )
 }
 
 /// What the latest acceptance of an accepted decision said, as an excerpt: the title often names the options, and

@@ -232,7 +232,8 @@ out with `--project`.
 
 Prints tasks as a markdown list, one `## status` section per status, the task moved there most recently first.
 Sections without tasks are left out. An entry its section doesn't say everything about ends in ` · ` and the rest, as
-in `kb context`: a parked task `· waiting for an answer` or `· answered`, a decision `· proposed` or `· rejected`.
+in `kb context`: a parked task `· waiting for an answer` or `· answered`, a decision `· proposed` or `· rejected`. `context` itself lists the latest 8 decisions (and every proposed one) and the
+latest 3 done tasks, then a line naming the people already on the board.
 
 ```
 $ kb list

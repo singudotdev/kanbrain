@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- `kb context` is shorter: it lists the latest 8 decisions (every proposed one stays, a rejected one says `· rejected`)
+  and ends with `… N more: kb list decisions lists them all`, and shows the latest 3 done tasks instead of 5.
+
+### Added
+
+- `kb context` ends with the people already on the board, `People on this board: ana, bob (use these spellings with kb
+  assign / comment --as).`: assignees and `--as` comment authors, once each; nothing when there are none.
+- `kb hook edit`: an agent about to change a file outside a brain with no task in doing is told, once a session, to
+  `kb add --start` one (or that the parent holds the task when a subagent works). Context, never a block; it needs the
+  hook's `session_id` (recorded in the state folder, not in a brain) and is silent in an unregistered copy.
+
 ## [0.9.6] - 2026-12-04
 
 ### Fixed
