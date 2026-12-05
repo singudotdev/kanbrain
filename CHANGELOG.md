@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `kb add --start` one (or that the parent holds the task when a subagent works). Context, never a block; it needs the
   hook's `session_id` (recorded in the state folder, not in a brain) and is silent in an unregistered copy.
 
+## [0.9.7] - 2026-12-05
+
+### Changed
+
+- Dependencies: `anyhow` 1.0.105 and `jiff` 1.0.3 (patch updates); the CI actions `cargo-deny-action` and `install-action` pinned to their
+  latest v2 commits.
+
 ## [0.9.6] - 2026-12-04
 
 ### Fixed
@@ -992,7 +999,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/singudotdev/kanbrain/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/singudotdev/kanbrain/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/singudotdev/kanbrain/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/singudotdev/kanbrain/compare/v0.9.3...v0.9.4
