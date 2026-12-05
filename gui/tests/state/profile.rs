@@ -202,6 +202,8 @@ fn mine_filters_by_the_profile_alone_and_profile_opens_its_dialog() {
 #[test]
 fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     let mut f = fixture();
+    // Two assigned people and "everyone": three rows before the two after them (2 + 2 is also 2 * 2).
+    f.board.brain_mut(0).assign(2, &["Dan".into()]).unwrap();
     enter(&mut f, "Cy");
     f.board.open_people();
     for _ in 0..20 {
@@ -212,6 +214,7 @@ fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     f.press(KeyCode::Esc);
     f.board.open_people();
     let people = f.board.people_candidates(&Picker::default()).len();
+    assert_eq!(people, 3);
     for _ in 0..people {
         f.press(KeyCode::Down);
     }
