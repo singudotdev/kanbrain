@@ -60,7 +60,16 @@ fn the_rules_moved_out_of_the_section_are_in_their_topics() {
         ("waiting", &["`kb wait ID`", "`await ID URL`"]),
         ("dependencies", &["`block ID BY…`", "`unblock ID BY…`"]),
         ("archive", &["`list --archived`", "`archive --after AGE|off`"]),
-        ("people", &["`assign ID NAME…`", "`comment ID --as NAME TEXT`"]),
+        (
+            "people",
+            &[
+                "`assign ID NAME…`",
+                "`comment ID --as NAME TEXT`",
+                "`kb user add NAME`",
+                "Never run `kb user delete NAME`",
+                "`kb profile NAME`",
+            ],
+        ),
     ] {
         for needle in needles {
             assert!(text_of(name).contains(needle), "{name} has {needle}");

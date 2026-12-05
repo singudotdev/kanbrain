@@ -390,6 +390,7 @@ fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context
                             .child(widgets::person_chip(format!("@{name}")))
                             .into_any_element(),
                         PersonRow::Profile => div().child("Profile…").into_any_element(),
+                        PersonRow::NewUser => div().child("New user…").into_any_element(),
                     },
                 }
             }))

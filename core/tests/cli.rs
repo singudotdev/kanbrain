@@ -319,6 +319,7 @@ fn only_the_commands_that_change_a_brain_write() {
         "project",
         "archive",
         "docs-links",
+        "user",
     ];
     for line in reads {
         let args: Vec<&str> = line.split(' ').collect();
@@ -332,6 +333,9 @@ fn only_the_commands_that_change_a_brain_write() {
         "comment 1 text",
         "assign 1 ana",
         "unassign 1 ana",
+        "user add ana",
+        "user rename ana bo",
+        "user delete ana",
         "ask 1 why",
         "await 1 --clear",
         "propose 1 Title",
@@ -440,4 +444,20 @@ fn help_agents_prints_a_topic_or_lists_them_and_refuses_the_rest() {
     assert!(run(&["help", "agents", "notes", "extra"]).is_err(), "one topic at a time");
     assert!(run(&["help", "agent"]).is_err(), "not a command");
     assert!(run(&["agents", "notes"]).is_err(), "only after help");
+}
+
+#[test]
+fn user_and_profile_parse_to_their_commands() {
+    use crate::cli::user::UserCommand;
+    assert_eq!(parse(&["user"]).unwrap(), Command::User(UserCommand::List));
+    assert_eq!(parse(&["user", "add", "ana"]).unwrap(), Command::User(UserCommand::Add("ana".into())));
+    assert_eq!(
+        parse(&["user", "rename", "ana", "bo"]).unwrap(),
+        Command::User(UserCommand::Rename("ana".into(), "bo".into()))
+    );
+    assert_eq!(parse(&["user", "delete", "ana"]).unwrap(), Command::User(UserCommand::Delete("ana".into())));
+    assert!(parse(&["user", "delete"]).is_err() && parse(&["user", "wipe", "ana"]).is_err());
+    assert_eq!(parse(&["profile"]).unwrap(), Command::Profile(None));
+    assert_eq!(parse(&["profile", "ana"]).unwrap(), Command::Profile(Some("ana".into())));
+    assert!(usage(Program { name: "kb" }).contains("kb user [add NAME|rename OLD NEW|delete NAME]"));
 }

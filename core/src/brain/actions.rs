@@ -228,6 +228,7 @@ impl Brain {
         };
         task.tags = new.tags;
         task.assigned = parse_names(&new.assigned.join(" "));
+        self.register_users(&task.assigned)?;
         task.links = new.links;
         task.repo_links = new.repo_links;
         self.store.save(&mut task)?;
@@ -435,7 +436,17 @@ impl Brain {
     /// agent) speaks for. Returns whether headings had to become `####`.
     pub fn add_comment_as(&mut self, id: u32, text: &str, name: &str) -> Result<bool> {
         let name = one_name(name).ok_or_else(|| ApiError::BadName(name.to_string()))?;
+        self.index_of(id)?;
+        self.register_users(std::slice::from_ref(&name))?;
         self.push_comment(id, text, Said::Comment, Some(name))
+    }
+
+    /// Makes each of `names` a user of the board (see [`crate::users`]) if it isn't, as everyone who acts or is
+    /// assigned is. Nothing for a brain that doesn't know the central brain, or isn't a project's or the central one.
+    fn register_users(&self, names: &[String]) -> Result<()> {
+        let Some(central) = &self.central else { return Ok(()) };
+        let Some(project) = projects::project_of(self.store.dir(), central) else { return Ok(()) };
+        names.iter().try_for_each(|name| crate::users::add(central, &project, name).map(drop))
     }
 
     /// Assigns entry `id` to each of `names` (as typed), after the people it has, skipping those it has already,
@@ -443,7 +454,9 @@ impl Brain {
     pub fn assign(&mut self, id: u32, names: &[String]) -> Result<bool> {
         let index = self.index_of(id)?;
         let mut people = self.tasks[index].assigned.clone();
-        for name in parse_names(&names.join(" ")) {
+        let wanted = parse_names(&names.join(" "));
+        self.register_users(&wanted)?;
+        for name in wanted {
             if !people.iter().any(|p| same_name(p, &name)) {
                 people.push(name);
             }
@@ -464,6 +477,7 @@ impl Brain {
     /// who it got and lost. Returns whether anything changed.
     pub fn set_assigned(&mut self, id: u32, names: &[String]) -> Result<bool> {
         let index = self.index_of(id)?;
+        self.register_users(&parse_names(&names.join(" ")))?;
         self.save_assigned(index, names)
     }
 
@@ -480,13 +494,10 @@ impl Brain {
     /// Renames the person `old` to `new` in every entry: the people it is assigned to, the author of each comment
     /// (left as written otherwise: not marked as edited) and the activity that names them, whatever the case of
     /// `old`. Each entry that changes is written, after a backup of the whole brain in the cache. Returns how many
-    /// entries changed. `new` must be one name that no other person has on this board; `new` being `old` in another
-    /// case only changes its case.
+    /// entries changed. `new` must be one name; that it is no user's is for the caller to check
+    /// ([`crate::users::check_rename`]), as a name only old entries still carry, of a user deleted, is free to take.
     pub fn rename_person(&mut self, old: &str, new: &str) -> Result<usize> {
         let Some(new) = one_name(new) else { return Err(ApiError::BadName(new.to_string()).into()) };
-        if !same_name(old, &new) && self.all_names().iter().any(|name| same_name(name, &new)) {
-            return Err(ApiError::PersonExists(new).into());
-        }
         let renamed: Vec<usize> =
             (0..self.tasks.len()).filter(|&index| self.tasks[index].names_person(old, &new)).collect();
         if renamed.is_empty() {

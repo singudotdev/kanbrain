@@ -207,7 +207,8 @@ core/src/            kanbrain-core: shared by both programs
 ├── projects.rs      projects of one or more repositories: the central brain's projects.md, the shared cards (projects/NAME.md), each repository's project.md
 ├── migrate.rs       data format versions (FORMAT, the `format` file) and the migrations between them, with a backup first
 ├── store.rs         the data folder: entry files (read side by side, each remembered as read, none saved over once changed since), tags.md, last-id, reports/; its write lock (in the user's cache folder); finding a project's .brain/; recording the files a change writes, for undo
-└── tags.rs          tag colors: palette, no-repeat assignment, tags.md format
+├── tags.rs          tag colors: palette, no-repeat assignment, tags.md format
+└── users.rs         a board's users: the list kept beside each project's card (projects/NAME.users), adding, deleting, and renaming one across the project's repositories; `cli/user.rs` is `kb user` and the terminal check of the commands only a person runs
 
 cli/README.md        the `kanbrain` crate's page on crates.io: `kb` only (core/README.md: kanbrain-core's)
 cli/src/main.rs      kb (the crate `kanbrain` on crates.io): runs `cli::Program`

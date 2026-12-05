@@ -51,8 +51,10 @@ pub enum ApiError {
     /// Unarchiving a task only the automatic setting archives, by its age: it stays so until it changes or the
     /// setting does.
     ArchivedByAge(u32),
-    /// Renaming a person to the name of another one, which already is on the board.
+    /// Making a user of, or renaming a user to, a name that already is one.
     PersonExists(String),
+    /// A user that isn't in the list of the board's users.
+    NoUser(String),
 }
 
 impl fmt::Display for ApiError {
@@ -78,7 +80,8 @@ impl fmt::Display for ApiError {
             ApiError::BadName(name) => {
                 write!(f, "`{name}` isn't one name: a name has no spaces, commas or parentheses")
             }
-            ApiError::PersonExists(name) => write!(f, "`{name}` is already someone else's name on this board"),
+            ApiError::PersonExists(name) => write!(f, "`{name}` is already a user of this board"),
+            ApiError::NoUser(name) => write!(f, "`{name}` isn't one of this board's users (`kb user` lists them)"),
             ApiError::NoTag(tag) => write!(f, "no entry is tagged #{tag}"),
             ApiError::NotDone(id) => write!(f, "#{id} isn't done: only done tasks are archived"),
             ApiError::ArchivedByAge(id) => write!(

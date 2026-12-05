@@ -1007,18 +1007,59 @@ fn done_warns_without_evidence_and_moving_a_task_of_someone_else_warns_but_goes_
 }
 
 // The profile is kept in the state folder, which `KANBRAIN_STATE_DIR` (on every platform) points inside the test's own.
+// Setting it needs a person at a terminal, which no test of a process with piped stdin is: it is refused, as for an agent.
 #[test]
-fn kb_profile_prints_and_sets_the_apps_profile_in_the_state_folder() {
+fn kb_profile_prints_the_apps_profile_and_refuses_to_set_it_without_a_terminal() {
     let (central, here) = (tempdir(), tempdir());
-    let profile = |args: &[&str]| ok(&kb(here.path(), central.path(), &[&["profile"], args].concat(), ""));
-    assert!(profile(&[]).contains("no profile yet"));
-    assert!(profile(&["ana"]).contains("now ana"));
-    assert_eq!(profile(&[]).trim_end(), "The app's profile is ana.");
-    let file = central.path().join(".fallback/state/kanbrain-app/profile");
-    assert_eq!(std::fs::read_to_string(file).unwrap(), "ana\n", "in the app's folder, not in a brain");
-    let failed = kb(here.path(), central.path(), &["profile", "ana bo"], "");
-    assert!(!failed.status.success());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("isn't one name"));
-    let extra = kb(here.path(), central.path(), &["profile", "ana", "bo"], "");
+    let profile = |args: &[&str]| kb(here.path(), central.path(), &[&["profile"], args].concat(), "");
+    assert!(ok(&profile(&[])).contains("no profile yet"));
+    let refused = profile(&["ana"]);
+    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(said.contains("`kb profile NAME` is for a person to run, in a terminal"), "{said}");
+    assert!(said.contains("ask the user to run it themselves"), "{said}");
+    assert!(ok(&profile(&[])).contains("no profile yet"), "nothing was set");
+    // What the app (or a person) wrote is printed.
+    let folder = central.path().join(".fallback/state/kanbrain-app");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("profile"), "ana\n").unwrap();
+    assert_eq!(ok(&profile(&[])).trim_end(), "The app's profile is ana.");
+    let extra = profile(&["ana", "bo"]);
     assert!(!extra.status.success(), "one name at most");
+    let piped = kb(here.path(), central.path(), &["profile", "bo"], "bo\n");
+    assert!(!piped.status.success(), "typing the name into a pipe confirms nothing");
+    assert_eq!(std::fs::read_to_string(folder.join("profile")).unwrap(), "ana\n");
+}
+
+#[test]
+fn kb_user_lists_and_adds_for_agents_and_refuses_delete_and_rename_without_a_terminal() {
+    let (central, here) = (tempdir(), tempdir());
+    let run = |args: &[&str]| kb(here.path(), central.path(), args, "");
+    ok(&run(&["init", "demo"]));
+    assert!(ok(&run(&["user"])).starts_with("no users yet"));
+    assert_eq!(ok(&run(&["user", "add", "Ana"])).trim_end(), "Ana is now a user");
+    assert_eq!(ok(&run(&["user", "add", "ana"])).trim_end(), "Ana already is a user".replace("Ana", "ana"));
+    ok(&run(&["add", "--start", "Fix"]));
+    ok(&run(&["comment", "1", "--as", "Bo", "relayed"]));
+    ok(&run(&["assign", "1", "Cy"]));
+    assert_eq!(ok(&run(&["user"])), "Ana\nBo\nCy\n");
+    assert_eq!(
+        ok(&run(&["--project", "central", "user"])).trim_end(),
+        "no users yet: `kb user add NAME`, or the first `--as` or `assign`, makes one"
+    );
+    for args in [&["user", "delete", "Ana"][..], &["user", "rename", "Ana", "Dee"]] {
+        // The name typed to confirm, in a pipe, doesn't count: a person is at a terminal.
+        let refused = kb(here.path(), central.path(), args, "Ana\n");
+        assert!(!refused.status.success(), "{args:?}");
+        let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            said.contains("is for a person to run, in a terminal") && said.contains("ask the user to run it"),
+            "{said}"
+        );
+    }
+    assert_eq!(ok(&run(&["user"])), "Ana\nBo\nCy\n", "nothing changed");
+    assert!(ok(&run(&["show", "1"])).contains("as Bo"), "nor the comment");
+    assert!(!run(&["user", "wipe"]).status.success());
+    let seeded = ok(&run(&["init", "--all"]));
+    assert!(!seeded.contains("listed its users"), "the list was made already: {seeded}");
 }
