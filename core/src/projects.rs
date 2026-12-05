@@ -392,6 +392,23 @@ fn card_owner(path: &Path) -> Option<String> {
     text.lines().find_map(|l| l.strip_prefix("# ")).map(|name| name.trim().to_string())
 }
 
+/// Where a project's users are listed (see [`crate::users`]): beside its card, `projects/shop.users`, named as the card
+/// is. Not in the card, whose body is the description every `context` prints. The central brain's is `central`'s, a
+/// name no project can take.
+pub(crate) fn users_path(central: &Path, project: &str) -> PathBuf {
+    card_path(central, project).with_extension("users")
+}
+
+/// The project the repository whose `.brain/` is `dir` belongs to, `central` when `dir` is the central brain: the
+/// registry's name for the folder, else its card's. `None` for a folder that is neither.
+pub fn project_of(dir: &Path, central: &Path) -> Option<String> {
+    if same_dir(dir, central) {
+        return Some(CENTRAL.to_string());
+    }
+    let registered = load(central).ok()?.into_iter().find(|r| same_dir(&r.dir, dir));
+    registered.map(|r| r.project).or_else(|| read_repo_card(dir).map(|card| card.project))
+}
+
 /// The card a project kept before 0.4.0 under its slug alone, when it has one there that is its own.
 fn legacy_card(central: &Path, project: &str) -> Option<PathBuf> {
     let path = cards_dir(central).join(format!("{}.md", slugify(project)));
@@ -458,6 +475,10 @@ pub fn rename(central: &Path, old: &str, new: &str) -> Result<()> {
         new.clone_into(&mut repo.project);
     }
     save(central, &repos)?;
+    let (users, users_now) = (users_path(central, old), users_path(central, new));
+    if users.is_file() && !users_now.exists() {
+        store::rename(&users, &users_now).with_context(|| format!("moving {}", users.display()))?;
+    }
     let Some(from) = current_card(central, old) else { return Ok(()) };
     let text = store::read_text(&from).with_context(|| format!("reading {}", from.display()))?;
     let body = card_body(&text);
@@ -475,6 +496,10 @@ pub fn rename(central: &Path, old: &str, new: &str) -> Result<()> {
 /// wrote over it before 0.4.0 is that project's.
 pub fn remove_description(central: &Path, project: &str) -> Result<bool> {
     let _lock = lock(central)?;
+    let users = users_path(central, project);
+    if users.is_file() {
+        store::remove_file(&users).with_context(|| format!("removing {}", users.display()))?;
+    }
     let Some(path) = current_card(central, project) else { return Ok(false) };
     store::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
     Ok(true)

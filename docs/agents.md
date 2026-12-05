@@ -108,6 +108,7 @@ not at the end.
   `park ID`. Several of your tasks can run at once.
 - Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
   commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
+  Never `kb user delete|rename` or `kb profile NAME`: the user's own.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
   evidence commented first: `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's

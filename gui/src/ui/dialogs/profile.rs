@@ -33,11 +33,30 @@ pub(super) fn draw(board: &Board, input: &LineInput, cx: &mut Context<BrainView>
 /// What the name can be: a first one may be new or an existing person's (listed), a later one only a new name.
 fn rule(board: &Board) -> Option<Div> {
     if board.profile.is_some() {
-        let rule =
-            dim_small("It can't be another person's name on this board; renaming rewrites the old name everywhere.");
+        let rule = dim_small("It can't be another user's name; renaming rewrites the old name everywhere.");
         return Some(rule.debug_selector(|| "profile-rule rename".into()));
     }
-    let people = board.board_people();
-    let listed = format!("People on this board: {}. Type one to be them, or a new name.", people.join(", "));
+    let people = board.users();
+    let listed = format!("Users of this board: {}. Type one to be them, or a new name.", people.join(", "));
     (!people.is_empty()).then(|| dim_small(listed).debug_selector(|| "profile-rule people".into()))
+}
+
+/// Asks for the name of a new user, someone to assign work to.
+pub(super) fn draw_new_user(board: &Board, input: &LineInput, cx: &mut Context<BrainView>) -> Div {
+    let users = board.users();
+    let listed =
+        if users.is_empty() { "No users yet.".to_string() } else { format!("Users now: {}.", users.join(", ")) };
+    let content = div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().child("Anyone can be assigned work once they are a user."))
+        .child(text_field(TextBox::UserName, input, true, "A name, e.g. bo", cx))
+        .child(dim_small(listed).debug_selector(|| "user-rule".into()))
+        .child(dim_small("Enter creates · Esc closes."));
+    let buttons = vec![
+        action("cancel", "Close", Kind::Secondary, KeyCode::Esc, cx),
+        action("user-save", "Create", Kind::Primary, KeyCode::Enter, cx),
+    ];
+    dialog("New user", content, buttons).w(px(DIALOG_WIDTH))
 }

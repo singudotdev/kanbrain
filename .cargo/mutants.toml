@@ -18,6 +18,10 @@ exclude_re = [
     # Where the edit hook records the sessions it warned: compiled out of every test (which use a temporary folder
     # instead, and have one of their own that is tested), as it would otherwise write the user's state folder.
     'core/src/cli/hook\.rs:134:.*replace warned_dir -> PathBuf with Default::default\(\)$',
+    # The terminal `kb user delete|rename` and `kb profile NAME` ask a person at: whether stdin is one, and a line read
+    # from it. The tests drive the commands through `Console` with a fake, and the binary's with piped stdin, which
+    # is never a terminal; no test has a person to type.
+    'core/src/cli/user\.rs:.*replace <impl Console for Terminal>::(is_terminal|ask) ',
     # Starts the installer and the app's processes: run by the installers' end-to-end checks, not by tests.
     'gui/src/update\.rs:.*replace (install|install_after_exit|install_now) -> Result',
     # Starts that install in the background, and closes the app once it's done: no test runs the installer.

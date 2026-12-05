@@ -22,3 +22,4 @@ pub mod projects;
 pub mod settings;
 pub mod store;
 pub mod tags;
+pub mod users;

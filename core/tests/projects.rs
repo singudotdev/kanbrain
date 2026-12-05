@@ -338,3 +338,43 @@ fn a_brain_whose_card_another_registered_folder_has_is_an_unregistered_copy() {
     fs::remove_dir_all(&api).unwrap();
     assert_eq!(unregistered_copy(&copy, central.path()), None, "gone");
 }
+
+#[test]
+fn a_brains_project_is_its_registered_one_else_its_cards_and_the_central_brain_is_central() {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let api = repo_dir(code.path(), "api");
+    assert_eq!(project_of(&api, central.path()), None, "not registered, no card");
+    register(central.path(), "shop", &api).unwrap();
+    assert_eq!(project_of(&api, central.path()).as_deref(), Some("shop"));
+    write_repo_card(&api, &RepoCard { project: "old".into(), repo: None, notes: String::new() }).unwrap();
+    assert_eq!(project_of(&api, central.path()).as_deref(), Some("shop"), "the registry's name over the card's");
+    let copy = repo_dir(code.path(), "copy");
+    write_repo_card(&copy, &RepoCard { project: "blog".into(), repo: None, notes: String::new() }).unwrap();
+    assert_eq!(project_of(&copy, central.path()).as_deref(), Some("blog"), "an unregistered one, by its card");
+    assert_eq!(project_of(central.path(), central.path()).as_deref(), Some(CENTRAL));
+}
+
+#[test]
+fn a_projects_users_follow_its_card_when_renamed_and_go_when_it_does() {
+    let central = tempfile::tempdir().unwrap();
+    let c = central.path();
+    ensure_description(c, "shop").unwrap();
+    crate::users::add(c, "shop", "Ana").unwrap();
+    assert_eq!(users_path(c, "shop"), cards_dir(c).join("shop.users"));
+    assert_eq!(users_path(c, "central"), cards_dir(c).join("central.users"));
+    rename(c, "shop", "store").unwrap();
+    assert!(!users_path(c, "shop").exists());
+    assert_eq!(crate::users::list(c, "store"), ["Ana"], "moved with the card");
+    // A project with no card or list renames as it did, and one that has a list at its new name keeps it.
+    rename(c, "ghost", "spirit").unwrap();
+    ensure_description(c, "blog").unwrap();
+    crate::users::add(c, "blog", "Bo").unwrap();
+    rename(c, "store", "blog").unwrap();
+    assert_eq!(crate::users::list(c, "blog"), ["Bo"], "never over another's");
+    assert!(remove_description(c, "blog").unwrap());
+    assert!(!users_path(c, "blog").exists(), "gone with the project's card");
+    assert!(!remove_description(c, "blog").unwrap());
+    crate::users::add(c, "nocard", "Cy").unwrap();
+    assert!(!remove_description(c, "nocard").unwrap(), "no card");
+    assert!(!users_path(c, "nocard").exists(), "its list goes all the same");
+}

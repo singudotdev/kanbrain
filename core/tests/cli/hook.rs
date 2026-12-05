@@ -484,3 +484,120 @@ fn the_warning_is_recorded_in_the_warned_folder() {
     assert!(!Path::new(&session).exists(), "nothing is written in the folder the hook runs in");
     std::fs::remove_file(&marker).unwrap();
 }
+
+/// The input of the `tool` hook for Claude Code's Bash tool running `command`.
+fn bash(command: &str, cwd: &Path) -> String {
+    json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": { "command": command }, "cwd": cwd })
+        .to_string()
+}
+
+#[test]
+fn the_commands_only_a_person_runs_are_found_in_a_shell_line() {
+    for (line, found) in [
+        ("kb user delete ana", Some("user delete")),
+        ("kb user rename ana bo", Some("user rename")),
+        ("kb profile ana", Some("profile NAME")),
+        ("kb --project shop user delete ana", Some("user delete")),
+        ("kb user --json delete ana", Some("user delete")),
+        ("kb profile --project shop ana", Some("profile NAME")),
+        ("/home/me/.cargo/bin/kb user delete ana", Some("user delete")),
+        (r"C:\Users\me\kb.exe profile ana", Some("profile NAME")),
+        ("./target/debug/kanbrain user rename a b", Some("user rename")),
+        ("cd api && kb user delete ana", Some("user delete")),
+        ("kb context; kb profile ana", Some("profile NAME")),
+        ("false || kb user delete ana", Some("user delete")),
+        ("echo yes | kb profile ana", Some("profile NAME")),
+        ("(kb user delete ana)", Some("user delete")),
+        ("echo a\nkb user delete ana", Some("user delete")),
+        ("KANBRAIN_DIR=/x kb user delete ana", Some("user delete")),
+        ("sudo -n kb profile ana", Some("profile NAME")),
+        ("env X=1 command kb user rename a b", Some("user rename")),
+        ("\"kb\" 'user' \"delete\" ana", Some("user delete")),
+        ("bash -c 'kb user delete ana'", Some("user delete")),
+        ("sh -lc \"cd x; kb profile ana\"", Some("profile NAME")),
+        ("zsh -c 'bash -c \"kb user delete a\"'", Some("user delete")),
+        // What an agent may run.
+        ("kb user", None),
+        ("kb user add ana", None),
+        ("kb --project shop user", None),
+        ("kb profile", None),
+        ("kb profile --json", None),
+        ("kb user list", None),
+        ("kb comment 3 --as ana user delete", None),
+        ("kb context", None),
+        ("kb", None),
+        ("", None),
+        ("git commit -m 'document kb user delete'", None),
+        ("echo kb user delete ana", None),
+        ("grep -r 'kb profile ana' docs", None),
+        ("ls kb/user/delete", None),
+        ("mykb user delete ana", None),
+        ("bash script.sh", None),
+        ("bash -c", None),
+        ("sudo", None),
+    ] {
+        assert_eq!(manual_command(line), found, "{line:?}");
+    }
+}
+
+#[test]
+fn the_bash_hook_denies_the_commands_only_a_person_runs_for_claude_and_codex() {
+    let (central, _code, root) = project();
+    for agent in [Agent::Claude, Agent::Codex] {
+        let denied = |command: &str| respond_to(agent, HookEvent::Tool, &bash(command, &root), central.path(), &root);
+        for (command, shown) in [
+            ("kb user delete ana", "user delete"),
+            ("kb user rename ana bo", "user rename"),
+            ("kb profile ana", "profile NAME"),
+        ] {
+            let out: Value = serde_json::from_str(&denied(command).expect(command)).unwrap();
+            let specific = &out["hookSpecificOutput"];
+            assert_eq!(specific["hookEventName"], "PreToolUse");
+            assert_eq!(specific["permissionDecision"], "deny");
+            let why = specific["permissionDecisionReason"].as_str().unwrap();
+            assert!(why.starts_with(&format!("kanbrain: `kb {shown}` changes who the board's users are")), "{why}");
+            assert!(why.contains("Never run it; ask the user to run it themselves"), "{why}");
+        }
+        assert_eq!(denied("kb user add ana"), None);
+        assert_eq!(denied("kb profile"), None);
+        assert_eq!(denied("cargo test"), None);
+    }
+    let out: Value =
+        serde_json::from_str(&respond(HookEvent::Tool, &bash("kb profile bo", &root), central.path(), &root).unwrap())
+            .unwrap();
+    assert!(
+        out["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap()
+            .starts_with("kanbrain: `kb profile NAME`")
+    );
+}
+
+#[test]
+fn the_bash_hook_looks_only_at_the_bash_tool_and_denies_in_any_folder() {
+    let (central, code, root) = project();
+    let other = |tool: &str, command: &str| {
+        let input = json!({ "tool_name": tool, "tool_input": { "command": command }, "cwd": root }).to_string();
+        respond(HookEvent::Tool, &input, central.path(), &root)
+    };
+    assert_eq!(other("apply_patch", "*** Update File: a\nkb user delete ana"), None, "a patch isn't a command");
+    assert_eq!(other("Read", "kb user delete ana"), None);
+    let no_name = json!({ "tool_input": { "command": "kb user delete ana" } }).to_string();
+    assert_eq!(respond(HookEvent::Tool, &no_name, central.path(), &root), None);
+    let no_command = json!({ "tool_name": "Bash", "tool_input": {} }).to_string();
+    assert_eq!(respond(HookEvent::Tool, &no_command, central.path(), &root), None);
+    // Outside any project, and in an unregistered copy, where the other reminders keep quiet.
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert!(hook(HookEvent::Tool, &bash("kb user delete ana", elsewhere.path()), central.path()).is_some());
+    let copy = code.path().join("copy");
+    std::fs::create_dir_all(copy.join(".brain")).unwrap();
+    for file in std::fs::read_dir(root.join(".brain")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
+        std::fs::copy(&file, copy.join(".brain").join(file.file_name().unwrap())).unwrap();
+    }
+    assert!(respond(HookEvent::Tool, &bash("kb profile ana", &copy), central.path(), &copy).is_some());
+    // Other events don't deny it: only `tool` runs on the Bash tool.
+    assert!(
+        !respond(HookEvent::Prompt, &bash("kb profile ana", &root), central.path(), &root)
+            .is_some_and(|out| out.contains("deny"))
+    );
+}

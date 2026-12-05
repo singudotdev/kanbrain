@@ -60,6 +60,7 @@ not at the end.
   `park ID`. Several of your tasks can run at once.
 - Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
   commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
+  Never `kb user delete|rename` or `kb profile NAME`: the user's own.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
   evidence commented first: `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's
@@ -286,6 +287,31 @@ fn rename_unreachable_projects(central: &Path) -> Result<Vec<String>> {
     Ok(done)
 }
 
+/// Makes the list of users (see [`crate::users`]) of each project, and of the central brain, that has none yet, of the
+/// names its tasks and comments already use: once, so a user deleted afterwards stays deleted. Read from brains already
+/// migrated, and not those a newer kanbrain wrote. Returns a line for each list made.
+fn seed_users(central: &Path, repos: &[projects::Repo]) -> Result<Vec<String>> {
+    let mut projects: Vec<&str> = repos.iter().map(|r| r.project.as_str()).collect();
+    projects.sort_unstable();
+    projects.dedup();
+    let mut done = Vec::new();
+    for project in std::iter::once(projects::CENTRAL).chain(projects) {
+        if crate::users::exists(central, project) {
+            continue;
+        }
+        // A project with a repository a newer kanbrain wrote waits: its names can't be read now, and the list is made once.
+        if repos.iter().any(|r| r.project == project && r.dir.is_dir() && crate::migrate::too_new(&r.dir)) {
+            continue;
+        }
+        let names = crate::users::names_in_use(central, project);
+        if crate::users::seed(central, project, &names)? && !names.is_empty() {
+            let what = if project == projects::CENTRAL { "the central brain" } else { project };
+            done.push(format!("{what}: listed its users ({})", counted(names.len(), "name", "names")));
+        }
+    }
+    Ok(done)
+}
+
 /// Brings every registered repository up to this version: its data format, migrated with the central brain's
 /// (see [`crate::migrate`]), and its agent instructions, the section in each of its agent files that has one
 /// and Claude Code's hooks where `CLAUDE.md` has it. A repository whose files have no section (taken out by
@@ -296,6 +322,7 @@ pub fn init_all(central: &Path) -> Result<Vec<String>> {
     let mut done = migrate_all(central, &projects::load(central)?)?;
     done.extend(rename_unreachable_projects(central)?);
     let repos = projects::load(central)?;
+    done.extend(seed_users(central, &repos)?);
     let mut current = 0;
     // One a newer kanbrain wrote, said by `migrate_all`, gets nothing written: not even its card or agent files.
     for repo in repos.iter().filter(|r| r.dir.is_dir() && !crate::migrate::too_new(&r.dir)) {
