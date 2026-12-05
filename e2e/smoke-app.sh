@@ -34,7 +34,9 @@ mkdir -p "$KANBRAIN_DIR" "$out"
 "$app" add --note --body "Retries are idempotent." "Webhooks arrive more than once" >/dev/null
 "$app" "done" "$("$app" add "Paginate GET /orders" | grep -o '#[0-9]*' | tr -d '#')" >/dev/null
 # With no profile the app opens a dialog asking for a name, whose cursor blinks: the idle check below is of the board.
-"$app" profile smoke >/dev/null
+# (`profile NAME` is for a person at a terminal, so the file the app reads is written here.)
+mkdir -p "$KANBRAIN_STATE_DIR/kanbrain-app"
+echo smoke >"$KANBRAIN_STATE_DIR/kanbrain-app/profile"
 
 # Started with ENV (none: no display at all), the app fails within the timeout saying WHY, rather than running
 # headless, unseen, forever, or panicking.
