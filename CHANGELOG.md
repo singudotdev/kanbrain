@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The app shows its version, `kanbrain 0.9.8`, at the right end of the bottom bar; in a narrow window the tip gives way
+  first.
+
 ## [0.9.8] - 2026-12-05
 
 ### Changed
