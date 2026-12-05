@@ -848,6 +848,8 @@ fn status_bar(board: &Board, updating: bool, cx: &mut Context<BrainView>) -> Div
         }),
         None => widgets::dim("Press ? for every command and its key"),
     };
+    // The hint gives way first in a narrow window: it shrinks (and is cut) while the right side keeps its size.
+    let left = div().flex_1().min_w_0().overflow_hidden().child(left);
     div()
         .flex()
         .flex_none()
@@ -866,6 +868,7 @@ fn status_bar(board: &Board, updating: bool, cx: &mut Context<BrainView>) -> Div
         .child(
             div()
                 .flex()
+                .min_w_0()
                 .items_center()
                 .gap_3()
                 .children(board.available.as_ref().map(|version| {
@@ -874,10 +877,21 @@ fn status_bar(board: &Board, updating: bool, cx: &mut Context<BrainView>) -> Div
                     }
                     let update =
                         action("update", format!("Update to {version}"), Kind::Primary, KeyCode::Char('U'), cx);
-                    div().child(widgets::small(update).h(px(20.)))
+                    div().flex_none().child(widgets::small(update).h(px(20.)))
                 }))
-                .child(widgets::dim(board.brain(board.home()).store.dir().display().to_string())),
+                // Past the tip, the path is what gives way; the version and the update button keep their size.
+                .child(
+                    widgets::dim(board.brain(board.home()).store.dir().display().to_string())
+                        .min_w_0()
+                        .overflow_hidden(),
+                )
+                .child(widgets::dim(version_label()).flex_none().debug_selector(|| "app version".into())),
         )
+}
+
+/// The running app's name and version, as the bottom bar shows them: `kanbrain 0.9.8`.
+fn version_label() -> String {
+    format!("kanbrain {}", env!("CARGO_PKG_VERSION"))
 }
 
 /// A button of an entry's details that runs what the key `code` does to it, whichever tab shows the details (see

@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   **Mine** shortcut.
 - `kb profile [NAME]` prints the app's profile, or sets it, new or an existing person's (rewriting nothing); an open
   app picks it up.
+- The app shows its version, `kanbrain 0.9.8`, at the right end of the bottom bar; in a narrow window the tip gives way
+  first.
 
 ### Changed
 
