@@ -37,8 +37,8 @@ impl Board {
     }
 
     /// The name `typed` as the profile's, if it can be: one name and, for a rename (a first profile may take an
-    /// existing person's), not another person's on the board nor one the profile had before, whatever the case; the
-    /// profile's own name now may change its case. `Err` says why not.
+    /// existing person's), not another person's on the board, whatever the case; the profile's own name now may
+    /// change its case. `Err` says why not.
     fn profile_name(&self, typed: &str) -> Result<String, String> {
         let typed = typed.trim();
         if typed.is_empty() {
@@ -46,12 +46,9 @@ impl Board {
         }
         let Some(name) = one_name(typed) else { return Err(format!("\"{typed}\" isn't one name, as ana")) };
         let Some(profile) = &self.profile else { return Ok(name) };
-        let own = Some(profile.name.as_str());
-        let before = profile.before.iter();
-        let people = self.board_people();
-        let others = people.iter().filter(|p| !own.is_some_and(|own| same_name(own, p))).chain(before);
-        if others.into_iter().any(|other| same_name(other, &name)) {
-            return Err(format!("{name} is someone else's name on this board (or one you had): pick another"));
+        let taken = self.board_people().iter().any(|p| same_name(p, &name) && !same_name(p, &profile.name));
+        if taken {
+            return Err(format!("{name} is someone else's name on this board: pick another"));
         }
         Ok(name)
     }
@@ -72,19 +69,30 @@ impl Board {
         }
     }
 
-    /// Makes the name typed the profile's, keeping the old one among the names it had, and closes the dialog; the
-    /// dialog stays open, saying why, for a name it can't be.
+    /// Makes the name typed the profile's, renaming the old one in every entry, and closes the dialog; the dialog
+    /// stays open, saying why, for a name it can't be.
     pub fn save_profile(&mut self) {
         let Mode::Profile(input) = &self.mode else { return };
         let name = match self.profile_name(input.text()) {
             Ok(name) => name,
             Err(why) => return self.notify(why),
         };
-        self.profile = Some(match self.profile.take() {
-            Some(old) => old.renamed(&name),
-            None => Profile { name, before: Vec::new() },
-        });
+        // A rename takes the new name to every entry that has the old one, in every brain.
+        let old = self.profile.as_ref().map(|p| p.name.clone()).filter(|old| *old != name);
+        if let Some(Err(why)) = old.map(|old| self.rename_person_everywhere(&old, &name)) {
+            return self.notify_error(&why);
+        }
+        self.profile = Some(Profile { name });
         self.mode = Mode::Normal;
+    }
+
+    /// Renames the person `old` to `new` in each brain, as `Brain::rename_person` does in one. Each brain is
+    /// written under the locks the board holds for its inputs. Stops at the first that fails, saying which.
+    fn rename_person_everywhere(&mut self, old: &str, new: &str) -> anyhow::Result<()> {
+        for src in 0..self.sources.len() {
+            self.brain_mut(src).rename_person(old, new)?;
+        }
+        Ok(())
     }
 
     /// The extra rows of the People menu: with nothing searched, "Mine" (once there is a profile) and the profile's

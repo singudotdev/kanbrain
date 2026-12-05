@@ -33,7 +33,9 @@ pub(super) fn draw(board: &Board, input: &LineInput, cx: &mut Context<BrainView>
 /// What the name can be: a first one may be new or an existing person's (listed), a later one only a new name.
 fn rule(board: &Board) -> Option<Div> {
     if board.profile.is_some() {
-        return Some(dim_small("It can't be another person's name on this board, nor one you had before."));
+        return Some(dim_small(
+            "It can't be another person's name on this board; renaming rewrites the old name everywhere.",
+        ));
     }
     let people = board.board_people();
     let listed = format!("People on this board: {}. Type one to be them, or a new name.", people.join(", "));

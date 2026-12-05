@@ -324,10 +324,13 @@ the dialog leaves comments without a name, as before, and it asks again at the n
 - The first time, the name can be new, or one of the people already on the board (assignees and `--as` authors, the
   ones `kb context` lists), which is how you start on a second computer.
 - After that the app can't make you someone else: its **Profile…** (the `S` key, the Commands window, the People menu)
-  only renames you, and never to another person's name on the board, nor to one you had before, whatever the case. A
-  rename doesn't rewrite what was written: the old name stays in earlier comments and assignments.
+  only renames you, and never to another person's name on the board, whatever the case. A rename rewrites every
+  reference to the old name: the people tasks, notes and decisions are assigned to, the author of each comment (not
+  marked as edited) and the activity that names it, in every repository, after a backup of each brain (in the cache
+  folder, `backups/`).
 - `kb profile` prints it, and `kb profile NAME` sets it, new or an existing person's; an open app picks it up within a
-  second. It is how to undo a wrong first choice, or to change computers. See [`kb profile`](cli.md#kb-profile).
+  second, rewriting nothing. It is how to undo a wrong first choice, or to change computers. See
+  [`kb profile`](cli.md#kb-profile).
 - It is kept for you alone, in the app's state folder (`kanbrain-app/profile`), not in a brain: not shared, and the
   files don't change. Assigning tasks to anyone stays free, and so does `kb comment --as`: the rule protects what the
   app does, not the files.

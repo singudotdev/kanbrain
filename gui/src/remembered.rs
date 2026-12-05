@@ -35,7 +35,7 @@ pub fn folder() -> Option<PathBuf> {
 #[cfg(test)]
 pub fn remember_in(dir: &Path) {
     remember_without_profile_in(dir);
-    let tester = kanbrain_core::profile::Profile { name: "tester".into(), before: Vec::new() };
+    let tester = kanbrain_core::profile::Profile { name: "tester".into() };
     _ = kanbrain_core::profile::write(dir, &tester);
 }
 

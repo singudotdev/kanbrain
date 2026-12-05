@@ -586,7 +586,7 @@ fn deleting_a_comment_deletes_the_one_asked_about_wherever_it_is_now() {
 }
 
 fn profile(name: &str) -> Profile {
-    Profile { name: name.into(), before: Vec::new() }
+    Profile { name: name.into() }
 }
 
 #[test]

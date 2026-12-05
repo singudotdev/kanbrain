@@ -38,14 +38,14 @@ fn a_profile_is_made_from_a_name_nobody_has() {
     f.type_text(" Cy ");
     f.press(KeyCode::Enter);
     assert!(matches!(f.board.mode, Mode::Normal), "closed once made");
-    assert_eq!(f.board.profile, Some(Profile { name: "Cy".into(), before: vec![] }));
+    assert_eq!(f.board.profile, Some(Profile { name: "Cy".into() }));
 }
 
 #[test]
 fn a_first_profile_may_take_an_existing_persons_name() {
     let mut f = fixture();
     enter(&mut f, "ana");
-    assert_eq!(f.board.profile, Some(Profile { name: "ana".into(), before: vec![] }), "as typed, the person's own");
+    assert_eq!(f.board.profile, Some(Profile { name: "ana".into() }), "as typed, the person's own");
     assert!(matches!(f.board.mode, Mode::Normal));
 }
 
@@ -83,26 +83,74 @@ fn a_rename_to_an_existing_name_is_refused_and_the_old_name_stays() {
 }
 
 #[test]
-fn a_rename_keeps_the_names_it_had_and_none_of_them_can_be_taken_again() {
-    let mut f = fixture();
-    enter(&mut f, "Cy");
-    enter(&mut f, "Dee");
-    assert_eq!(f.board.profile, Some(Profile { name: "Dee".into(), before: vec!["Cy".into()] }));
-    enter(&mut f, "cy");
-    assert_eq!(name(&f), Some("Dee"), "a name it had before, in any case");
-    assert!(f.board.message().unwrap().contains("someone else's name"));
-    enter(&mut f, "Eve");
-    assert_eq!(f.board.profile.as_ref().unwrap().before, ["Cy", "Dee"]);
+fn a_rename_rewrites_every_reference_to_the_old_name_in_every_brain() {
+    let (central, code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    assert!(board.sources.len() > 2, "several brains");
+    board.profile = Some(Profile { name: "Cy".into() });
+    board.brain_mut(0).assign(1, &["cy".into(), "Bo".into()]).unwrap();
+    board.brain_mut(0).add_comment_as(1, "mine", "CY").unwrap();
+    board.brain_mut(0).add_comment_as(1, "bo's", "Bo").unwrap();
+    board.brain_mut(2).add_comment_as(1, "also mine", "cy").unwrap();
+    board.brain_mut(3).assign(1, &["Cy".into()]).unwrap();
+    board.open_profile();
+    board.select_all();
+    "Dee".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
+    press(&mut board, KeyCode::Enter);
+    assert!(matches!(board.mode, Mode::Normal), "{:?}", board.message());
+    assert_eq!(board.profile, Some(Profile { name: "Dee".into() }));
+    let task = |board: &Board, src: usize| board.brain(src).task(1).unwrap().clone();
+    assert_eq!(task(&board, 0).assigned, ["Dee", "Bo"]);
+    let authors: Vec<_> = task(&board, 0).comments.iter().map(|c| c.by.clone()).collect();
+    assert_eq!(authors, [Some("Dee".to_string()), Some("Bo".to_string())]);
+    assert_eq!(task(&board, 2).comments[0].by.as_deref(), Some("Dee"));
+    assert_eq!(task(&board, 3).assigned, ["Dee"]);
+    assert_eq!(board.board_people(), ["Bo", "Dee"], "no one is Cy any more");
+    // On disk too, in a brain of a repository.
+    let dir = board.brain(3).store.dir().to_path_buf();
+    let (tasks, _) = Store::at(&dir).unwrap().load_entries().unwrap();
+    assert_eq!(tasks[0].assigned, ["Dee"]);
+    drop(code);
 }
 
 #[test]
-fn the_name_now_can_change_its_case_and_is_not_kept_twice() {
+fn a_rename_to_a_name_only_another_brain_has_is_refused_before_anything_changes() {
+    let (central, _code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    board.profile = Some(Profile { name: "Cy".into() });
+    board.brain_mut(0).assign(1, &["Cy".into()]).unwrap();
+    board.brain_mut(3).assign(1, &["Bo".into()]).unwrap();
+    board.open_profile();
+    board.select_all();
+    "bo".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
+    press(&mut board, KeyCode::Enter);
+    assert!(matches!(board.mode, Mode::Profile(_)), "stays open");
+    assert_eq!(board.profile, Some(Profile { name: "Cy".into() }));
+    assert_eq!(board.brain(0).task(1).unwrap().assigned, ["Cy"], "nothing renamed");
+}
+
+#[test]
+fn a_rename_that_cannot_be_written_keeps_the_old_profile() {
     let mut f = fixture();
-    f.board.brain_mut(0).add_comment_as(1, "written", "Cy").unwrap();
     enter(&mut f, "Cy");
-    assert_eq!(name(&f), Some("Cy"), "its own comments don't make it someone else's");
-    enter(&mut f, "CY");
-    assert_eq!(f.board.profile, Some(Profile { name: "CY".into(), before: vec![] }));
+    f.board.brain_mut(0).assign(1, &["Cy".into()]).unwrap();
+    // The entry's file can't be written over: the folder is read-only, or the brain's folder is gone.
+    std::fs::remove_dir_all(f.dir.path()).unwrap();
+    enter(&mut f, "Dee");
+    assert_eq!(name(&f), Some("Cy"), "not renamed where the entries weren't");
+    assert!(matches!(f.board.mode, Mode::Profile(_)));
+}
+
+#[test]
+fn only_a_changed_name_renames_and_a_new_profile_rewrites_nothing() {
+    let mut f = fixture();
+    enter(&mut f, "Cy");
+    f.board.brain_mut(0).assign(1, &["Cy".into()]).unwrap();
+    enter(&mut f, "Cy");
+    assert_eq!(f.board.brain(0).task(1).unwrap().assigned, ["Ana", "Cy"], "the same name: nothing to do");
+    let mut g = fixture();
+    enter(&mut g, "ana");
+    assert_eq!(g.board.brain(0).task(1).unwrap().assigned, ["Ana"], "the first profile takes a name as it is");
 }
 
 #[test]

@@ -518,6 +518,36 @@ impl Task {
         true
     }
 
+    /// Whether [`Task::rename_person`] would change the entry: `old` is among its people, comment authors or the
+    /// people its activity names, in another spelling than `new`.
+    pub fn names_person(&self, old: &str, new: &str) -> bool {
+        let differs = |name: &String| same_name(name, old) && name != new;
+        let in_activity = self.activity.iter().any(|a| match &a.change {
+            Changed::Assigned { added, removed } => added.iter().chain(removed).any(differs),
+            _ => false,
+        });
+        self.assigned.iter().any(differs)
+            || self.comments.iter().filter_map(|c| c.by.as_ref()).any(differs)
+            || in_activity
+    }
+
+    /// Writes `new` for `old` (whatever its case) in the people it is assigned to, the comments' authors and the
+    /// activity that names them, leaving the rest, and every comment's `edited`, as it was.
+    pub fn rename_person(&mut self, old: &str, new: &str) {
+        let rename = |name: &mut String| {
+            if same_name(name, old) {
+                new.clone_into(name);
+            }
+        };
+        self.assigned.iter_mut().for_each(rename);
+        self.comments.iter_mut().filter_map(|c| c.by.as_mut()).for_each(rename);
+        for activity in &mut self.activity {
+            if let Changed::Assigned { added, removed } = &mut activity.change {
+                added.iter_mut().chain(removed).for_each(rename);
+            }
+        }
+    }
+
     /// Whether the entry is assigned to `name`, whatever the case of either.
     pub fn is_assigned_to(&self, name: &str) -> bool {
         self.assigned.iter().any(|assigned| same_name(assigned, name))

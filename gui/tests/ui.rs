@@ -3439,7 +3439,7 @@ fn the_app_picks_up_a_profile_kb_set_while_it_is_open(cx: &mut gpui::TestAppCont
     let state = tempfile::tempdir().unwrap();
     crate::remembered::remember_without_profile_in(state.path());
     let (view, cx, _dir) = window(cx, &["a"]);
-    let on_disk = |name: &str| Some(Profile { name: name.into(), before: vec![] });
+    let on_disk = |name: &str| Some(Profile { name: name.into() });
     view.update(cx, |view, cx| view.follow_profile(None, cx));
     assert!(cx.debug_bounds("dialog Who are you?").is_some(), "a file with none changes nothing");
     view.update(cx, |view, cx| view.follow_profile(on_disk("bo"), cx));

@@ -10,9 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The kanban app has a **profile**: who you are. It asks for a name in a dialog when it opens without one (closable; it
   returns at the next start), the first time a new name or an existing person's, and keeps it for you alone in its
   state folder. Comments written in the app are from it, the editor showing who (`S`, the Commands window and the
-  People menu rename it, never to another person's name on the board or one it had). The People filter gets a
+  People menu rename it, never to another person's name on the board, and the rename rewrites the old name in every
+  assignee, comment author and activity entry, in every repository, after a backup). The People filter gets a
   **Mine** shortcut.
-- `kb profile [NAME]` prints the app's profile, or sets it, new or an existing person's; an open app picks it up.
+- `kb profile [NAME]` prints the app's profile, or sets it, new or an existing person's (rewriting nothing); an open
+  app picks it up.
 
 ### Changed
 
