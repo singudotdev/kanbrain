@@ -19,7 +19,7 @@
 //! the agent's next step rather than at the end of its turn.
 //!
 //! `edit` (`PreToolUse`, on the tools that write files) refuses instead: an agent about to write a brain's file is
-//! sent to `kb`. The section tells it so, yet an agent seeing markdown files may edit them: that skips the brain's
+//! sent to `kb`; one about to change any other file with no task in doing is told, once a session, to start one. The section tells it so, yet an agent seeing markdown files may edit them: that skips the brain's
 //! lock (the board and other agents write there too), the numbering of new entries and the format `kb` keeps.
 
 use crate::enums::named_enum;
@@ -71,13 +71,73 @@ pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, h
     }
     match (event, agent) {
         (HookEvent::Edit, Agent::Claude) => {
-            refuse_brain_write(&written(input["tool_input"]["file_path"].as_str()?, &cwd), central)
+            let file = written(input["tool_input"]["file_path"].as_str()?, &cwd);
+            refuse_brain_write(&file, central).or_else(|| warn_without_task(&input, &cwd, in_copy()))
         }
-        (HookEvent::Edit, Agent::Codex) => patched_files(input["tool_input"]["command"].as_str()?)
-            .find_map(|file| refuse_brain_write(&written(file, &cwd), central)),
+        (HookEvent::Edit, Agent::Codex) => {
+            let files: Vec<PathBuf> =
+                patched_files(input["tool_input"]["command"].as_str()?).map(|file| written(file, &cwd)).collect();
+            let refused = files.iter().find_map(|file| refuse_brain_write(file, central));
+            refused.or_else(|| (!files.is_empty()).then(|| warn_without_task(&input, &cwd, in_copy())).flatten())
+        }
         (HookEvent::Tool, _) => tell_of_comments(&cwd),
         (HookEvent::Prompt | HookEvent::Stop, _) => remind(event, agent, &input, &cwd, central),
     }
+}
+
+/// `edit`'s word to an agent about to change a file that isn't a brain's: it has no task in doing, so the board shows
+/// nothing of this work. Said once a session, as context and never a block, and only to a session that says which it
+/// is (`session_id`; Claude Code and Codex both do): without one it couldn't be told once, and would repeat at every
+/// edit. Silent in an unregistered copy (`in_copy`: `kb` writes nothing there), outside a project, and with any task
+/// in doing: a subagent's work is the parent's task.
+fn warn_without_task(input: &Value, cwd: &Path, in_copy: bool) -> Option<String> {
+    let session = session_key(input["session_id"].as_str()?)?;
+    if in_copy {
+        return None;
+    }
+    let dir = store::find_project(cwd)?;
+    // A brain that can't be read only loses the word, never the tool call.
+    let (tasks, _) = Store::at(&dir).and_then(|s| s.load_entries()).ok()?;
+    if tasks.iter().any(|t| t.is_task() && t.status == Status::Doing) || !first_warning(&session) {
+        return None;
+    }
+    Some(
+        json!({ "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": "kanbrain: no task of yours is in Doing: `kb add --start TITLE` (or `kb start ID`) \
+                before changing the repository, so the board shows this work; if a subagent does the work, the \
+                parent holds the task.",
+        } })
+        .to_string(),
+    )
+}
+
+/// `session_id` as a file name: letters, digits, `-` and `_` only; none when nothing of it is left.
+fn session_key(session_id: &str) -> Option<String> {
+    let key: String = session_id.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
+    (!key.is_empty()).then_some(key)
+}
+
+/// Whether this is the first time `session` is warned, recording it: a file named for it in the state folder, outside
+/// every brain. Anything that goes wrong (no such folder, no permission) reads as already warned, so the word is lost
+/// rather than repeated at every edit.
+fn first_warning(session: &str) -> bool {
+    let dir = warned_dir();
+    fs::create_dir_all(&dir).is_ok()
+        && fs::OpenOptions::new().write(true).create_new(true).open(dir.join(session)).is_ok()
+}
+
+/// Where the sessions already warned are recorded: the user's state folder (or local data folder where there is none),
+/// then the temporary one.
+#[cfg(not(test))]
+fn warned_dir() -> PathBuf {
+    dirs::state_dir().or_else(dirs::data_local_dir).unwrap_or_else(std::env::temp_dir).join("kanbrain/edit-warned")
+}
+
+/// In this crate's tests, the temporary folder instead, as for the central brain ([`projects::central_dir`]).
+#[cfg(test)]
+fn warned_dir() -> PathBuf {
+    std::env::temp_dir().join("kanbrain-tests-warned")
 }
 
 /// The files an `apply_patch` patch writes, from its `*** Add File:`, `*** Update File:`, `*** Delete File:` and

@@ -369,3 +369,118 @@ fn the_hooks_stay_silent_in_an_unregistered_copy_of_a_brain() {
     }
     assert_eq!(tool(&copy, central.path()), None);
 }
+
+/// What `kb hook edit` says when `session` (none: the input has no `session_id`) writes `file` from `cwd`.
+fn edit_in(cwd: &Path, file: &Path, session: Option<&str>, central: &Path) -> Option<String> {
+    let mut input = json!({ "hook_event_name": "PreToolUse", "cwd": cwd, "tool_input": { "file_path": file } });
+    if let Some(session) = session {
+        input["session_id"] = json!(session);
+    }
+    hook(HookEvent::Edit, &input.to_string(), central)
+}
+
+/// A session id no other test, or earlier run, has used: the warned ones are recorded in a shared folder.
+fn session_of(dir: &tempfile::TempDir) -> String {
+    format!("test-{}", dir.path().file_name().unwrap().to_string_lossy())
+}
+
+#[test]
+fn an_agent_editing_with_no_task_in_doing_is_told_once_a_session_to_start_one() {
+    let (central, code, root) = project();
+    let (src, session) = (root.join("src/main.rs"), session_of(&code));
+    let said = edit_in(&root, &src, Some(&session), central.path()).expect("told");
+    let said: Value = serde_json::from_str(&said).unwrap();
+    let output = &said["hookSpecificOutput"];
+    assert_eq!(output["hookEventName"], "PreToolUse");
+    assert!(output.get("permissionDecision").is_none(), "it never blocks the edit: {said}");
+    let context = output["additionalContext"].as_str().unwrap();
+    assert!(
+        context.contains("no task of yours is in Doing") && context.contains("`kb add --start TITLE`"),
+        "{context}"
+    );
+    assert!(context.contains("if a subagent does the work, the parent holds the task"), "{context}");
+    assert!(!context.contains("  "), "one line, as the agent reads it: {context}");
+    assert_eq!(edit_in(&root, &src, Some(&session), central.path()), None, "once a session");
+    assert_eq!(edit_in(&root, &root.join("README.md"), Some(&session), central.path()), None, "whatever the file");
+    assert!(edit_in(&root, &src, Some(&format!("{session}-2")), central.path()).is_some(), "another session");
+
+    // Without a session there is no telling once from every time.
+    assert_eq!(edit_in(&root, &src, None, central.path()), None);
+    assert_eq!(edit_in(&root, &src, Some("/"), central.path()), None, "nor from an id that is no name");
+    // Outside a project, nothing to start a task on.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let there = edit_in(elsewhere.path(), &elsewhere.path().join("a.rs"), Some("test-elsewhere"), central.path());
+    assert_eq!(there, None);
+}
+
+#[test]
+fn a_task_in_doing_silences_the_edit_word_and_a_brains_file_is_still_refused() {
+    let (central, code, root) = project();
+    let session = session_of(&code);
+    let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    brain.author = Author::Agent;
+    let new = |title: &str, start| crate::brain::NewEntry { title: title.into(), start, ..Default::default() };
+    let parked = brain.add(new("Parked one", true)).unwrap();
+    brain.set_status(parked, Status::Parked).unwrap();
+    brain.add(new("Waiting", false)).unwrap();
+    let brain_file = root.join(".brain/0001-a.md");
+    let refused = edit_in(&root, &brain_file, Some(&session), central.path()).expect("refused");
+    assert!(refused.contains("\"deny\""), "{refused}");
+    assert!(!refused.contains("no task of yours"), "{refused}");
+
+    // A task in doing, the user's or an agent's, is what the board shows.
+    let doing = brain.add(new("Cache sessions", true)).unwrap();
+    assert_eq!(edit_in(&root, &root.join("src/a.rs"), Some(&session), central.path()), None);
+    brain.set_status(doing, Status::Done).unwrap();
+    let said = edit_in(&root, &root.join("src/a.rs"), Some(&session), central.path());
+    assert!(said.is_some_and(|s| s.contains("no task of yours")), "not used up while silent or refused");
+}
+
+#[test]
+fn codex_patching_with_no_task_in_doing_is_told_once_too() {
+    let (central, code, root) = project();
+    let session = session_of(&code);
+    let patch = |text: &str| {
+        let input = json!({
+            "hook_event_name": "PreToolUse", "cwd": root, "session_id": session, "tool_input": { "command": text },
+        });
+        codex(HookEvent::Edit, &input, central.path())
+    };
+    assert_eq!(patch("*** Begin Patch\n*** End Patch"), None, "no file, nothing to say");
+    let said = patch("*** Update File: src/a.rs\n@@\n-a\n+b").expect("told");
+    assert!(said.contains("no task of yours is in Doing"), "{said}");
+    assert_eq!(patch("*** Update File: src/a.rs\n@@\n-a\n+b"), None, "once a session");
+}
+
+#[test]
+fn the_edit_word_is_silent_in_an_unregistered_copy_of_a_brain() {
+    let (central, code, root) = project();
+    let copy = code.path().join("copy");
+    std::fs::create_dir_all(copy.join(".brain")).unwrap();
+    for file in std::fs::read_dir(root.join(".brain")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
+        std::fs::copy(&file, copy.join(".brain").join(file.file_name().unwrap())).unwrap();
+    }
+    let session = session_of(&code);
+    assert_eq!(edit_in(&copy, &copy.join("src/a.rs"), Some(&session), central.path()), None, "`kb` writes nothing");
+    assert!(edit_in(&root, &root.join("src/a.rs"), Some(&session), central.path()).is_some(), "the copy kept its turn");
+}
+
+#[test]
+fn a_session_id_is_kept_as_a_file_name() {
+    assert_eq!(session_key("3f2a-9B_c").as_deref(), Some("3f2a-9B_c"));
+    assert_eq!(session_key("../../etc/x y").as_deref(), Some("etcxy"));
+    assert_eq!(session_key("/.. "), None);
+    assert_eq!(session_key(""), None);
+}
+
+#[test]
+fn the_warning_is_recorded_in_the_warned_folder() {
+    let session = format!("record-{}", std::process::id());
+    let marker = warned_dir().join(&session);
+    let _ = std::fs::remove_file(&marker);
+    assert!(first_warning(&session), "the first time is warned");
+    assert!(marker.is_file(), "the session is recorded as a file in the warned folder: {}", marker.display());
+    assert!(!first_warning(&session), "the second time it is not");
+    assert!(!Path::new(&session).exists(), "nothing is written in the folder the hook runs in");
+    std::fs::remove_file(&marker).unwrap();
+}
