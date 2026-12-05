@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The kanban app has a **profile**: who you are. It asks for a name in a dialog when it opens without one (closable; it
+  returns at the next start), the first time a new name or an existing person's, and keeps it for you alone in its
+  state folder. Comments written in the app are from it, the editor showing who (`S`, the Commands window and the
+  People menu rename it, never to another person's name on the board or one it had). The People filter gets a
+  **Mine** shortcut.
+- `kb profile [NAME]` prints the app's profile, or sets it, new or an existing person's; an open app picks it up.
+
+### Changed
+
+- The app's comment editor no longer has the **as** box of 0.9.2 to type another name: a comment written in the app is
+  always from its profile (`kb comment --as` is unchanged). Without a profile a comment has no name, as before 0.9.2.
+
 ## [0.9.8] - 2026-12-05
 
 ### Changed

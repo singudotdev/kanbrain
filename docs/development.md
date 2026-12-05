@@ -225,7 +225,7 @@ gui/icons/           the app's icons, made from docs/images/logo.svg by make.sh:
 gui/fonts/           IBM Plex Sans and Lilex (from Zed's repository, with their licenses), embedded: the window's text and code
 gui/src/             kanbrain: the kanban app, and `cli::Program` when given arguments
 ├── main.rs          entry point: the command line given arguments, else the root and display checks and opening the window (an error before the board opens shown in a window, ui/startup.rs)
-├── remembered.rs    what the app remembers between sessions for whoever runs it, never in a brain: the details' width, in kanbrain-app in the state folder (decision 0015)
+├── remembered.rs    what the app remembers between sessions for whoever runs it, never in a brain: the details' width and minimized columns, in kanbrain-app in the state folder (decision 0015); the profile there is the core's `profile.rs`, which `kb profile` shares
 ├── update.rs        the app's update: a newer release asked for daily, installed in place of the app (on Windows by PowerShell once it closes), which then starts again
 ├── watch.rs         polls the data folders (names, sizes, times) every second, away from the window, naming the files other programs changed
 ├── state/           what's on screen and every action, without GPUI (tested without a window)

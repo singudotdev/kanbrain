@@ -50,7 +50,7 @@ mod topbar;
 mod widgets;
 
 use crate::remembered;
-use crate::state::{Board, COLUMNS, Clock, Layout, Mode, Request, Tab};
+use crate::state::{Board, COLUMNS, Clock, Layout, Mode, Profile, Request, Tab};
 use crate::text::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::update;
 use crate::watch::{self, Watcher};
@@ -229,6 +229,10 @@ pub struct BrainView {
     remembered_width: Option<gpui::Pixels>,
     /// The minimized columns last remembered there, so only a change writes; none once a write failed.
     remembered_collapsed: Option<[bool; crate::state::COLUMNS.len()]>,
+    /// The profile last remembered there, so only a change writes; none once a write failed.
+    remembered_profile: Option<crate::state::Profile>,
+    /// The profile the file there last held when looked at, so one `kb profile` wrote is told from the app's own.
+    seen_profile: Option<crate::state::Profile>,
     /// The last write of the drawer's width, which the next waits for: writes run in order, the last width last.
     remembering: Option<gpui::Task<()>>,
     /// While the drawer's edge is dragged, how far left of the drawer the pointer grabbed it.
@@ -323,14 +327,24 @@ impl BrainView {
         let watch = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(watch::INTERVAL).await;
-                let Ok(dirs) = this.update(cx, |view, _| view.watcher.dirs().to_vec()) else { break };
+                let Ok((dirs, folder)) =
+                    this.update(cx, |view, _| (view.watcher.dirs().to_vec(), view.remembered.clone()))
+                else {
+                    break;
+                };
                 // Away from the window's thread: listing a brain of 10,000 entries took over 10 ms, every second.
                 let listed = cx.background_executor().spawn(async move {
                     let listings = watch::list(&dirs);
-                    (dirs, listings)
+                    // `kb profile NAME` writes the profile, which the app picks up like a change in a brain.
+                    let profile = folder.as_deref().and_then(kanbrain_core::profile::read);
+                    (dirs, listings, profile)
                 });
-                let (dirs, listings) = listed.await;
-                if this.update(cx, |view, cx| view.follow_disk(&dirs, listings, cx)).is_err() {
+                let (dirs, listings, profile) = listed.await;
+                let followed = this.update(cx, |view, cx| {
+                    view.follow_disk(&dirs, listings, cx);
+                    view.follow_profile(profile, cx);
+                });
+                if followed.is_err() {
                     break;
                 }
             }
@@ -341,7 +355,14 @@ impl BrainView {
         if let Some(folder) = &remembered {
             board.collapsed = remembered::collapsed_columns(folder);
             board.keep_selection();
+            board.profile = kanbrain_core::profile::read(folder);
+            // Without one the app asks for it, until it has: closing the dialog asks again at the next start.
+            if board.profile.is_none() {
+                board.open_profile();
+            }
         }
+        let remembered_profile = board.profile.clone();
+        let seen_profile = remembered_profile.clone();
         let remembered_collapsed = Some(board.collapsed);
         let executor = cx.background_executor().clone();
         board.clock = Clock::new(move || executor.now());
@@ -363,6 +384,8 @@ impl BrainView {
             remembered,
             remembered_width: Some(drawer_width),
             remembered_collapsed,
+            remembered_profile,
+            seen_profile,
             remembering: None,
             resizing: None,
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -420,6 +443,33 @@ impl BrainView {
                 _ = this.update(cx, |this, cx| {
                     this.remembered_collapsed = None;
                     this.board.notify(format!("Couldn't remember the minimized columns for next time: {e}"));
+                    cx.notify();
+                });
+            }
+        }));
+    }
+
+    /// Remembers the profile for the next session, off the window's thread, once it changed.
+    fn remember_profile(&mut self, cx: &mut Context<Self>) {
+        let Some((folder, profile)) = self
+            .remembered
+            .clone()
+            .zip(self.board.profile.clone())
+            .filter(|(_, profile)| Some(profile) != self.remembered_profile.as_ref())
+        else {
+            return;
+        };
+        self.remembered_profile = Some(profile.clone());
+        let before = self.remembering.take();
+        self.remembering = Some(cx.spawn(async move |this, cx| {
+            if let Some(before) = before {
+                before.await;
+            }
+            let write = async move { kanbrain_core::profile::write(&folder, &profile) };
+            if let Err(e) = cx.background_executor().spawn(write).await {
+                _ = this.update(cx, |this, cx| {
+                    this.remembered_profile = None;
+                    this.board.notify(format!("Couldn't remember your profile for next time: {e}"));
                     cx.notify();
                 });
             }
@@ -591,6 +641,23 @@ impl BrainView {
         }
     }
 
+    /// Takes the profile `kb profile` set, the file's content now when it differs from what it held when last looked
+    /// at (the app's own writes show up there too, as the profile it already has). A file with none is left alone.
+    fn follow_profile(&mut self, on_disk: Option<Profile>, cx: &mut Context<Self>) {
+        let Some(on_disk) = on_disk.filter(|profile| Some(profile) != self.seen_profile.as_ref()) else { return };
+        self.seen_profile = Some(on_disk.clone());
+        if self.board.profile.as_ref() == Some(&on_disk) {
+            return;
+        }
+        self.remembered_profile = Some(on_disk.clone());
+        self.board.profile = Some(on_disk);
+        // A dialog asking for the profile has its answer.
+        if matches!(self.board.mode, Mode::Profile(_)) {
+            self.board.mode = Mode::Normal;
+        }
+        cx.notify();
+    }
+
     /// Re-reads the files if another program changed them since they were last looked at. Every input calls it
     /// before acting, not only the timer: the board saves whole entries from memory, so acting on a copy up to a
     /// second old would undo a comment or move an agent made in that second, and the save would then mark that
@@ -617,6 +684,7 @@ impl BrainView {
         self.share_selection(cx);
         self.restart_blink(cx);
         self.remember_collapsed(cx);
+        self.remember_profile(cx);
         match self.board.request.take() {
             // "Open file" asked for an external editor: run it, and re-read the files when it exits since
             // anything may have changed.

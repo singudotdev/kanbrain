@@ -585,40 +585,21 @@ fn deleting_a_comment_deletes_the_one_asked_about_wherever_it_is_now() {
     }
 }
 
-/// Presses `code` with ctrl, as the window runs it.
-fn ctrl(f: &mut Fixture, code: KeyCode) {
-    f.board.on_key(KeyEvent::new(code, KeyModifiers::CONTROL));
-    f.board.input_done();
-}
-
-/// `ctrl+p`, which moves the keys between a new comment's text and its "as" field.
-fn ctrl_p(f: &mut Fixture) {
-    ctrl(f, KeyCode::Char('p'));
-}
-
-fn by(f: &Fixture) -> &By {
-    let Mode::Edit(Edit { by: Some(by), .. }) = &f.board.mode else {
-        panic!("a new comment's editor: {:?}", f.board.mode)
-    };
-    by
-}
-
-fn suggested(f: &Fixture) -> Vec<String> {
-    let Mode::Edit(edit) = &f.board.mode else { panic!("editing") };
-    f.board.comment_people(edit)
+fn profile(name: &str) -> Profile {
+    Profile { name: name.into(), before: Vec::new() }
 }
 
 #[test]
-fn a_new_comment_speaks_for_the_person_typed_in_its_as_field() {
+fn a_new_comment_is_from_the_profile_and_only_from_it() {
     let mut f = Fixture::new(&["feature"]);
+    f.board.profile = Some(profile("Ana"));
     f.press(KeyCode::Char('c'));
-    assert!(!by(&f).typing, "the text has the keys at first");
+    let Mode::Edit(edit) = &f.board.mode else { panic!("editing") };
+    assert_eq!(edit.by.as_deref(), Some("Ana"), "shown read-only in the editor");
     f.type_text("hello");
-    ctrl_p(&mut f);
-    assert!(by(&f).typing);
-    f.type_text("@Ana");
-    f.press(KeyCode::Esc);
-    assert!(!by(&f).typing && matches!(f.board.mode, Mode::Edit(_)), "esc gives the text the keys back first");
+    // Ctrl+P, which used to move the keys to an "as" box, is no key there: nothing else can be typed as a name.
+    f.board.on_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
+    f.board.input_done();
     f.type_text("!");
     f.press(KeyCode::Esc);
     assert!(matches!(f.board.mode, Mode::Normal));
@@ -627,186 +608,23 @@ fn a_new_comment_speaks_for_the_person_typed_in_its_as_field() {
 }
 
 #[test]
-fn a_comment_with_an_empty_as_field_is_as_before() {
+fn without_a_profile_a_comment_has_no_name() {
     let mut f = Fixture::new(&["feature"]);
     f.press(KeyCode::Char('c'));
+    let Mode::Edit(edit) = &f.board.mode else { panic!("editing") };
+    assert_eq!(edit.by, None);
     f.type_text("plain");
-    ctrl_p(&mut f);
-    f.type_text("  ");
-    f.press(KeyCode::Esc);
     f.press(KeyCode::Esc);
     assert_eq!(f.on_disk(1).comments[0].by, None);
 }
 
 #[test]
-fn ctrl_p_goes_back_to_the_text_and_only_a_new_comment_has_the_field() {
+fn only_a_new_comment_is_from_the_profile() {
     let mut f = Fixture::new(&["feature"]);
-    f.press(KeyCode::Char('c'));
-    ctrl_p(&mut f);
-    ctrl_p(&mut f);
-    assert!(!by(&f).typing);
-    f.type_text("x");
-    f.board.discard_edit();
+    f.board.profile = Some(profile("Ana"));
     f.press(KeyCode::Char('m'));
     let Mode::Edit(edit) = &f.board.mode else { panic!("editing") };
-    assert!(edit.by.is_none(), "no field on a description");
-    ctrl_p(&mut f);
-    f.type_text("z");
-    let Mode::Edit(edit) = &f.board.mode else { panic!("editing") };
-    assert_eq!(edit.editor.text(), "z", "ctrl+p is no key there");
-}
-
-#[test]
-fn a_name_that_is_not_one_stops_the_save_and_gives_the_field_the_keys() {
-    let mut f = Fixture::new(&["feature"]);
-    f.press(KeyCode::Char('c'));
-    f.type_text("hello");
-    ctrl_p(&mut f);
-    f.type_text("ana bo");
-    f.press(KeyCode::Esc);
-    f.press(KeyCode::Esc);
-    let Mode::Edit(edit) = &f.board.mode else { panic!("the editor stays open: {:?}", f.board.mode) };
-    assert_eq!(edit.editor.text(), "hello");
-    assert!(by(&f).typing, "to fix the name");
-    assert_eq!(f.board.message(), Some("not added: \"ana bo\" isn't one name, as ana"));
-    assert_eq!(f.on_disk(1).comments.len(), 0);
-    // Ctrl+Enter saves from the field too, once it's one name.
-    for _ in 0..3 {
-        f.press(KeyCode::Backspace);
-    }
-    ctrl(&mut f, KeyCode::Enter);
-    assert!(matches!(f.board.mode, Mode::Normal));
-    assert_eq!(f.on_disk(1).comments[0].by.as_deref(), Some("ana"));
-}
-
-#[test]
-fn the_as_field_suggests_the_people_assigned_and_those_comments_speak_for() {
-    let mut f = Fixture::new(&["feature", "other"]);
-    let brain = f.board.brain_mut(0);
-    brain.assign(1, &["Zed".into(), "ana".into()]).unwrap();
-    brain.add_comment_as(2, "x", "Bo").unwrap();
-    brain.add_comment_as(2, "y", "ANA").unwrap();
-    brain.add_comment_as(2, "z", "cy").unwrap();
-    f.press(KeyCode::Char('c'));
-    ctrl_p(&mut f);
-    let lower: Vec<String> = suggested(&f).iter().map(|name| name.to_lowercase()).collect();
-    assert_eq!(lower, ["ana", "bo", "cy", "zed"], "by name, each once whatever its case");
-    f.type_text("@B");
-    assert_eq!(suggested(&f), ["Bo"], "filtered by what's typed, whatever the case");
-    f.press(KeyCode::Backspace);
-    f.type_text("n");
-    assert_eq!(suggested(&f).len(), 1, "anywhere in the name: ana");
-    f.type_text("q");
-    assert_eq!(suggested(&f), Vec::<String>::new());
-}
-
-#[test]
-fn the_as_field_suggests_eight_at_most() {
-    let mut f = Fixture::new(&["feature"]);
-    let names: Vec<String> = (1..=10).map(|i| format!("p{i:02}")).collect();
-    f.board.brain_mut(0).assign(1, &names).unwrap();
-    f.press(KeyCode::Char('c'));
-    ctrl_p(&mut f);
-    assert_eq!(suggested(&f), names[..8]);
-}
-
-#[test]
-fn no_suggestion_without_the_field() {
-    let mut f = Fixture::new(&["feature"]);
-    f.board.brain_mut(0).assign(1, &["ana".into()]).unwrap();
-    f.press(KeyCode::Char('m'));
-    assert_eq!(suggested(&f), Vec::<String>::new());
-}
-
-#[test]
-fn the_as_fields_arrows_and_enter_pick_a_suggestion() {
-    let mut f = Fixture::new(&["feature"]);
-    f.board.brain_mut(0).assign(1, &["ana".into(), "bo".into(), "cy".into()]).unwrap();
-    f.press(KeyCode::Char('c'));
-    f.type_text("t");
-    ctrl_p(&mut f);
-    assert_eq!(by(&f).sel, None);
-    f.press(KeyCode::Up);
-    assert_eq!(by(&f).sel, None, "nothing above the first");
-    f.press(KeyCode::Down);
-    assert_eq!(by(&f).sel, Some(0));
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Down);
-    assert_eq!(by(&f).sel, Some(2), "stops at the last");
-    f.press(KeyCode::Up);
-    assert_eq!(by(&f).sel, Some(1));
-    f.press(KeyCode::Up);
-    f.press(KeyCode::Up);
-    assert_eq!(by(&f).sel, None, "up from the first leaves the list");
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Down);
-    f.type_text("c");
-    assert_eq!(by(&f).sel, None, "typing drops the highlight");
-    assert_eq!(by(&f).input.text(), "c");
-    f.press(KeyCode::Backspace);
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Enter);
-    assert_eq!((by(&f).input.text(), by(&f).typing, by(&f).sel), ("bo", false, None));
-    f.press(KeyCode::Esc);
-    assert_eq!(f.on_disk(1).comments[0].by.as_deref(), Some("bo"));
-}
-
-#[test]
-fn tab_picks_too_and_esc_or_enter_with_none_highlighted_keep_what_is_typed() {
-    let mut f = Fixture::new(&["feature"]);
-    f.board.brain_mut(0).assign(1, &["ana".into(), "bo".into()]).unwrap();
-    f.press(KeyCode::Char('c'));
-    ctrl_p(&mut f);
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Tab);
-    assert_eq!((by(&f).input.text(), by(&f).typing), ("ana", false));
-    ctrl_p(&mut f);
-    f.press(KeyCode::Down);
-    f.press(KeyCode::Esc);
-    assert_eq!((by(&f).input.text(), by(&f).typing, by(&f).sel), ("ana", false, None), "esc doesn't pick");
-    ctrl_p(&mut f);
-    f.press(KeyCode::Enter);
-    assert_eq!((by(&f).input.text(), by(&f).typing), ("ana", false));
-}
-
-#[test]
-fn a_suggestion_is_chosen_by_name_and_a_stale_one_is_left_alone() {
-    let mut f = Fixture::new(&["feature"]);
-    f.board.brain_mut(0).assign(1, &["ana".into()]).unwrap();
-    f.press(KeyCode::Char('c'));
-    ctrl_p(&mut f);
-    f.board.choose_comment_as("bo");
-    assert_eq!(by(&f).input.text(), "", "nobody of that name");
-    assert!(by(&f).typing);
-    f.board.choose_comment_as("ANA");
-    assert_eq!((by(&f).input.text(), by(&f).typing), ("ANA", false), "as the click had it");
-    f.board.focus_comment_as(true);
-    assert!(by(&f).typing);
-    f.board.focus_comment_as(false);
-    assert!(!by(&f).typing);
-    f.board.discard_edit();
-    f.board.choose_comment_as("ana");
-    f.board.focus_comment_as(true);
-    assert!(matches!(f.board.mode, Mode::Normal));
-}
-
-#[test]
-fn the_clipboard_goes_to_the_as_field_while_it_has_the_keys() {
-    let mut f = Fixture::new(&["feature"]);
-    f.press(KeyCode::Char('c'));
-    f.type_text("text");
-    ctrl_p(&mut f);
-    f.board.paste("bo");
-    assert_eq!(by(&f).input.text(), "bo");
-    f.board.select_all();
-    assert_eq!(f.board.cut().as_deref(), Some("bo"));
-    assert_eq!(by(&f).input.text(), "");
-    ctrl_p(&mut f);
-    f.board.paste("!");
-    let Mode::Edit(edit) = &f.board.mode else { panic!("editing") };
-    assert_eq!(edit.editor.text(), "text!");
+    assert_eq!(edit.by, None, "a description is nobody's");
 }
 
 #[test]

@@ -17,6 +17,7 @@ pub mod migrate;
 pub mod model;
 pub mod period;
 pub mod platform;
+pub mod profile;
 pub mod projects;
 pub mod settings;
 pub mod store;

@@ -98,6 +98,9 @@
                the rules for coding agents that apply now and then (subagents, notes, decisions,
                documentation, project, waiting, dependencies, archive, people); no topic lists them
   kb path      print the data directory in use (a project's .brain/ inside it)
+  kb profile [NAME]
+               print the kanban app's profile (who it writes comments as), or set it to NAME, new or an
+               existing person's; an open app picks it up
   kb update    install the latest release over this one (and the other app, if it's beside it),
                then bring every project up to it (init --all)
   kb completions bash|zsh|fish|powershell
@@ -346,6 +349,15 @@ Register-ScheduledTask -TaskName "kanbrain report" -Trigger (New-ScheduledTaskTr
 Prints the folder of the brain in use: the project's `.brain/` inside a project, else the central brain, e.g.
 `/home/you/.local/share/kanbrain`. `kb --project central path` always names the central brain.
 Handy for scripts: `cd "$(kb path)"` (in PowerShell, `cd (kb path)`).
+
+## `kb profile`
+
+`kb profile` prints the kanban app's profile: the name its comments are written as (the app asks for it when it opens,
+see [the profile](tasks-and-tags.md#the-profile)), or says there is none. `kb profile NAME` sets it, whether the name is
+new or an existing person's, and an open app picks it up within a second. It is the way to change who the app is
+when the app can't (it never switches to an existing person, and renames only to a new name): a wrong first choice,
+another computer, a board an agent sets up. The profile is kept per user in the app's state folder, not in a brain, so
+it is not shared between computers or projects, and `kb --as` stays free for comments written by an agent.
 
 ## `kb update`
 

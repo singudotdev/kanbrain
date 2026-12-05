@@ -20,7 +20,7 @@ fn kb_command(dir: &Path, central: &Path) -> Command {
 /// not the environment; there the tests run on throwaway CI machines.
 fn fallback_inside<'a>(command: &'a mut Command, folder: &Path) -> &'a mut Command {
     let fallback = folder.join(".fallback");
-    command.env("XDG_DATA_HOME", &fallback).env("HOME", &fallback)
+    command.env("XDG_DATA_HOME", &fallback).env("XDG_STATE_HOME", fallback.join("state")).env("HOME", &fallback)
 }
 
 /// Runs `kb ARGS` in `dir`, with the central brain in `central` and `stdin` as its input.
@@ -999,4 +999,22 @@ fn done_warns_without_evidence_and_moving_a_task_of_someone_else_warns_but_goes_
     assert!(stderr(&finished).contains("assigned to @ana, @bo: finishing it"), "{}", stderr(&finished));
     assert!(!stderr(&finished).contains("no comment"), "it has one");
     assert!(ok(&run(&["show", "4"])).contains("done"));
+}
+
+// Unix only, as `fallback_inside` says: the profile is kept in the state folder, which the test points inside its own.
+#[cfg(unix)]
+#[test]
+fn kb_profile_prints_and_sets_the_apps_profile_in_the_state_folder() {
+    let (central, here) = (tempdir(), tempdir());
+    let profile = |args: &[&str]| ok(&kb(here.path(), central.path(), &[&["profile"], args].concat(), ""));
+    assert!(profile(&[]).contains("no profile yet"));
+    assert!(profile(&["ana"]).contains("now ana"));
+    assert_eq!(profile(&[]).trim_end(), "The app's profile is ana.");
+    let file = central.path().join(".fallback/state/kanbrain-app/profile");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "ana\n", "in the app's folder, not in a brain");
+    let failed = kb(here.path(), central.path(), &["profile", "ana bo"], "");
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("isn't one name"));
+    let extra = kb(here.path(), central.path(), &["profile", "ana", "bo"], "");
+    assert!(!extra.status.success(), "one name at most");
 }

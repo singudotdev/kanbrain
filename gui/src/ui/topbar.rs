@@ -7,7 +7,7 @@ use super::pointer::TextBox;
 use super::theme::{self, BORDER};
 use super::widgets::{self, Kind, dim, dim_small, segment, segmented, small};
 use super::{BrainView, Scrolls, action};
-use crate::state::{Board, Key, Layout, Mode, Picker, Scope, Tab, When};
+use crate::state::{Board, Key, Layout, Mode, PersonRow, Picker, Scope, Tab, When};
 use crate::text::event::KeyCode;
 use gpui::{
     ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ScrollHandle, Stateful, div, img, prelude::*, px, rgb,
@@ -377,6 +377,22 @@ fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context
                     None => div().child("Everyone").into_any_element(),
                 },
             })
+            .chain(board.person_rows(picker).into_iter().map(|row| {
+                Row {
+                    checked: false,
+                    nested: false,
+                    content: match row {
+                        PersonRow::Mine(name) => div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child("Mine")
+                            .child(widgets::person_chip(format!("@{name}")))
+                            .into_any_element(),
+                        PersonRow::Profile => div().child("Profile…").into_any_element(),
+                    },
+                }
+            }))
             .collect();
         Dropdown {
             name: "assignee",
