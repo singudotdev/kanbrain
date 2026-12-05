@@ -38,7 +38,7 @@ kb init        # creates .brain/ and tells the project's agents about it
    | `SessionStart` | `kb context` | when a session starts or resumes, after `/clear` and after compaction, the agent gets the brain's state without spending a tool call, and keeps it deep into a long session |
    | `UserPromptSubmit` | `kb hook prompt` | while the project isn't described (or, with several repositories, this one's role isn't), every prompt arrives with the request to write it before anything else |
    | `Stop` | `kb hook stop` | an agent ending its turn with it still missing is reminded to write it, once a turn (a reminder, not a block: the turn ends all the same). It also reminds an agent of each task it started and hasn't commented on since (a comment of yours doesn't count: it doesn't say where the agent stands), to say where it stands |
-   | `PreToolUse` (`Edit`, `Write`, `MultiEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, project cards and reports, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. A shell command's writes aren't seen |
+   | `PreToolUse` (`Edit`, `Write`, `MultiEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, project cards and reports, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. An agent about to change any other file with no task in doing is told, once a session (by `session_id`, kept in the state folder, never in a brain; none, no word), to `kb add --start` one, or that the parent holds the task when a subagent does the work: context, never a block, and silent in an unregistered copy or outside a project. A shell command's writes aren't seen |
    | `PreToolUse` (every tool) | `kb hook tool` | with each step (next to a tool's result) of an agent working on a task you commented on since its last comment there (from the app's **Save and tell**, or any comment), it's told to `kb show` the task and `kb comment` what it'll do about it, until it does. Context, never a block; a few milliseconds, as it only reads the brain. A hook of these you take out comes back with the next session (`kb context` brings them up to date): `kb deinit` takes them all out |
 
    **Codex** gets the same hooks in `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)),
@@ -262,9 +262,11 @@ Everything an agent reads costs tokens and context, so the outputs are made for 
   commands are explained there, the rest on demand with `kb help agents`: `context` doesn't repeat them inside a
   project. What only matters with several repositories (their roles, tasks in a sibling) is in `context`, and only in
   those projects.
-- **`context`** lists titles and ids, not contents. Each section stops at 20 entries (5 for recently done) and says
-  how many more there are, so it stays the same size however big the brain grows. Tasks in doing or parked also show
-  their latest comment, which is usually where the work stopped.
+- **`context`** lists titles and ids, not contents. Each section stops at 20 entries (3 for recently done; decisions: the latest 8 and every
+  proposed one, then `kb list decisions` for the rest) and says how many more there are, so it stays the same size however big the brain grows. Tasks in doing or parked also show
+  their latest comment, which is usually where the work stopped. A decision that isn't in force says so (`· proposed`,
+  `· rejected`), and a line names the people already on the board (assignees and `--as` authors), so an agent spells
+  them the same.
 - **`show`** is compact text, not the file: no empty sections, dates to the minute, the time tracked as one line
   instead of every session, and only the latest 5 status changes. The file's path is there if the rest is needed.
 - **Changes** (`add`, `start`, `comment`, …) answer with one line, `#4 Fix login (doing) #auth`. The agent knows

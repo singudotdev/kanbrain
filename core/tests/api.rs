@@ -134,7 +134,7 @@ fn context_shows_where_work_stopped_and_stays_short() {
     assert!(context.contains("  last comment (") && context.contains(&excerpt), "{context}");
     assert!(context.contains("- … 10 more: `kb search` finds them"), "notes are capped");
     let done: Vec<_> = context.lines().filter(|l| l.contains("finished")).collect();
-    assert_eq!(done.len(), 5, "only the latest done");
+    assert_eq!(done.len(), 3, "only the latest done");
     assert!(!context.contains("Commands:"), "the CLI adds its usage itself");
 }
 
@@ -185,6 +185,59 @@ fn context_says_what_an_accepted_decision_decided() {
 }
 
 #[test]
+fn context_lists_the_latest_eight_decisions_and_every_proposed_one() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(new(Kind::Task, "Fix login")).unwrap();
+    brain.propose(task, new(Kind::Decision, "Old proposal")).unwrap();
+    for i in 0..9 {
+        brain.add(new(Kind::Decision, &format!("decision {i}"))).unwrap();
+    }
+    let refused = brain.add(new(Kind::Decision, "Refused one")).unwrap();
+    brain.resolve(refused, DecisionState::Rejected, "no").unwrap();
+    let context = brain.context_markdown();
+    let listed: Vec<_> = context
+        .lines()
+        .filter(|l| l.starts_with("- #") && (l.contains("decision ") || l.contains("Old proposal")))
+        .collect();
+    assert_eq!(listed.len(), 8, "seven of the latest, and the proposal beyond them: {context}");
+    assert!(context.contains("Old proposal · proposed\n"), "{context}");
+    assert!(context.contains("Refused one · rejected\n"), "a rejected decision says so: {context}");
+    assert!(!context.contains("decision 0") && !context.contains("decision 1\n"), "{context}");
+    assert!(context.contains("- … 2 more: `kb list decisions` lists them all\n"), "{context}");
+
+    let (mut few, _dir) = brain_with_eight_decisions();
+    assert!(!few.context_markdown().contains("more: `kb list"), "exactly eight: nothing more");
+    few.add(new(Kind::Decision, "the ninth")).unwrap();
+    assert!(few.context_markdown().contains("- … 1 more: `kb list decisions`"));
+}
+
+fn brain_with_eight_decisions() -> (Brain, tempfile::TempDir) {
+    let (mut brain, dir) = brain();
+    for i in 0..8 {
+        brain.add(new(Kind::Decision, &format!("decision {i}"))).unwrap();
+    }
+    (brain, dir)
+}
+
+#[test]
+fn context_names_the_people_already_on_the_board() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(NewEntry { assigned: vec!["Zoe".into(), "ana".into()], ..new(Kind::Task, "Fix") }).unwrap();
+    assert!(brain.context_markdown().contains("People on this board: ana, Zoe (use these spellings"));
+    let other = brain.add(NewEntry { assigned: vec!["ANA".into()], ..new(Kind::Note, "A note") }).unwrap();
+    brain.add_comment_as(other, "said", "bob").unwrap();
+    brain.add_comment(task, "an agent's, speaking for nobody").unwrap();
+    let context = brain.context_markdown();
+    assert!(
+        context
+            .contains("People on this board: ana, bob, Zoe (use these spellings with kb assign / comment --as).\n\n"),
+        "once each, whatever the case, the first spelling: {context}"
+    );
+    let (empty, _dir) = self::brain();
+    assert!(!empty.context_markdown().contains("People on this board"));
+}
+
+#[test]
 fn context_lists_what_is_in_force_for_the_tasks_in_progress() {
     let (mut brain, _dir) = brain();
     let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Fix login") }).unwrap();
@@ -226,7 +279,7 @@ fn context_shows_a_last_comment_only_under_tasks_in_progress_or_parked() {
     brain.add_comment(todo, "a todo's comment").unwrap();
     let doing = brain.add(NewEntry { start: true, ..new(Kind::Task, "Started") }).unwrap();
     brain.add_comment(doing, "a doing's comment").unwrap();
-    for i in 0..5 {
+    for i in 0..3 {
         let id = brain.add(new(Kind::Task, &format!("finished {i}"))).unwrap();
         brain.add_comment(id, "a done's comment").unwrap();
         brain.set_status(id, Status::Done).unwrap();
@@ -234,7 +287,7 @@ fn context_shows_a_last_comment_only_under_tasks_in_progress_or_parked() {
     let context = brain.context_markdown();
     assert!(context.contains("a doing's comment"), "{context}");
     assert!(!context.contains("a todo's comment") && !context.contains("a done's comment"), "{context}");
-    assert!(!context.contains("more:"), "five done tasks are exactly what it lists: {context}");
+    assert!(!context.contains("more:"), "three done tasks are exactly what it lists: {context}");
 }
 
 #[test]
