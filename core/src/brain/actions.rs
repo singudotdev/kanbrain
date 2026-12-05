@@ -477,6 +477,30 @@ impl Brain {
         Ok(changed)
     }
 
+    /// Renames the person `old` to `new` in every entry: the people it is assigned to, the author of each comment
+    /// (left as written otherwise: not marked as edited) and the activity that names them, whatever the case of
+    /// `old`. Each entry that changes is written, after a backup of the whole brain in the cache. Returns how many
+    /// entries changed. `new` must be one name that no other person has on this board; `new` being `old` in another
+    /// case only changes its case.
+    pub fn rename_person(&mut self, old: &str, new: &str) -> Result<usize> {
+        let Some(new) = one_name(new) else { return Err(ApiError::BadName(new.to_string()).into()) };
+        if !same_name(old, &new) && self.all_names().iter().any(|name| same_name(name, &new)) {
+            return Err(ApiError::PersonExists(new).into());
+        }
+        let renamed: Vec<usize> =
+            (0..self.tasks.len()).filter(|&index| self.tasks[index].names_person(old, &new)).collect();
+        if renamed.is_empty() {
+            return Ok(0);
+        }
+        crate::migrate::back_up_as(self.store.dir(), "rename-person")?;
+        for &index in &renamed {
+            let task = &mut self.tasks[index];
+            task.rename_person(old, &new);
+            self.store.save(task)?;
+        }
+        Ok(renamed.len())
+    }
+
     /// Asks the user a question on a task and parks it, until a person answers with a comment (see
     /// [`Task::asked`]). Returns whether headings had to become `####`.
     pub fn ask(&mut self, id: u32, question: &str) -> Result<bool> {

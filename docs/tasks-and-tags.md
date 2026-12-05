@@ -308,13 +308,33 @@ and the notes and decisions.
   something of the entry's kind in that brain drop down, filtered by what's typed (whatever the case); `↓` `↑` move,
   `enter` or a click picks one. Saving assigns and unassigns to match.
 - A comment can speak for a person: `kb comment ID --as NAME TEXT` writes `as NAME` in its heading, shown as `as NAME`
-  above the comment (the kind of author, you or an agent, stays). A name here is a single word. In the kanban app, a
-  new comment's editor has an **as** box under the text: click it or press `ctrl+p` and type a name, or pick one of
-  the people assigned something in that brain or already spoken for in a comment (filtered by what's typed); left
-  empty, the comment is yours as before. Editing a comment keeps the person it speaks for.
+  above the comment (the kind of author, you or an agent, stays). A name here is a single word. The kanban app never
+  writes a comment as anyone but its [profile](#the-profile): a new comment's editor shows who it is from, read-only
+  (no profile, no name, as before 0.9.2). Editing a comment keeps the person it speaks for.
 - `kb list --assigned NAME` and `kb search --assigned NAME` keep the entries assigned to NAME; in the search box,
   `@name` keeps those assigned to a name that starts with it. `kb show`, `list` and `context` name them as `@ana`, and
   `--json` has `assigned` (and `as` on a comment).
+
+### The profile
+
+The kanban app is one person's: it asks who you are in a dialog when it opens without a **profile**, and from then on
+the comments you write there are from that name (`as NAME` in the file, shown as `from NAME` in the editor). Closing
+the dialog leaves comments without a name, as before, and it asks again at the next start.
+
+- The first time, the name can be new, or one of the people already on the board (assignees and `--as` authors, the
+  ones `kb context` lists), which is how you start on a second computer.
+- After that the app can't make you someone else: its **Profile…** (the `S` key, the Commands window, the People menu)
+  only renames you, and never to another person's name on the board, whatever the case. A rename rewrites every
+  reference to the old name: the people tasks, notes and decisions are assigned to, the author of each comment (not
+  marked as edited) and the activity that names it, in every repository, after a backup of each brain (in the cache
+  folder, `backups/`).
+- `kb profile` prints it, and `kb profile NAME` sets it, new or an existing person's; an open app picks it up within a
+  second, rewriting nothing. It is how to undo a wrong first choice, or to change computers. See
+  [`kb profile`](cli.md#kb-profile).
+- It is kept for you alone, in the app's state folder (`kanbrain-app/profile`), not in a brain: not shared, and the
+  files don't change. Assigning tasks to anyone stays free, and so does `kb comment --as`: the rule protects what the
+  app does, not the files.
+- The People filter's **Mine** keeps only your profile's name in the search.
 
 ### Tag colors
 

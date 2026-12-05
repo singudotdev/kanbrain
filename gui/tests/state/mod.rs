@@ -6,6 +6,7 @@ mod editor;
 mod form;
 mod index;
 mod on_disk;
+mod profile;
 mod projects;
 
 use super::nav::Step;

@@ -120,14 +120,6 @@ fn the_editor_of_a_comment_says_who_it_speaks_for() {
 }
 
 #[test]
-fn the_text_draws_its_cursor_only_on_its_line_and_while_the_as_box_hasnt_the_keys() {
-    assert!(editor::shows_caret(2, 2, false));
-    assert!(!editor::shows_caret(2, 2, true));
-    assert!(!editor::shows_caret(1, 2, false));
-    assert!(!editor::shows_caret(1, 2, true));
-}
-
-#[test]
 fn a_new_comment_is_titled_an_answer_only_when_the_entry_waits_for_one() {
     let dir = tempfile::tempdir().unwrap();
     Store::at(dir.path()).unwrap().save(&mut Task::new(1, "feature".into(), now())).unwrap();

@@ -1,7 +1,7 @@
 //! Changes to entries, through the brain: each one says in the status bar what it did, or why not.
 
 use super::{
-    Board, By, Changed, CommentPicker, Confirm, Edit, Form, Key, LinkPicker, Mode, NextUndo, Pending, Picker, QuickAdd,
+    Board, Changed, CommentPicker, Confirm, Edit, Form, Key, LinkPicker, Mode, NextUndo, Pending, Picker, QuickAdd,
     Request, Tab, Target, Tell, Telling, WhereFor, WherePicker, changed_on_disk,
 };
 use crate::text::editor::{LineInput, TextEditor};
@@ -172,7 +172,9 @@ impl Board {
             changed_on_disk: false,
             merge: None,
             note: String::new(),
-            by: matches!(target, Target::NewComment(_)).then(Box::<By>::default),
+            by: matches!(target, Target::NewComment(_))
+                .then(|| self.profile.as_ref().map(|p| p.name.clone()))
+                .flatten(),
         });
         // A new comment crosses nothing the agent writes: it's how to tell it.
         if let Target::Description(key) | Target::Comment(key, _) = target {
@@ -345,7 +347,7 @@ impl Board {
                 _ => {}
             };
         }
-        let Ok(by) = self.comment_by(&mut edit) else { return self.mode = Mode::Edit(edit) };
+        let by = edit.by.clone();
         if !self.changed(&edit) {
             return;
         }

@@ -3,7 +3,7 @@
 mod edit;
 mod form;
 
-pub use edit::{By, Edit, Target};
+pub use edit::{Edit, Target};
 pub use form::{Field, Form, FormTarget};
 
 use super::Key;
@@ -51,6 +51,8 @@ pub enum Mode {
     AddProject(AddProject),
     /// Renaming, moving or removing a project or one of its repositories, from Manage project.
     Manage(Manage),
+    /// The profile's name being typed, to make it or rename it.
+    Profile(LineInput),
     /// Before a save on a task an agent is working on: whether to tell it, with a note, as the user's comment.
     Tell(Box<Tell>),
 }
@@ -78,6 +80,7 @@ impl Mode {
             | Self::ManageProject(_)
             | Self::Palette(_)
             | Self::AddProject(_)
+            | Self::Profile(_)
             | Self::Manage(_) => None,
         }
     }
@@ -163,6 +166,7 @@ impl Mode {
             | Self::Scopes(_)
             | Self::Tags(_)
             | Self::People(_)
+            | Self::Profile(_)
             | Self::Palette(_)) => other,
             Self::AddProject(add) => {
                 let back = match add.back {

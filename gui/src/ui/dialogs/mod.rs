@@ -16,6 +16,7 @@ mod form;
 mod manage;
 mod merge;
 mod pickers;
+mod profile;
 mod project;
 mod tell;
 
@@ -52,6 +53,7 @@ pub fn draw(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brai
         Mode::AddProject(add) => add_project::draw(board, add, &scroll.add_project, follow, cx),
         Mode::Manage(manage) => manage::draw(board, manage, &scroll.add_project, follow, cx)?,
         Mode::Tell(tell) => tell::draw(board, tell, cx),
+        Mode::Profile(input) => profile::draw(board, input, cx),
         // The project dropdown hangs from its button in the top bar.
         // The menu is drawn at the click, over everything: see `menu::draw`.
         Mode::Normal

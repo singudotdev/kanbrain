@@ -1,9 +1,9 @@
 //! The text editor on a description, a comment, a verdict's text or a project's, and where saving it writes.
 
 use super::Key;
-use crate::text::editor::{LineInput, TextEditor};
+use crate::text::editor::TextEditor;
 use crate::text::merge::Merge;
-use kanbrain_core::model::{Comment, DecisionState, Status, one_name};
+use kanbrain_core::model::{Comment, DecisionState, Status};
 
 /// The text editor and what saving it changes.
 #[derive(Debug)]
@@ -35,32 +35,12 @@ pub struct Edit {
     /// What the user told the agent working on the entry, as a save that stopped after the question had it: asked
     /// again, the question starts from it.
     pub note: String,
-    /// For a new comment, the person it speaks for (`kb comment --as`); `None` for any other text.
-    pub by: Option<Box<By>>,
-}
-
-/// The "as" field beside a new comment's text: the one name it speaks for, empty to speak as oneself.
-#[derive(Debug, Default)]
-pub struct By {
-    /// The name typed.
-    pub input: LineInput,
-    /// Whether it has the keys, rather than the comment's text.
-    pub typing: bool,
-    /// The suggestion highlighted, by its place in [`Board::comment_people`](crate::state::Board::comment_people).
-    pub sel: Option<usize>,
+    /// For a new comment, the person it is from: the app's profile name, `None` without a profile; `None` for any
+    /// other text. Never typed: the app can't write a comment as someone else.
+    pub by: Option<String>,
 }
 
 impl Edit {
-    /// The person the comment speaks for: `Ok(None)` for none, `Err` saying why what's typed isn't one name.
-    pub fn by_name(&self) -> Result<Option<String>, String> {
-        let Some(by) = &self.by else { return Ok(None) };
-        let typed = by.input.text().trim();
-        if typed.is_empty() {
-            return Ok(None);
-        }
-        one_name(typed).map(Some).ok_or_else(|| format!("not added: \"{typed}\" isn't one name, as ana"))
-    }
-
     /// Ends the merge, its conflicts picked or merged again cleanly: `text` goes in the editor, to look over and save,
     /// and `base` is what a save merges with from now on, the text the merge was made over.
     pub fn settle(&mut self, base: String, text: &str) {

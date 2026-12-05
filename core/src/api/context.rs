@@ -78,7 +78,7 @@ impl Brain {
 
     /// The people already on the board, sorted: those entries are assigned to and those whose comments speak for
     /// them (`--as`), once each whatever the case (the first spelling found, oldest entry first).
-    fn people(&self) -> Vec<&str> {
+    pub fn people(&self) -> Vec<&str> {
         let mut by_id: Vec<&Task> = self.tasks.iter().collect();
         by_id.sort_by_key(|t| t.id);
         let names = by_id.iter().flat_map(|t| {

@@ -11,6 +11,10 @@ minimum_test_timeout = 600
 exclude_re = [
     # The folder the app remembers in: compiled out of every test, which would otherwise write the user's own.
     'gui/src/remembered\.rs:.*replace folder -> Option<PathBuf>',
+    # The app's state folder the profile is kept in, shared by the app and `kb profile`: compiled out of the core's tests
+    # (which name their own folder), as it would otherwise be the user's own; `kb profile`'s test points XDG_STATE_HOME
+    # inside its own folder.
+    'core/src/profile\.rs:.*replace app_folder -> Option<PathBuf>',
     # Where the edit hook records the sessions it warned: compiled out of every test (which use a temporary folder
     # instead, and have one of their own that is tested), as it would otherwise write the user's state folder.
     'core/src/cli/hook\.rs:134:.*replace warned_dir -> PathBuf with Default::default\(\)$',
@@ -56,7 +60,7 @@ exclude_re = [
     'gui/src/ui/caret\.rs:.*replace (> with >=|< with <=|<= with <) in keep_in_view',
     # Which row of the editor draws the cursor (`index == row`, by its line, so the selection's rows stay tested):
     # painted, and the window tests read bounds, not what's painted.
-    'gui/src/ui/dialogs/editor\.rs:56:.*replace == with != in draw',
+    'gui/src/ui/dialogs/editor\.rs:46:.*replace == with != in draw',
     # Which paragraph of a text a point is over: only a point exactly on the line between two paragraphs, to the
     # sub-pixel, is taken otherwise by `<=` (as the first's last row rather than the next one's first).
     'gui/src/ui/pointer\.rs:102:.*replace < with <= in Hit::column$',

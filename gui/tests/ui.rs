@@ -3398,51 +3398,109 @@ fn the_forms_people_list_follows_its_highlight(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn a_new_comments_as_field_suggests_people_and_takes_a_click_or_the_keys(cx: &mut gpui::TestAppContext) {
+fn a_new_comments_editor_says_who_it_is_from_and_has_no_box_to_type_it(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_in(state.path());
     let (view, cx, _dir) = window(cx, &["a"]);
-    view.update(cx, |view, cx| {
-        view.board.brain_mut(0).assign(1, &["Ana".into(), "bo".into()]).unwrap();
-        cx.notify();
-    });
     cx.simulate_keystrokes("c");
     cx.run_until_parked();
-    let field = cx.debug_bounds("comment-as").expect("the as field sits under the text");
+    let from = cx.debug_bounds("comment-from").expect("the profile's name sits under the text");
     let text = cx.debug_bounds("editor").expect("the text");
-    assert!(text.bottom() <= field.top(), "{text:?} over {field:?}");
-    assert!(cx.debug_bounds("as option 0").is_none(), "no list until the field has the keys");
-    click(cx, "comment-as");
-    let first = cx.debug_bounds("as option 0").expect("the people drop down once it has the keys");
-    let second = cx.debug_bounds("as option 1").expect("each one a chip");
-    assert!(first.left() < second.left() || first.top() < second.top());
-    assert!(cx.debug_bounds("as option 2").is_none(), "two people");
-    let plain = first.size.width;
-    cx.simulate_keystrokes("down");
-    cx.run_until_parked();
-    let marked = cx.debug_bounds("as option 0").expect("still there").size.width;
-    assert!(marked > plain, "the highlighted one is marked: {marked:?} against {plain:?}");
-    assert_eq!(cx.debug_bounds("as option 1").unwrap().size.width, second.size.width, "and only it");
-    let list = view.read_with(cx, |view, _| format!("{:?}", view.board.mode));
-    assert!(list.contains("sel: Some(0)"), "{list}");
-    click(cx, "editor");
-    assert!(cx.debug_bounds("as option 0").is_none(), "a click in the text gives it the keys back");
-    click(cx, "comment-as");
-    click(cx, "as option 1");
-    cx.simulate_keystrokes("h i escape");
+    assert!(text.bottom() <= from.top(), "{text:?} over {from:?}");
+    assert!(cx.debug_bounds("comment-as").is_none(), "nothing to type a name in");
+    cx.simulate_keystrokes("ctrl-p h i escape");
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         let comment = &view.board.brain(0).task(1).unwrap().comments[0];
-        assert_eq!((comment.body.as_str(), comment.by.as_deref()), ("hi", Some("bo")));
+        assert_eq!((comment.body.as_str(), comment.by.as_deref()), ("hi", Some("tester")));
     });
 }
 
 #[gpui::test]
-fn ctrl_p_in_a_new_comment_gives_the_as_field_the_keys(cx: &mut gpui::TestAppContext) {
-    let (view, cx, _dir) = window(cx, &["a"]);
-    cx.simulate_keystrokes("c ctrl-p a n a");
+fn the_app_asks_for_a_profile_on_opening_only_while_it_has_none(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_without_profile_in(state.path());
+    let (view, cx, dir) = window(cx, &["a"]);
+    assert!(cx.debug_bounds("dialog Who are you?").is_some(), "no profile, so it asks");
+    assert!(cx.debug_bounds("profile-name").is_some(), "with a box for the name");
+    cx.simulate_keystrokes("a n a enter");
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        let crate::state::Mode::Edit(edit) = &view.board.mode else { panic!("editing") };
-        assert_eq!(edit.by.as_ref().unwrap().input.text(), "ana");
-        assert_eq!(edit.editor.text(), "", "nothing typed in the text");
+    assert!(cx.debug_bounds("dialog Who are you?").is_none(), "closed once made");
+    let made = kanbrain_core::profile::read(state.path());
+    assert_eq!(made.map(|p| p.name).as_deref(), Some("ana"), "remembered for next time");
+    // The next session has one: no dialog.
+    let board = Board::open(dir.path(), None).unwrap();
+    let (_again, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Who are you?").is_none(), "it has one now");
+    view.read_with(cx, |view, _| assert_eq!(view.board.profile.as_ref().map(|p| p.name.as_str()), Some("ana")));
+}
+
+#[gpui::test]
+fn closing_the_profile_dialog_leaves_the_app_without_one_until_the_next_start(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_without_profile_in(state.path());
+    let (view, cx, dir) = window(cx, &["a"]);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Who are you?").is_none());
+    assert_eq!(kanbrain_core::profile::read(state.path()), None, "nothing made");
+    view.read_with(cx, |view, _| assert!(view.board.profile.is_none()));
+    let board = Board::open(dir.path(), None).unwrap();
+    let (_again, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Who are you?").is_some(), "it returns at the next start");
+}
+
+#[gpui::test]
+fn the_app_picks_up_a_profile_kb_set_while_it_is_open(cx: &mut gpui::TestAppContext) {
+    use kanbrain_core::profile::Profile;
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_without_profile_in(state.path());
+    let (view, cx, _dir) = window(cx, &["a"]);
+    let on_disk = |name: &str| Some(Profile { name: name.into() });
+    view.update(cx, |view, cx| view.follow_profile(None, cx));
+    assert!(cx.debug_bounds("dialog Who are you?").is_some(), "a file with none changes nothing");
+    view.update(cx, |view, cx| view.follow_profile(on_disk("bo"), cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Who are you?").is_none(), "the dialog had its answer");
+    view.read_with(cx, |view, _| assert_eq!(view.board.profile, on_disk("bo")));
+    // The app's own rename shows on disk after a second: the same as it has, and a stale read of the old file is
+    // not taken for a change.
+    view.update(cx, |view, cx| view.follow_profile(on_disk("bo"), cx));
+    view.update(cx, |view, _| view.board.profile = on_disk("cy"));
+    view.update(cx, |view, cx| view.follow_profile(on_disk("bo"), cx));
+    view.read_with(cx, |view, _| assert_eq!(view.board.profile, on_disk("cy"), "the old file isn't news"));
+    view.update(cx, |view, cx| view.follow_profile(on_disk("cy"), cx));
+    view.update(cx, |view, cx| view.follow_profile(on_disk("dee"), cx));
+    view.read_with(cx, |view, _| assert_eq!(view.board.profile, on_disk("dee"), "`kb profile` changed it"));
+}
+
+#[gpui::test]
+fn the_profile_dialog_says_what_the_name_can_be_by_whether_there_is_a_profile_and_people(
+    cx: &mut gpui::TestAppContext,
+) {
+    use kanbrain_core::profile::Profile;
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_without_profile_in(state.path());
+    let (view, cx, _dir) = window(cx, &["a"]);
+    assert!(cx.debug_bounds("dialog Who are you?").is_some());
+    assert!(cx.debug_bounds("profile-rule people").is_none(), "no one on the board to take");
+    assert!(cx.debug_bounds("profile-rule rename").is_none(), "nothing to rename");
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+        cx.notify();
     });
+    cx.simulate_keystrokes("S");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("profile-rule people").is_some(), "the people to take, listed");
+    assert!(cx.debug_bounds("profile-rule rename").is_none());
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |view, cx| view.follow_profile(Some(Profile { name: "Cy".into() }), cx));
+    cx.simulate_keystrokes("S");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Your profile").is_some(), "a rename now");
+    assert!(cx.debug_bounds("profile-rule rename").is_some(), "the rule of a rename");
+    assert!(cx.debug_bounds("profile-rule people").is_none());
 }
