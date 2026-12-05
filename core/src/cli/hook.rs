@@ -131,7 +131,7 @@ fn manual_command(shell: &str) -> Option<&'static str> {
         let Some(at) = at else { continue };
         let name = words[at].rsplit(['/', '\\']).next().unwrap_or(words[at]);
         if SHELLS.contains(&name) {
-            let inner = words[at + 1..].iter().skip_while(|w| **w != "-c").skip(1).copied().collect::<Vec<_>>();
+            let inner = words[at..].iter().skip_while(|w| **w != "-c").skip(1).copied().collect::<Vec<_>>();
             if let Some(found) = manual_command(&inner.join(" ")) {
                 return Some(found);
             }
