@@ -3475,3 +3475,32 @@ fn the_app_picks_up_a_profile_kb_set_while_it_is_open(cx: &mut gpui::TestAppCont
     view.update(cx, |view, cx| view.follow_profile(on_disk("dee"), cx));
     view.read_with(cx, |view, _| assert_eq!(view.board.profile, on_disk("dee"), "`kb profile` changed it"));
 }
+
+#[gpui::test]
+fn the_profile_dialog_says_what_the_name_can_be_by_whether_there_is_a_profile_and_people(
+    cx: &mut gpui::TestAppContext,
+) {
+    use kanbrain_core::profile::Profile;
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_without_profile_in(state.path());
+    let (view, cx, _dir) = window(cx, &["a"]);
+    assert!(cx.debug_bounds("dialog Who are you?").is_some());
+    assert!(cx.debug_bounds("profile-rule people").is_none(), "no one on the board to take");
+    assert!(cx.debug_bounds("profile-rule rename").is_none(), "nothing to rename");
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("S");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("profile-rule people").is_some(), "the people to take, listed");
+    assert!(cx.debug_bounds("profile-rule rename").is_none());
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |view, cx| view.follow_profile(Some(Profile { name: "Cy".into() }), cx));
+    cx.simulate_keystrokes("S");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Your profile").is_some(), "a rename now");
+    assert!(cx.debug_bounds("profile-rule rename").is_some(), "the rule of a rename");
+    assert!(cx.debug_bounds("profile-rule people").is_none());
+}

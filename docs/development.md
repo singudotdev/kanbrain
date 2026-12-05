@@ -78,6 +78,9 @@ in another terminal move its cards. The board, on Linux or macOS:
 KANBRAIN_DIR=/tmp/kanbrain-dev cargo run -p kanbrain-app
 ```
 
+What the app remembers for you (its profile, the details' width) is in your state folder, not in the data folder:
+`KANBRAIN_STATE_DIR=/tmp/kanbrain-dev-state` (an absolute path) moves it too, as the tests and smoke checks do.
+
 A command, in another terminal:
 
 ```sh

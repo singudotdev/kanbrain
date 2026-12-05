@@ -20,7 +20,12 @@ fn kb_command(dir: &Path, central: &Path) -> Command {
 /// not the environment; there the tests run on throwaway CI machines.
 fn fallback_inside<'a>(command: &'a mut Command, folder: &Path) -> &'a mut Command {
     let fallback = folder.join(".fallback");
-    command.env("XDG_DATA_HOME", &fallback).env("XDG_STATE_HOME", fallback.join("state")).env("HOME", &fallback)
+    let state = fallback.join("state");
+    command
+        .env("XDG_DATA_HOME", &fallback)
+        .env("XDG_STATE_HOME", &state)
+        .env("KANBRAIN_STATE_DIR", state)
+        .env("HOME", &fallback)
 }
 
 /// Runs `kb ARGS` in `dir`, with the central brain in `central` and `stdin` as its input.
@@ -1001,8 +1006,7 @@ fn done_warns_without_evidence_and_moving_a_task_of_someone_else_warns_but_goes_
     assert!(ok(&run(&["show", "4"])).contains("done"));
 }
 
-// Unix only, as `fallback_inside` says: the profile is kept in the state folder, which the test points inside its own.
-#[cfg(unix)]
+// The profile is kept in the state folder, which `KANBRAIN_STATE_DIR` (on every platform) points inside the test's own.
 #[test]
 fn kb_profile_prints_and_sets_the_apps_profile_in_the_state_folder() {
     let (central, here) = (tempdir(), tempdir());

@@ -16,18 +16,25 @@ pub struct Profile {
     pub name: String,
 }
 
-/// `kanbrain-app` in the state folder (`$XDG_STATE_HOME`, `~/.local/state`), else in the local data folder (macOS
-/// and Windows have no state folder). Not `kanbrain`: on macOS the local data folder is the data folder, whose
-/// `kanbrain` is the central brain. The app keeps what it remembers there, the profile among it.
+/// `kanbrain-app` in `$KANBRAIN_STATE_DIR` (an absolute path: for tests and smoke checks, which keep it off the user's
+/// own), else in the state folder (`$XDG_STATE_HOME`, `~/.local/state`), else in the local data folder (macOS and
+/// Windows have no state folder). Not `kanbrain`: on macOS the local data folder is the data folder, whose `kanbrain`
+/// is the central brain. The app keeps what it remembers there, the profile among it.
 #[cfg(not(test))]
 pub fn app_folder() -> Option<PathBuf> {
-    dirs::state_dir().or_else(dirs::data_local_dir).map(|dir| dir.join("kanbrain-app"))
+    app_folder_in(std::env::var_os("KANBRAIN_STATE_DIR"), dirs::state_dir().or_else(dirs::data_local_dir))
 }
 
 /// In this crate's tests, none, so nothing is read or written in the real one: they name their own folder.
 #[cfg(test)]
 pub fn app_folder() -> Option<PathBuf> {
     None
+}
+
+/// [`app_folder`] for what `KANBRAIN_STATE_DIR` holds (used only as an absolute path) and the platform's folder.
+fn app_folder_in(over: Option<std::ffi::OsString>, platform: Option<PathBuf>) -> Option<PathBuf> {
+    let over = over.map(PathBuf::from).filter(|dir| dir.is_absolute());
+    over.or(platform).map(|dir| dir.join("kanbrain-app"))
 }
 
 /// The profile in `folder`: none without a name on its first line.
@@ -119,6 +126,22 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         let err = say(&file.join("under"), Some("ana")).unwrap_err().to_string();
         assert!(err.starts_with("writing the profile in "), "{err}");
+    }
+
+    #[test]
+    fn the_app_folder_is_the_override_when_absolute_else_the_platforms() {
+        let (over, platform) = (tmp_path("over"), Some(tmp_path("platform")));
+        let named = |over: Option<std::ffi::OsString>| app_folder_in(over, platform.clone());
+        assert_eq!(named(Some(over.clone().into())), Some(over.join("kanbrain-app")));
+        assert_eq!(named(None), platform.clone().map(|dir| dir.join("kanbrain-app")));
+        assert_eq!(named(Some("relative".into())), named(None), "a relative one is no folder to trust");
+        assert_eq!(named(Some("".into())), named(None));
+        assert_eq!(app_folder_in(None, None), None, "no folder at all");
+    }
+
+    /// An absolute path on any platform.
+    fn tmp_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(name)
     }
 
     #[test]

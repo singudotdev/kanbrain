@@ -1134,3 +1134,23 @@ fn a_rename_runs_in_each_brain_of_a_project_alike() {
     assert!(changes(second).iter().all(|(_, c)| !c.said().contains("ANA")), "{:?}", changes(second));
     assert_eq!(a.brain.all_names(), ["Anna", "Bo"]);
 }
+
+#[test]
+fn an_entry_only_the_activity_names_is_rewritten_too() {
+    let mut f = Fixture::with_titles(&["one", "two"]);
+    // Ana was taken off the first entry and has no comment: only its activity says she was there.
+    f.brain.assign(1, &words(&["Ana"])).unwrap();
+    f.brain.unassign(1, &words(&["Ana"])).unwrap();
+    let at = f.brain.tasks.iter().position(|t| t.id == 1).unwrap();
+    let later = f.brain.tasks[at].created + SignedDuration::from_secs(60);
+    f.brain.tasks[at].log(later, Author::Human, Changed::Assigned { added: words(&[]), removed: words(&["ANA"]) });
+    f.brain.store.save(&mut f.brain.tasks[at]).unwrap();
+    let task = &f.brain.tasks[at];
+    assert!(task.assigned.is_empty() && task.comments.is_empty());
+    assert!(task.names_person("ana", "Anna"), "the activity names her");
+    assert!(!task.names_person("ana", "ANA"), "already spelled so");
+    assert!(!task.names_person("bo", "Bob"), "someone else");
+    assert_eq!(f.brain.rename_person("ana", "Anna").unwrap(), 1);
+    let logged: Vec<_> = changes(&f.reloaded()[0]).into_iter().map(|(_, c)| c).collect();
+    assert_eq!(logged, [Changed::Assigned { added: words(&[]), removed: words(&["Anna"]) }]);
+}

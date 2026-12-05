@@ -198,3 +198,23 @@ fn mine_filters_by_the_profile_alone_and_profile_opens_its_dialog() {
     f.board.choose_person(people + 2);
     assert!(matches!(f.board.mode, Mode::People(_)), "no row there");
 }
+
+#[test]
+fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
+    let mut f = fixture();
+    enter(&mut f, "Cy");
+    f.board.open_people();
+    for _ in 0..20 {
+        f.press(KeyCode::Down);
+    }
+    f.press(KeyCode::Enter);
+    assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"), "the Profile row is the last");
+    f.press(KeyCode::Esc);
+    f.board.open_people();
+    let people = f.board.people_candidates(&Picker::default()).len();
+    for _ in 0..people {
+        f.press(KeyCode::Down);
+    }
+    f.press(KeyCode::Enter);
+    assert_eq!(f.board.search.text(), "@Cy", "Mine is the row after the people");
+}
