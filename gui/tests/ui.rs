@@ -3500,6 +3500,8 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     assert!(cx.debug_bounds("dialog Users").is_some(), "H opens it");
     assert!(cx.debug_bounds("user row 0").is_some() && cx.debug_bounds("user row 1").is_some(), "a row each");
     assert!(cx.debug_bounds("user row 2").is_none());
+    assert!(cx.debug_bounds("user you 0").is_some(), "the profile's row says it's you");
+    assert!(cx.debug_bounds("user you 1").is_none(), "and no other");
     // Delete on the profile's row is refused.
     cx.simulate_keystrokes("x");
     cx.run_until_parked();

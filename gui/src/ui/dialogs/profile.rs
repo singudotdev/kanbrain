@@ -116,7 +116,7 @@ fn user_list(board: &Board, sel: usize, cx: &mut Context<BrainView>) -> Div {
                 this.act(cx, |b| b.open_users_at(index));
             }))
             .child(div().min_w_0().truncate().child(name.clone()))
-            .children(me.then(|| dim_small("you")))
+            .children(me.then(|| dim_small("you").debug_selector(move || format!("user you {index}"))))
     });
     let content = div()
         .flex()
