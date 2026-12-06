@@ -140,9 +140,6 @@ Both use `curl`, which macOS and Windows have; on Linux, install it if `kb updat
 Neither updates while an agent has a task in doing, in any project, since the agents' instructions, and maybe their
 data, would change mid-session: they say which tasks to wait for. A task an agent left in doing, you can park.
 
-Installed with `cargo install kanbrain`, update the same way, then refresh the projects yourself:
-`cargo install kanbrain && kb init --all`.
-
 ## Uninstalling
 
 There are two levels:
@@ -204,15 +201,19 @@ What purge does:
   `KANBRAIN_DIR` is respected, wherever you run it from.
 - **It shows what will be deleted and asks `[y/N]`.** Anything but `y` cancels, and nothing is removed.
   Without a terminal to ask on (e.g. in CI), it refuses unless you pass `--yes` / `KANBRAIN_YES`.
-- **It deletes only what kanbrain created:** entry files (`NNNN-*.md`), `tags.md`, `last-id`, `format`, the project registry
-  (`projects.md`) and cards (`projects/*.md`), exported reports (`reports/*.md`) and leftover temp files. If the
-  folder has anything else in it (for example your `KANBRAIN_DIR` is inside a notes vault or a git repository), those
-  files and the folder are **kept**. **Projects' own `.brain/` folders are kept**: they belong to their repositories, so delete them there if you want.
+- **It deletes only what kanbrain created** in the central brain, by what each file holds, not by its name:
+  entry files (`NNNN-*.md`), `tags.md`, `last-id`, `format`, `settings`, the project registry (`projects.md`), cards
+  (`projects/*.md`) and users lists (`projects/*.users`), exported reports (`reports/*.md`) and leftover temp files.
+  If the folder has anything else in it (for example your `KANBRAIN_DIR` is inside a notes vault or a git repository,
+  where a `2024-01-15.md` of yours stays), those files and the folder are **kept**. **Projects' own `.brain/` folders
+  are kept**: they belong to their repositories, so delete them there if you want.
 - **It also clears kanbrain's cache folder** (`~/.cache/kanbrain` on Linux, `~/Library/Caches/kanbrain` on macOS,
   `%LOCALAPPDATA%\kanbrain` on Windows): each brain's write lock, and the backups taken before migrating one, which
   are copies of its data. Only those two go; anything else there is kept.
-- **And what the kanban app remembers** for you, the details' width (`~/.local/state/kanbrain-app` on Linux,
-  `~/Library/Application Support/kanbrain-app` on macOS, `%LOCALAPPDATA%\kanbrain-app` on Windows). Only that goes.
+- **And what the kanban app remembers** for you: your profile, the details' width and the minimized columns
+  (`~/.local/state/kanbrain-app` on Linux, `~/Library/Application Support/kanbrain-app` on macOS,
+  `%LOCALAPPDATA%\kanbrain-app` on Windows, or `kanbrain-app` in `$KANBRAIN_STATE_DIR` when it is set). Only those
+  files go; see [what the app remembers](data-format.md#what-the-kanban-app-remembers).
 - **It refuses** to work on your home folder or a drive root.
 
 Purge can't be undone. To keep a copy first, on Linux or macOS:
@@ -228,7 +229,8 @@ Compress-Archive "$(kb --project central path)\*" kanbrain-backup.zip
 ```
 
 If you installed with `cargo install`, remove the programs with `cargo uninstall kanbrain` (the `kb` command line) / `cargo uninstall kanbrain-app`.
-Your data then stays in the [data folder](#where-your-data-lives); delete it by hand if you want.
+Your data then stays in the [data folder](#where-your-data-lives), with the cache and what the app remembered; delete
+them by hand if you want.
 
 ## Build from source
 
@@ -298,8 +300,7 @@ kanbrain
    The card lands in **To do**; the form's **Column** picks another, and a column's `+` opens it with that column
    picked. To add several to To do in a row, press `a`: each `enter` adds one and keeps the field open.
 2. When you start working on it, drag the card to **Doing**, or press `s` (`shift+→` moves it one column right).
-   Its clock starts on the card. To switch to another, park this one first (`p`). A running task shows in Doing with
-   its project shown, or under **All**.
+   Its clock starts on the card; park it (`p`) when you stop. Any number of tasks can be in Doing at once.
 3. Double-click the card (or `enter`) to open its details: write a description (`m`), add comments as you go (`c`).
 4. When it's finished, drag it to **Done** or press `d`.
 5. At the end of the day, **Park & quit** (`Q`) stops your clock and closes the window. Everything is already saved.
@@ -387,6 +388,9 @@ On Windows (PowerShell):
 ```powershell
 $env:KANBRAIN_DIR = "$env:TEMP\kanbrain-test"; kanbrain
 ```
+
+The app also keeps your profile and layout in its own folder, outside the brains; set `KANBRAIN_STATE_DIR` (an
+absolute path) to a throwaway folder too to leave those alone.
 
 ## Next steps
 

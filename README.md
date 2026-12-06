@@ -178,7 +178,7 @@ The entry commands and `list` accept `--json` (all but `wait`, `context` and `pr
 - **Agents ask, you answer.** A task an agent asked about waits in Parked as **Waiting for you** until you comment.
   Every comment and move records whether a person or an agent made it.
 - **Central brain vs project brains.** Anything outside a project goes to the central folder
-  (`~/.local/share/kanbrain` on Linux, or `$KANBRAIN_DIR`). Each project has its own `.brain/`. The board
+  (`~/.local/share/kanbrain` on Linux, or `$KANBRAIN_DIR`; see [where your data lives](docs/getting-started.md#where-your-data-lives)). Each project has its own `.brain/`. The board
   shows all of them together.
 - **Multi-repo projects.** Run `kb init shop` in each repository. Each one keeps its own tasks and its role
   in the app, and they all share the `shop` project card. An agent that needs work in another service leaves it a
