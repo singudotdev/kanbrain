@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-06
+
 ### Fixed
 
 - The edit hook also keeps agents from editing the central brain's `settings` file by hand (they use `kb docs-links` and friends).
@@ -1059,7 +1061,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...HEAD
+[0.9.11]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/singudotdev/kanbrain/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/singudotdev/kanbrain/compare/v0.9.7...v0.9.8
