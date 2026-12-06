@@ -364,7 +364,7 @@ pub const ACTIONS: &[Action] = &[
         "H",
         Tabs::Every,
         When::Always,
-        "Users: rename or delete the board's users, or make a new one",
+        "Users: search, rename or delete the board's users, or make a new one",
         Board::open_users,
     ),
     letter("E", Tabs::Every, When::Project, "Edit the project's description", Board::edit_project_description),

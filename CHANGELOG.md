@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The app's **Users…** dialog has a search box at the top, focused when it opens: typing filters the users (whatever the
+  case), `↑` `↓` choose among them and `enter` renames the chosen one; it says `No user matches` when none does. As
+  letters now type in the box, rename, delete and new user are `ctrl+r`, `ctrl+d` and `ctrl+n` (the buttons work too), and
+  `esc` clears the search before it closes the dialog.
+
 ## [0.9.12] - 2026-12-06
 
 ### Added
