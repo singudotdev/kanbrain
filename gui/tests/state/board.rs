@@ -564,13 +564,14 @@ fn the_people_filter_finds_what_is_assigned_to_them_and_offers_the_tabs_own() {
         board.visible_ids().iter().map(|&key| board.task(key).unwrap().title.clone()).collect::<Vec<_>>()
     };
     let offered = |board: &Board| board.people_candidates(&Picker::default()).into_iter().flatten().collect::<Vec<_>>();
-    assert_eq!(offered(&f.board), ["ana", "bo"], "the board offers its tasks' people");
+    assert_eq!(offered(&f.board), ["ana", "bo", "carl"], "the board offers the users, whoever they are assigned to");
     f.board.search = crate::text::editor::LineInput::new("@BO");
     assert_eq!(titles(&f.board), ["export"]);
     f.board.search = crate::text::editor::LineInput::new("@a login");
     assert_eq!(titles(&f.board), ["login bug"], "the start of a name, with words");
     f.board.switch_tab(Tab::Notes);
-    assert_eq!(offered(&f.board), ["carl"], "the notes offer theirs");
+    assert_eq!(offered(&f.board), ["ana", "bo", "carl"], "every tab offers the users");
+    assert_eq!(f.board.person_uses("carl"), [0, 1, 0], "saying where each is assigned");
     f.board.search = crate::text::editor::LineInput::new("@carl");
     assert_eq!(titles(&f.board), ["sso notes"]);
     f.board.switch_tab(Tab::Calendar);

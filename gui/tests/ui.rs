@@ -1174,9 +1174,9 @@ fn the_list_and_the_notes_show_people_too(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn the_people_filter_appears_once_someone_is_assigned_and_opens_with_its_key_or_a_click(cx: &mut gpui::TestAppContext) {
+fn the_people_filter_is_always_drawn_and_opens_with_its_key_or_a_click(cx: &mut gpui::TestAppContext) {
     let (view, cx, _dir) = window(cx, &["a", "b"]);
-    assert!(cx.debug_bounds("people-filter").is_none(), "nobody is assigned: nothing to filter by");
+    assert!(cx.debug_bounds("people-filter").is_some(), "drawn even with nobody assigned: it holds New user…");
     assign(&view, cx, 1, &["ana"]);
     let button = cx.debug_bounds("people-filter").expect("the people filter is drawn beside the tags'").center();
     let tags = cx.debug_bounds("tag-filter").expect("the tag filter is drawn");
@@ -1228,6 +1228,12 @@ fn a_comment_says_whom_it_speaks_for() {
 fn a_tags_uses_name_only_the_kinds_it_is_on() {
     assert_eq!(topbar::uses([2, 1, 0]), "2 tasks · 1 note");
     assert_eq!(topbar::uses([0, 0, 1]), "1 decision");
+}
+
+#[test]
+fn a_person_nothing_is_assigned_to_says_so() {
+    assert_eq!(topbar::person_uses([0, 0, 0]), "nothing assigned yet");
+    assert_eq!(topbar::person_uses([1, 0, 0]), "1 task");
 }
 
 #[gpui::test]

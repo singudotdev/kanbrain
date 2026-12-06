@@ -33,6 +33,18 @@ impl Board {
         all
     }
 
+    /// The users of the lists the brains in scope are kept under, once each whatever the case.
+    pub fn scope_users(&self) -> Vec<String> {
+        let srcs = (0..self.sources.len()).filter(|&src| self.in_scope(src));
+        merge_users(srcs.flat_map(|src| self.source_users(src)))
+    }
+
+    /// The users of the list `src`'s brain belongs to.
+    pub fn source_users(&self, src: usize) -> Vec<String> {
+        let list = self.sources[src].project.clone().unwrap_or_else(|| projects::CENTRAL.to_string());
+        users::list(&self.central, &list)
+    }
+
     /// The names the users' lists are kept under: each project the sources are of, and `central`'s, once each.
     fn user_lists(&self) -> Vec<String> {
         let mut lists: Vec<String> = Vec::new();
@@ -188,4 +200,16 @@ impl Board {
             None => {}
         }
     }
+}
+
+/// `names` once each whatever the case, as first typed, sorted whatever the case.
+pub(super) fn merge_users(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for name in names {
+        if !all.iter().any(|n| same_name(n, &name)) {
+            all.push(name);
+        }
+    }
+    all.sort_by_key(|n| n.to_lowercase());
+    all
 }

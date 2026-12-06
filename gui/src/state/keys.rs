@@ -336,7 +336,13 @@ pub const ACTIONS: &[Action] = &[
         b.mode = Mode::Search;
     }),
     letter("#", Tabs::Every, When::Always, "Filter by tags", Board::open_tags),
-    letter("@", Tabs::Every, When::Always, "Filter by the people things are assigned to", Board::open_people),
+    letter(
+        "@",
+        Tabs::Every,
+        When::Always,
+        "Filter by people (users, and who things are assigned to); New user… and Profile… too",
+        Board::open_people,
+    ),
     named(KeyCode::Esc, "esc", Tabs::Every, When::Drawer, "Close the details", escape),
     named(KeyCode::Esc, "esc", Tabs::Every, When::Searched, "Clear the search", escape),
     letter("P", Tabs::Every, When::Always, "Filter by projects", Board::open_scopes),

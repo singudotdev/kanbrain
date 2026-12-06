@@ -567,19 +567,27 @@ fn the_form_suggests_the_people_of_its_own_kind_containing_the_name_typed() {
             .map(|&(p, n)| (if p == "Ana" { first_typed.clone() } else { p.to_string() }, n))
             .collect::<Vec<_>>()
     };
-    assert_eq!(offered(&f), owned(&[("Ana", 2), ("bo", 1)]), "a task's, with how many tasks");
+    assert_eq!(
+        offered(&f),
+        owned(&[("Ana", 2), ("bo", 1), ("carl", 0)]),
+        "a task's, with how many tasks, and the user nothing is"
+    );
     f.press(KeyCode::Tab);
     f.press(KeyCode::Tab);
     f.type_text("@A");
-    assert_eq!(offered(&f), owned(&[("Ana", 2)]), "without @, whatever the case");
+    assert_eq!(offered(&f), owned(&[("Ana", 2), ("carl", 0)]), "without @, whatever the case");
     f.type_text("na, ");
     assert_eq!(held(&f).0, "Ana", "a comma turns the name into a chip");
-    assert_eq!(offered(&f), owned(&[("bo", 1)]), "which isn't offered again");
+    assert_eq!(offered(&f), owned(&[("bo", 1), ("carl", 0)]), "which isn't offered again");
     f.press(KeyCode::Esc);
     f.board.switch_tab(Tab::Notes);
     f.press(KeyCode::Char('n'));
     let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
-    assert_eq!(f.board.form_people(form), (EntryKind::Note, owned(&[("carl", 1)])), "a note's form offers a note's");
+    assert_eq!(
+        f.board.form_people(form),
+        (EntryKind::Note, owned(&[("Ana", 0), ("bo", 0), ("carl", 1)])),
+        "a note's form offers a note's counts, and the users with none"
+    );
 }
 
 #[test]
@@ -759,4 +767,20 @@ fn splitting_the_people_typed_keeps_the_cursor_where_it_was_in_what_follows() {
     form.split_people();
     assert_eq!((form.people.as_slice(), form.person_input.text()), (["ana".to_string()].as_slice(), "bo"));
     assert_eq!(form.person_input.cursor(), 2, "at the end of what's left, as it was in the whole");
+}
+
+#[test]
+fn a_person_assigned_only_other_kinds_and_not_a_user_is_not_offered_but_a_user_is() {
+    let mut f = Fixture::new(&["login bug"]);
+    f.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+    kanbrain_core::users::delete(&f.board.central, "central", "Ana").unwrap();
+    f.board.switch_tab(Tab::Notes);
+    f.press(KeyCode::Char('n'));
+    let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
+    assert!(f.board.form_people(form).1.is_empty(), "a name only a task has, and no user");
+    f.press(KeyCode::Esc);
+    kanbrain_core::users::add(&f.board.central, "central", "Ana").unwrap();
+    f.press(KeyCode::Char('n'));
+    let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
+    assert_eq!(f.board.form_people(form).1, [("Ana".to_string(), 0)], "as a user, with no notes");
 }

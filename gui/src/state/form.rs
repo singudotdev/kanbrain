@@ -32,7 +32,8 @@ impl Board {
         (kind, tags)
     }
 
-    /// The people already assigned something of the form's kind in its brain, each with how many entries of that kind
+    /// The people already assigned something of the form's kind in its brain, and the users of its list (0 entries when
+    /// nobody is yet), each with how many entries of that kind
     /// they have, as first typed, to pick from: those the field holds as chips are left out, and while a name is
     /// typed, only those containing it (whatever the case), as the tags' list filters.
     pub fn form_people(&self, form: &Form) -> (Kind, Vec<(String, usize)>) {
@@ -41,16 +42,23 @@ impl Board {
             FormTarget::Edit(key) => (key.src, self.task(key).map_or(Kind::Task, |t| t.kind)),
         };
         let typed = form.typed_person().to_lowercase();
-        let people = self.sources[src]
+        let listed = self.source_users(src);
+        let held = |name: &str| form.people.iter().any(|held| same_name(held, name));
+        let mut people: Vec<(String, usize)> = self.sources[src]
             .index()
             .people()
             .iter()
-            .map(|(lower, (name, uses))| (lower, name, uses[kind.position()]))
-            .filter(|&(lower, name, n)| {
-                n > 0 && lower.contains(typed.as_str()) && !form.people.iter().any(|held| same_name(held, name))
-            })
-            .map(|(_, name, n)| (name.clone(), n))
+            .map(|(_, (name, uses))| (name.clone(), uses[kind.position()]))
+            .filter(|(name, n)| (*n > 0 || listed.iter().any(|u| same_name(u, name))) && !held(name))
             .collect();
+        // The board's users nobody is assigned yet, with no entries.
+        for user in listed {
+            if !held(&user) && !people.iter().any(|(name, _)| same_name(name, &user)) {
+                people.push((user, 0));
+            }
+        }
+        people.retain(|(name, _)| name.to_lowercase().contains(typed.as_str()));
+        people.sort_by_key(|(name, _)| name.to_lowercase());
         (kind, people)
     }
 

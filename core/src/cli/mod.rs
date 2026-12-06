@@ -199,7 +199,7 @@ usage:
   {name} update    install the latest release over this one (and the other app, if it's beside it),
   {pad}           then bring every project up to it (init --all)
   {name} completions bash|zsh|fish|powershell
-  {pad}           print a tab completion script for the shell (commands, ids, projects, tags)
+  {pad}           print a tab completion script for the shell (commands, ids, projects, tags, people)
   {name} --version print the version
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).

@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- The app's People menu is always there, and offers the board's users, new ones with nothing assigned included
+  (`nothing assigned yet`); so does the People field of the edit and new forms (`0 tasks`). A user made with **New
+  user…** or `kb user add` used to show nowhere until it was assigned.
+- The search boxes say they take `@person`, as `kb search` does (`@name`, `--assigned`), and its help and the docs say so.
+- `kb completions` completes `kb profile` and `kb user` (`add`, `rename`, `delete`, then a user's name) in every shell, and
+  offers the board's users with the names.
+- `kb context` names the board's users when it has a list (`Users of this board: ...`) instead of the names tasks and
+  comments use; a stale mention of the comment editor's "as" box is gone from the code's comments.
+
 ## [0.9.10] - 2026-12-05
 
 ### Added
