@@ -1230,6 +1230,12 @@ fn a_tags_uses_name_only_the_kinds_it_is_on() {
     assert_eq!(topbar::uses([0, 0, 1]), "1 decision");
 }
 
+#[test]
+fn a_person_nothing_is_assigned_to_says_so() {
+    assert_eq!(topbar::person_uses([0, 0, 0]), "nothing assigned yet");
+    assert_eq!(topbar::person_uses([1, 0, 0]), "1 task");
+}
+
 #[gpui::test]
 fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestAppContext) {
     let central = tempfile::tempdir().unwrap();

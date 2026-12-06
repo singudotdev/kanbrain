@@ -405,7 +405,7 @@ fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context
 }
 
 /// Where a person is assigned, or that nothing is yet (a user just made).
-fn person_uses(counts: [usize; kanbrain_core::model::Kind::ALL.len()]) -> String {
+pub(super) fn person_uses(counts: [usize; kanbrain_core::model::Kind::ALL.len()]) -> String {
     if counts.iter().all(|&n| n == 0) { "nothing assigned yet".to_string() } else { uses(counts) }
 }
 

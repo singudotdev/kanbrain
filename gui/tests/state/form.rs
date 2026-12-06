@@ -768,3 +768,19 @@ fn splitting_the_people_typed_keeps_the_cursor_where_it_was_in_what_follows() {
     assert_eq!((form.people.as_slice(), form.person_input.text()), (["ana".to_string()].as_slice(), "bo"));
     assert_eq!(form.person_input.cursor(), 2, "at the end of what's left, as it was in the whole");
 }
+
+#[test]
+fn a_person_assigned_only_other_kinds_and_not_a_user_is_not_offered_but_a_user_is() {
+    let mut f = Fixture::new(&["login bug"]);
+    f.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+    kanbrain_core::users::delete(&f.board.central, "central", "Ana").unwrap();
+    f.board.switch_tab(Tab::Notes);
+    f.press(KeyCode::Char('n'));
+    let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
+    assert!(f.board.form_people(form).1.is_empty(), "a name only a task has, and no user");
+    f.press(KeyCode::Esc);
+    kanbrain_core::users::add(&f.board.central, "central", "Ana").unwrap();
+    f.press(KeyCode::Char('n'));
+    let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
+    assert_eq!(f.board.form_people(form).1, [("Ana".to_string(), 0)], "as a user, with no notes");
+}
