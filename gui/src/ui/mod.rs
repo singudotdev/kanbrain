@@ -920,7 +920,17 @@ fn action(
     code: KeyCode,
     cx: &mut Context<BrainView>,
 ) -> Stateful<Div> {
-    let key = KeyEvent::new(code, KeyModifiers::NONE);
+    action_chord(id, label, kind, KeyEvent::new(code, KeyModifiers::NONE), cx)
+}
+
+/// A button that presses `key`, which may be a chord, and names it in its tooltip.
+fn action_chord(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: Kind,
+    key: KeyEvent,
+    cx: &mut Context<BrainView>,
+) -> Stateful<Div> {
     widgets::button(id, label, kind)
         .tooltip(widgets::tooltip(format!("Shortcut: {}", key_name(key))))
         .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| this.press(key, cx)))
