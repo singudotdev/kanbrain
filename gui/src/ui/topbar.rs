@@ -189,7 +189,7 @@ fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brain
         .collect();
     let searching = matches!(board.mode, Mode::Search);
     // It gives up width first, down to SEARCH_MIN, so a narrower window keeps the bar on one line.
-    let search = widgets::text_field(TextBox::Search, &board.search, searching, "Search titles, #tag or @person", cx)
+    let search = widgets::text_field(TextBox::Search, &board.search, searching, "Search, #tag, @person", cx)
         .flex_1()
         .min_w(px(SEARCH_MIN))
         .max_w(px(SEARCH_MAX));
