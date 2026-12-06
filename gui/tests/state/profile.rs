@@ -584,3 +584,20 @@ fn a_user_gone_meanwhile_cannot_be_renamed() {
     assert!(f.board.message().unwrap().contains("Ana"), "{:?}", f.board.message());
     assert!(matches!(f.board.mode, Mode::Users(Users::Rename { .. })));
 }
+
+#[test]
+fn esc_goes_back_to_the_row_of_the_user_asked_about_and_a_click_chooses_a_row() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('H'));
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Char('r'));
+    f.press(KeyCode::Esc);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })), "Bo's row, not the first");
+    f.press(KeyCode::Char('x'));
+    f.press(KeyCode::Esc);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })));
+    f.board.open_users_at(0);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })));
+    f.board.open_users_at(1);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })));
+}
