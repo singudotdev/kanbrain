@@ -275,6 +275,12 @@ pub fn person_chip(label: impl IntoElement) -> Div {
     tinted(theme::PURPLE).whitespace_nowrap().child(label)
 }
 
+/// A project or repository picked in the project filter as a chip: round and in cyan, apart from the tags' and the
+/// people's. `label` is its name, cut short when it is long; the caller adds the × that takes it out.
+pub fn scope_chip(label: impl IntoElement) -> Div {
+    tinted(theme::CYAN).h(px(24.)).gap_1().max_w(px(200.)).child(div().truncate().child(label))
+}
+
 /// People as chips in a row that wraps.
 pub fn people_chips(people: &[String]) -> Div {
     div().flex().flex_wrap().gap_1().children(people.iter().map(|name| person_chip(format!("@{name}"))))
