@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The app's project filter shows each project or repository picked as a chip beside the **Project** button, with a ×
+  that takes just that one out without reopening the list (none left means All); the button reads **Project: All**
+  with nothing picked.
+
 ## [0.9.12] - 2026-12-06
 
 ### Added

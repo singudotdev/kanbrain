@@ -345,7 +345,13 @@ pub const ACTIONS: &[Action] = &[
     ),
     named(KeyCode::Esc, "esc", Tabs::Every, When::Drawer, "Close the details", escape),
     named(KeyCode::Esc, "esc", Tabs::Every, When::Searched, "Clear the search", escape),
-    letter("P", Tabs::Every, When::Always, "Filter by projects", Board::open_scopes),
+    letter(
+        "P",
+        Tabs::Every,
+        When::Always,
+        "Filter by projects (a chip's × takes one out, with the mouse)",
+        Board::open_scopes,
+    ),
     letter(
         "I",
         Tabs::Every,
