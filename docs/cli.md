@@ -373,7 +373,8 @@ A board's **users** are the people who act on it or are assigned to its tasks: a
 whatever the case, kept for the project in the central brain (`projects/NAME.users`, beside its card; `central.users` for
 the central brain), so versions without users never read it. A name is a user when it is in the list. Making one is
 open to agents: `kb user add NAME`, and also the first `kb comment ID --as NAME`, `kb assign ID NAME` or
-`kb add --assign NAME` for a name that isn't a user yet, and **New user…** in the app's People menu.
+`kb add --assign NAME` for a name that isn't a user yet, and **New user…** in the app's People menu. The app's
+**Users…** dialog (People menu, or `H`) renames and deletes users with these same rules: see [users](tasks-and-tags.md#users).
 
 - `kb user` lists the users, one a line (`no users yet` otherwise). Open to everyone.
 - `kb user add NAME` makes NAME a user if it isn't. Open to everyone.

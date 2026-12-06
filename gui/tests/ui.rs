@@ -3486,6 +3486,47 @@ fn the_new_user_dialog_lists_the_users_and_makes_one_with_enter(cx: &mut gpui::T
 }
 
 #[gpui::test]
+fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_in(state.path());
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into(), "Bo".into()]).unwrap();
+        view.board.profile = Some(kanbrain_core::profile::Profile { name: "Ana".into() });
+        cx.notify();
+    });
+    cx.simulate_keystrokes("shift-h");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_some(), "H opens it");
+    assert!(cx.debug_bounds("user row 0").is_some() && cx.debug_bounds("user row 1").is_some(), "a row each");
+    assert!(cx.debug_bounds("user row 2").is_none());
+    // Delete on the profile's row is refused.
+    cx.simulate_keystrokes("x");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_some(), "still the list");
+    // Rename Bo.
+    cx.simulate_keystrokes("down r");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Rename user Bo").is_some());
+    assert!(cx.debug_bounds("users-rename-rule").is_some());
+    cx.simulate_keystrokes("C y enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_some(), "back on the list");
+    view.read_with(cx, |view, _| assert_eq!(view.board.user_names(), ["Ana", "Cy"]));
+    // Delete Cy by typing its name.
+    cx.simulate_keystrokes("x");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Delete user Cy").is_some());
+    assert!(cx.debug_bounds("users-delete-rule").is_some());
+    cx.simulate_keystrokes("C y enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.board.user_names(), ["Ana"]));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_none(), "esc closes it");
+}
+
+#[gpui::test]
 fn the_app_picks_up_a_profile_kb_set_while_it_is_open(cx: &mut gpui::TestAppContext) {
     use kanbrain_core::profile::Profile;
     let state = tempfile::tempdir().unwrap();

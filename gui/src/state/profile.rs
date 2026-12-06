@@ -3,7 +3,7 @@
 use super::{Board, Mode};
 use crate::text::editor::LineInput;
 use crate::text::event::{KeyCode, KeyEvent};
-use kanbrain_core::model::{one_name, same_name};
+use kanbrain_core::model::{counted, one_name, same_name};
 pub use kanbrain_core::profile::Profile;
 use kanbrain_core::{projects, users};
 
@@ -16,6 +16,8 @@ pub enum PersonRow {
     Profile,
     /// Open the dialog that makes a new user.
     NewUser,
+    /// Open the dialog that lists the users to rename or delete.
+    Users,
 }
 
 impl Board {
@@ -132,11 +134,12 @@ impl Board {
 
     /// Renames the person `old` to `new` in each brain, as `Brain::rename_person` does in one. Each brain is
     /// written under the locks the board holds for its inputs. Stops at the first that fails, saying which.
-    fn rename_person_everywhere(&mut self, old: &str, new: &str) -> anyhow::Result<()> {
+    fn rename_person_everywhere(&mut self, old: &str, new: &str) -> anyhow::Result<usize> {
+        let mut changed = 0;
         for src in 0..self.sources.len() {
-            self.brain_mut(src).rename_person(old, new)?;
+            changed += self.brain_mut(src).rename_person(old, new)?;
         }
-        Ok(())
+        Ok(changed)
     }
 
     /// Opens the dialog that makes a new user.
@@ -179,13 +182,13 @@ impl Board {
     }
 
     /// The extra rows of the People menu: with nothing searched, "Mine" (once there is a profile), the new user's
-    /// dialog and the profile's.
+    /// dialog, the users' and the profile's.
     pub fn person_rows(&self, picker: &super::Picker) -> Vec<PersonRow> {
         if !picker.is_empty() {
             return Vec::new();
         }
         let mine = self.profile.iter().map(|p| PersonRow::Mine(p.name.clone()));
-        mine.chain([PersonRow::NewUser, PersonRow::Profile]).collect()
+        mine.chain([PersonRow::NewUser, PersonRow::Users, PersonRow::Profile]).collect()
     }
 
     /// Runs a row of the People menu after the people: "Mine" filters by the profile's name alone.
@@ -197,6 +200,7 @@ impl Board {
             }
             Some(PersonRow::Profile) => self.open_profile(),
             Some(PersonRow::NewUser) => self.open_new_user(),
+            Some(PersonRow::Users) => self.open_users(),
             None => {}
         }
     }
@@ -212,4 +216,186 @@ pub(super) fn merge_users(names: impl IntoIterator<Item = String>) -> Vec<String
     }
     all.sort_by_key(|n| n.to_lowercase());
     all
+}
+
+/// The users' dialog: the board's users, to rename or delete, as `kb user rename` and `kb user delete` do.
+#[derive(Debug)]
+pub enum Users {
+    /// The list, with the user the keys act on.
+    List {
+        /// Index into [`Board::user_names`].
+        sel: usize,
+    },
+    /// The new name of `user` being typed.
+    Rename {
+        /// The user being renamed.
+        user: String,
+        /// The new name typed.
+        input: LineInput,
+    },
+    /// The name of `user` being typed to confirm deleting it.
+    Delete {
+        /// The user being deleted.
+        user: String,
+        /// What is typed.
+        input: LineInput,
+    },
+}
+
+impl Users {
+    /// The line being typed in, while a name is asked.
+    pub(super) fn input_mut(&mut self) -> Option<&mut LineInput> {
+        match self {
+            Self::List { .. } => None,
+            Self::Rename { input, .. } | Self::Delete { input, .. } => Some(input),
+        }
+    }
+}
+
+impl Board {
+    /// The board's users, sorted whatever the case: the rows of the users' dialog.
+    pub fn user_names(&self) -> Vec<String> {
+        merge_users(self.users())
+    }
+
+    /// Opens the users' dialog.
+    pub fn open_users(&mut self) {
+        self.mode = Mode::Users(Users::List { sel: 0 });
+    }
+
+    /// Opens the users' dialog on the user at row `sel`, from a click on it.
+    pub fn open_users_at(&mut self, sel: usize) {
+        self.mode = Mode::Users(Users::List { sel });
+    }
+
+    /// Whether `name` is the app's own profile, whatever the case.
+    fn is_me(&self, name: &str) -> bool {
+        self.profile.as_ref().is_some_and(|p| same_name(&p.name, name))
+    }
+
+    /// The users' dialog's keys. In the list: arrows move, `r` or `enter` renames, `x` or `d` deletes, `n` makes a new
+    /// user, `esc`, `q` or `H` close it. Asking a name: `enter` applies it, `esc` goes back to the list.
+    pub(super) fn key_users(&mut self, mut users: Users, key: KeyEvent) {
+        if let Users::List { sel } = users {
+            let names = self.user_names();
+            let last = names.len().saturating_sub(1);
+            let at = sel.min(last);
+            let chosen = names.get(at).cloned();
+            self.mode = Mode::Users(Users::List { sel: at });
+            match key.code {
+                KeyCode::Up => self.mode = Mode::Users(Users::List { sel: at.saturating_sub(1) }),
+                KeyCode::Down => self.mode = Mode::Users(Users::List { sel: (at + 1).min(last) }),
+                KeyCode::Char('r') | KeyCode::Enter => {
+                    if let Some(user) = chosen {
+                        let input = LineInput::new(&user);
+                        self.mode = Mode::Users(Users::Rename { user, input });
+                        self.select_all();
+                    }
+                }
+                KeyCode::Char('x' | 'd') => {
+                    if let Some(user) = chosen {
+                        self.ask_delete_user(user);
+                    }
+                }
+                KeyCode::Char('n') => self.open_new_user(),
+                KeyCode::Esc | KeyCode::Char('q' | 'H') => self.mode = Mode::Normal,
+                _ => {}
+            }
+            return;
+        }
+        match key.code {
+            KeyCode::Esc => users = Users::List { sel: self.position_of(&users) },
+            KeyCode::Enter => {
+                self.mode = Mode::Users(users);
+                return self.apply_users();
+            }
+            _ => {
+                if let Some(input) = users.input_mut() {
+                    input.on_key(key);
+                }
+            }
+        }
+        self.mode = Mode::Users(users);
+    }
+
+    /// The row of the user `asking` is about, in the list.
+    fn position_of(&self, asking: &Users) -> usize {
+        let (Users::Rename { user, .. } | Users::Delete { user, .. }) = asking else { return 0 };
+        self.user_names().iter().position(|n| same_name(n, user)).unwrap_or_default()
+    }
+
+    /// Asks the person to type `user`'s name to delete it, refusing for the app's own profile.
+    pub fn ask_delete_user(&mut self, user: String) {
+        if self.is_me(&user) {
+            return self.notify(format!("{user} is you, the app's profile: it can't be deleted from here"));
+        }
+        self.mode = Mode::Users(Users::Delete { user, input: LineInput::new("") });
+    }
+
+    /// Does what the dialog asks: renames the user to the name typed, or deletes it if its name was typed. It stays
+    /// open, saying why, when it can't; it goes back to the list when done.
+    pub fn apply_users(&mut self) {
+        let (renaming, user, typed) = match &self.mode {
+            Mode::Users(Users::Rename { user, input }) => (true, user.clone(), input.text().to_string()),
+            Mode::Users(Users::Delete { user, input }) => (false, user.clone(), input.text().to_string()),
+            _ => return,
+        };
+        let at = self.user_names().iter().position(|n| same_name(n, &user)).unwrap_or_default();
+        let done = if renaming { self.rename_user(&user, &typed) } else { self.delete_user(&user, &typed) };
+        match done {
+            Ok((new, said)) => {
+                let names = self.user_names();
+                let sel = match new {
+                    Some(new) => names.iter().position(|n| same_name(n, &new)).unwrap_or_default(),
+                    None => at.min(names.len().saturating_sub(1)),
+                };
+                self.mode = Mode::Users(Users::List { sel });
+                self.notify(said);
+            }
+            Err(why) => self.notify(why),
+        }
+    }
+
+    /// Renames the user `old` to `typed` in the lists, in every task, comment and activity entry of the board's brains
+    /// (each after a backup), and the profile with it if it was the app's own. Returns the name now, and what to say.
+    fn rename_user(&mut self, old: &str, typed: &str) -> Result<(Option<String>, String), String> {
+        let lists: Vec<String> =
+            self.user_lists().into_iter().filter(|list| users::has(&self.central, list, old)).collect();
+        let mut new = typed.trim().to_string();
+        for list in &lists {
+            new = users::check_rename(&self.central, list, old, &new).map_err(|e| format!("{e:#}"))?;
+        }
+        if lists.is_empty() {
+            return Err(format!("{old} isn't a user of this board any more"));
+        }
+        // Another list of the board may have the name, which check_rename only sees in the lists of `old`.
+        if !same_name(old, &new) && self.users().iter().any(|n| same_name(n, &new)) {
+            return Err(format!("{new} is a user of this board already: pick another"));
+        }
+        let changed = self.rename_person_everywhere(old, &new).map_err(|e| format!("{e:#}"))?;
+        for list in &lists {
+            users::replace(&self.central, list, old, &new).map_err(|e| format!("{e:#}"))?;
+        }
+        if self.is_me(old) {
+            self.profile = Some(Profile { name: new.clone() });
+        }
+        let said = format!("renamed {old} to {new} in {}", counted(changed, "entry", "entries"));
+        Ok((Some(new), said))
+    }
+
+    /// Takes the user `name` out of the lists, if `typed` is its name: only the entry goes, what names them stays.
+    fn delete_user(&mut self, name: &str, typed: &str) -> Result<(Option<String>, String), String> {
+        if self.is_me(name) {
+            return Err(format!("{name} is you, the app's profile: it can't be deleted from here"));
+        }
+        if typed.trim() != name {
+            return Err(format!("type {name} to confirm: nothing changed"));
+        }
+        for list in self.user_lists() {
+            if users::has(&self.central, &list, name) {
+                users::delete(&self.central, &list, name).map_err(|e| format!("{e:#}"))?;
+            }
+        }
+        Ok((None, format!("deleted the user {name}: what names them is as it was")))
+    }
 }

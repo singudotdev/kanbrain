@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The app's People menu has **Users…** (and the `H` key): a dialog listing the board's users, to rename each (every task,
+  comment and activity naming them is rewritten after a backup, and the app's profile follows) or delete it after typing
+  its name (only the list entry goes), with the CLI's rules; the app's own profile can't be deleted there.
+
 ## [0.9.11] - 2026-12-06
 
 ### Fixed

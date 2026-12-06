@@ -39,7 +39,7 @@ pub use mode::{
     AddProject, CommentPicker, Confirm, Edit, Field, Form, FormTarget, LinkPicker, Manage, Mode, Pending, Picker,
     PickerKey, ProjectOption, QuickAdd, Target, Tell, Telling, WhereFor, WherePicker,
 };
-pub use profile::{PersonRow, Profile};
+pub use profile::{PersonRow, Profile, Users};
 pub use shown::Shown;
 pub use sources::{Key, Scope, Source};
 

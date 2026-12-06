@@ -102,6 +102,7 @@ impl Board {
             // `enter` tells the agent, `ctrl+enter` just saves; `esc` goes back to what was saving.
             Mode::Profile(input) => self.key_profile(input, key),
             Mode::NewUser(input) => self.key_new_user(input, key),
+            Mode::Users(users) => self.key_users(users, key),
             Mode::Tell(mut tell) => match key.code {
                 KeyCode::Esc => self.mode = tell.pending.into_mode(),
                 KeyCode::Enter => self.answer_tell(*tell, key.modifiers.contains(KeyModifiers::CONTROL)),
@@ -597,6 +598,7 @@ impl Board {
             Mode::Edit(edit) => Some(Typing::Text(&mut edit.editor)),
             Mode::Tell(tell) => Some(Typing::Line(&mut tell.note)),
             Mode::Profile(input) | Mode::NewUser(input) => Some(Typing::Line(input)),
+            Mode::Users(users) => users.input_mut().map(Typing::Line),
             Mode::Normal | Mode::Confirm(_) | Mode::ManageProject(_) | Mode::Menu(_) | Mode::Comments(_) => None,
         }
     }

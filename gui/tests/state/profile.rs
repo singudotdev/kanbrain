@@ -191,9 +191,12 @@ fn the_dialog_starts_from_the_name_now_and_opens_from_the_palette_key() {
 fn the_people_menu_has_mine_once_there_is_a_profile_and_the_profile_row_always() {
     let mut f = fixture();
     let picker = Picker::default();
-    assert_eq!(f.board.person_rows(&picker), [PersonRow::NewUser, PersonRow::Profile]);
+    assert_eq!(f.board.person_rows(&picker), [PersonRow::NewUser, PersonRow::Users, PersonRow::Profile]);
     enter(&mut f, "Cy");
-    assert_eq!(f.board.person_rows(&picker), [PersonRow::Mine("Cy".into()), PersonRow::NewUser, PersonRow::Profile]);
+    assert_eq!(
+        f.board.person_rows(&picker),
+        [PersonRow::Mine("Cy".into()), PersonRow::NewUser, PersonRow::Users, PersonRow::Profile]
+    );
     let searched = Picker::named("a");
     assert!(f.board.person_rows(&searched).is_empty(), "not while searching people");
 }
@@ -213,16 +216,20 @@ fn mine_filters_by_the_profile_alone_and_profile_opens_its_dialog() {
     f.press(KeyCode::Esc);
     f.board.open_people();
     f.board.choose_person(people + 2);
-    assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"));
+    assert!(matches!(&f.board.mode, Mode::Users(Users::List { sel: 0 })), "{:?}", f.board.mode);
+    f.press(KeyCode::Esc);
     f.board.open_people();
     f.board.choose_person(people + 3);
+    assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"));
+    f.board.open_people();
+    f.board.choose_person(people + 4);
     assert!(matches!(f.board.mode, Mode::People(_)), "no row there");
 }
 
 #[test]
 fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     let mut f = fixture();
-    // Everyone, then Ana, Bo (from a comment), Cy (the profile) and Dan, users all: five rows before the three after them.
+    // Everyone, then Ana, Bo (from a comment), Cy (the profile) and Dan, users all: five rows before the four after them.
     f.board.brain_mut(0).assign(2, &["Dan".into()]).unwrap();
     enter(&mut f, "Cy");
     f.board.open_people();
@@ -237,7 +244,14 @@ fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
         f.press(KeyCode::Down);
     }
     f.press(KeyCode::Enter);
-    assert!(matches!(f.board.mode, Mode::NewUser(_)), "New user is the row before it");
+    assert!(matches!(f.board.mode, Mode::NewUser(_)), "New user is the row 7th row down");
+    f.press(KeyCode::Esc);
+    f.board.open_people();
+    for _ in 0..7 {
+        f.press(KeyCode::Down);
+    }
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::Users(_)), "Users is the row before Profile");
     f.press(KeyCode::Esc);
     f.board.open_people();
     let people = f.board.people_candidates(&Picker::default()).len();
@@ -368,4 +382,205 @@ fn a_new_user_is_offered_by_the_people_filter_and_the_forms_list_before_anything
     f.type_text("q");
     let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
     assert!(f.board.form_people(form).1.is_empty(), "filtered by what's typed");
+}
+
+/// Opens the users' dialog with its key.
+fn users_dialog(f: &mut Fixture) {
+    f.press(KeyCode::Char('H'));
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })), "H opens it");
+}
+
+#[test]
+fn the_users_dialog_lists_the_users_and_the_arrows_move_within_them() {
+    let mut f = fixture();
+    f.board.brain_mut(0).assign(2, &["cy".into()]).unwrap();
+    users_dialog(&mut f);
+    assert_eq!(f.board.user_names(), ["Ana", "Bo", "cy"]);
+    f.press(KeyCode::Up);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })), "not above the first");
+    for _ in 0..5 {
+        f.press(KeyCode::Down);
+    }
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 2 })), "not below the last");
+    f.press(KeyCode::Up);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })));
+    f.press(KeyCode::Char('z'));
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })), "other keys do nothing");
+    for close in [KeyCode::Esc, KeyCode::Char('q'), KeyCode::Char('H')] {
+        f.press(close);
+        assert!(matches!(f.board.mode, Mode::Normal), "{close:?} closes it");
+        users_dialog(&mut f);
+    }
+    f.press(KeyCode::Char('n'));
+    assert!(matches!(f.board.mode, Mode::NewUser(_)), "n makes a new user");
+}
+
+#[test]
+fn renaming_rewrites_the_references_and_keeps_the_profile_following() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('H'));
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Enter);
+    f.board.select_all();
+    f.type_text("Cy");
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })), "back on the list, on the new name");
+    assert_eq!(f.board.user_names(), ["Ana", "Cy"]);
+    assert_eq!(f.board.message(), Some("renamed Bo to Cy in 1 entry"));
+    assert_eq!(f.board.brain(0).task(2).unwrap().comments[0].by.as_deref(), Some("Cy"));
+    assert_eq!(users::list(&f.board.central, "central"), ["Ana", "Cy"], "on disk");
+    assert!(name(&f).is_none(), "no profile to follow");
+    // The profile follows its own rename.
+    enter(&mut f, "Dee");
+    f.press(KeyCode::Char('H'));
+    let at = f.board.user_names().iter().position(|n| n == "Dee").unwrap();
+    for _ in 0..at {
+        f.press(KeyCode::Down);
+    }
+    f.press(KeyCode::Char('r'));
+    f.board.select_all();
+    f.type_text("Eve");
+    f.press(KeyCode::Enter);
+    assert_eq!(name(&f), Some("Eve"), "the profile follows");
+    assert_eq!(f.board.user_names(), ["Ana", "Cy", "Eve"]);
+}
+
+#[test]
+fn a_rename_to_a_user_or_no_name_is_refused_and_asking_goes_back_with_esc() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('H'));
+    f.press(KeyCode::Char('r'));
+    for bad in ["bo", "BO", "cy dee", ""] {
+        f.board.select_all();
+        f.type_text(bad);
+        f.press(KeyCode::Enter);
+        assert!(matches!(f.board.mode, Mode::Users(Users::Rename { .. })), "{bad}: stays, saying why");
+        assert!(f.board.message().is_some(), "{bad}");
+    }
+    assert_eq!(f.board.brain(0).task(1).unwrap().assigned, ["Ana"], "nothing rewritten");
+    f.press(KeyCode::Esc);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })), "back on the user");
+    // Its own name in another case is a rename.
+    f.press(KeyCode::Char('r'));
+    f.board.select_all();
+    f.type_text("ANA");
+    f.press(KeyCode::Enter);
+    assert_eq!(f.board.user_names(), ["ANA", "Bo"]);
+}
+
+#[test]
+fn a_rename_in_a_board_of_projects_is_checked_in_every_list_and_done_in_all() {
+    let (central, _code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    for list in ["shop", "blog"] {
+        users::add(central.path(), list, "Cy").unwrap();
+    }
+    users::add(central.path(), "central", "Dee").unwrap();
+    for src in 0..board.sources.len() {
+        board.brain_mut(src).assign(1, &["Cy".into()]).unwrap();
+    }
+    board.open_users();
+    assert_eq!(board.user_names(), ["Cy", "Dee"]);
+    press(&mut board, KeyCode::Char('r'));
+    board.select_all();
+    "dee".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
+    press(&mut board, KeyCode::Enter);
+    assert!(matches!(board.mode, Mode::Users(Users::Rename { .. })), "Dee is a user of another list");
+    assert_eq!(users::list(central.path(), "shop"), ["Cy"], "nothing changed");
+    assert_eq!(board.brain(2).task(1).unwrap().assigned, ["Cy"], "nothing rewritten");
+    board.select_all();
+    "Eve".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
+    press(&mut board, KeyCode::Enter);
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "{:?}", board.message());
+    for src in 0..board.sources.len() {
+        assert_eq!(board.brain(src).task(1).unwrap().assigned, ["Eve"], "brain {src}");
+    }
+    assert_eq!(users::list(central.path(), "shop"), ["Eve"]);
+    assert_eq!(users::list(central.path(), "blog"), ["Eve"]);
+    assert_eq!(users::list(central.path(), "central"), ["Dee", "Eve"], "assigning made Cy a user there too");
+}
+
+#[test]
+fn a_user_is_deleted_by_typing_its_name_and_only_the_entry_goes() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('H'));
+    f.press(KeyCode::Char('x'));
+    assert!(
+        matches!(&f.board.mode, Mode::Users(Users::Delete { user, input }) if user == "Ana" && input.text().is_empty())
+    );
+    for wrong in ["", "ana", "Bo", "Ana x"] {
+        f.board.select_all();
+        f.type_text(wrong);
+        f.press(KeyCode::Enter);
+        assert!(matches!(f.board.mode, Mode::Users(Users::Delete { .. })), "{wrong}: not confirmed");
+        assert_eq!(f.board.message(), Some("type Ana to confirm: nothing changed"));
+    }
+    assert_eq!(f.board.user_names(), ["Ana", "Bo"]);
+    f.press(KeyCode::Esc);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })), "esc goes back");
+    f.press(KeyCode::Char('d'));
+    f.type_text(" Ana ");
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })));
+    assert_eq!(f.board.message(), Some("deleted the user Ana: what names them is as it was"));
+    assert_eq!(f.board.user_names(), ["Bo"]);
+    assert_eq!(f.board.brain(0).task(1).unwrap().assigned, ["Ana"], "still assigned");
+    assert_eq!(users::list(&f.board.central, "central"), ["Bo"]);
+    // Last row: the selection stays on the list.
+    f.press(KeyCode::Char('x'));
+    f.type_text("Bo");
+    f.press(KeyCode::Enter);
+    assert_eq!(f.board.user_names().len(), 0);
+    f.press(KeyCode::Char('x'));
+    f.press(KeyCode::Char('r'));
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })), "nothing to act on");
+}
+
+#[test]
+fn the_deleted_user_row_leaves_the_selection_on_the_next_and_clamps_at_the_end() {
+    let mut f = fixture();
+    f.board.brain_mut(0).assign(2, &["Cy".into()]).unwrap();
+    f.press(KeyCode::Char('H'));
+    f.press(KeyCode::Down);
+    f.press(KeyCode::Char('x'));
+    f.type_text("Bo");
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 1 })), "Cy is now there");
+    f.press(KeyCode::Char('x'));
+    f.type_text("Cy");
+    f.press(KeyCode::Enter);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { sel: 0 })), "clamped");
+}
+
+#[test]
+fn the_app_cannot_delete_its_own_profile() {
+    let mut f = fixture();
+    enter(&mut f, "Cy");
+    f.press(KeyCode::Char('H'));
+    let at = f.board.user_names().iter().position(|n| n == "Cy").unwrap();
+    for _ in 0..at {
+        f.press(KeyCode::Down);
+    }
+    f.press(KeyCode::Char('x'));
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { .. })), "no confirmation is even asked");
+    assert!(f.board.message().unwrap().contains("is you"), "{:?}", f.board.message());
+    assert_eq!(f.board.user_names(), ["Ana", "Bo", "Cy"]);
+    // Nor by a confirmation typed before the profile was set to it.
+    f.board.mode = Mode::Users(Users::Delete { user: "cy".into(), input: crate::text::editor::LineInput::new("cy") });
+    f.press(KeyCode::Enter);
+    assert!(f.board.message().unwrap().contains("is you"));
+    assert_eq!(f.board.user_names(), ["Ana", "Bo", "Cy"]);
+}
+
+#[test]
+fn a_user_gone_meanwhile_cannot_be_renamed() {
+    let mut f = fixture();
+    f.press(KeyCode::Char('H'));
+    f.press(KeyCode::Char('r'));
+    users::delete(&f.board.central, "central", "Ana").unwrap();
+    f.type_text("x");
+    f.press(KeyCode::Enter);
+    assert!(f.board.message().unwrap().contains("Ana"), "{:?}", f.board.message());
+    assert!(matches!(f.board.mode, Mode::Users(Users::Rename { .. })));
 }

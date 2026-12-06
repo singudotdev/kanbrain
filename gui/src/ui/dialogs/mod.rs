@@ -55,6 +55,7 @@ pub fn draw(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brai
         Mode::Tell(tell) => tell::draw(board, tell, cx),
         Mode::Profile(input) => profile::draw(board, input, cx),
         Mode::NewUser(input) => profile::draw_new_user(board, input, cx),
+        Mode::Users(users) => profile::draw_users(board, users, cx),
         // The project dropdown hangs from its button in the top bar.
         // The menu is drawn at the click, over everything: see `menu::draw`.
         Mode::Normal
