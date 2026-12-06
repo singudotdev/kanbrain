@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.13] - 2026-12-06
+
 ### Added
 
 - The app's project filter shows each project or repository picked as a chip beside the **Project** button, with a ×
@@ -1085,7 +1087,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.12...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...HEAD
+[0.9.13]: https://github.com/singudotdev/kanbrain/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...v0.9.10
