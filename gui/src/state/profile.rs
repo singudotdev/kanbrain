@@ -1,8 +1,8 @@
 //! The app's profile: who its user is, made by the app and kept for this user, never switched to someone else.
 
-use super::{Board, Mode};
+use super::{Board, Mode, Picker};
 use crate::text::editor::LineInput;
-use crate::text::event::{KeyCode, KeyEvent};
+use crate::text::event::{KeyCode, KeyEvent, KeyModifiers};
 use kanbrain_core::model::{counted, one_name, same_name};
 pub use kanbrain_core::profile::Profile;
 use kanbrain_core::{projects, users};
@@ -221,10 +221,10 @@ pub(super) fn merge_users(names: impl IntoIterator<Item = String>) -> Vec<String
 /// The users' dialog: the board's users, to rename or delete, as `kb user rename` and `kb user delete` do.
 #[derive(Debug)]
 pub enum Users {
-    /// The list, with the user the keys act on.
+    /// The list, filtered by the search, with the user the keys act on.
     List {
-        /// Index into [`Board::user_names`].
-        sel: usize,
+        /// The search box and the highlighted row, an index into [`Board::user_rows`].
+        picker: Picker,
     },
     /// The new name of `user` being typed.
     Rename {
@@ -243,11 +243,11 @@ pub enum Users {
 }
 
 impl Users {
-    /// The line being typed in, while a name is asked.
-    pub(super) fn input_mut(&mut self) -> Option<&mut LineInput> {
+    /// The line being typed in: the search, or the name asked.
+    pub(super) fn input_mut(&mut self) -> &mut LineInput {
         match self {
-            Self::List { .. } => None,
-            Self::Rename { input, .. } | Self::Delete { input, .. } => Some(input),
+            Self::List { picker } => &mut picker.search,
+            Self::Rename { input, .. } | Self::Delete { input, .. } => input,
         }
     }
 }
@@ -258,14 +258,21 @@ impl Board {
         merge_users(self.users())
     }
 
-    /// Opens the users' dialog.
-    pub fn open_users(&mut self) {
-        self.mode = Mode::Users(Users::List { sel: 0 });
+    /// The users the search of the users' dialog shows, whatever the case.
+    pub fn user_rows(&self, picker: &Picker) -> Vec<String> {
+        self.user_names().into_iter().filter(|name| picker.matches(name)).collect()
     }
 
-    /// Opens the users' dialog on the user at row `sel`, from a click on it.
-    pub fn open_users_at(&mut self, sel: usize) {
-        self.mode = Mode::Users(Users::List { sel });
+    /// Opens the users' dialog, its search empty and ready to type in.
+    pub fn open_users(&mut self) {
+        self.mode = Mode::Users(Users::List { picker: Picker::default() });
+    }
+
+    /// Highlights the user at row `sel` of the users' dialog, from a click on it.
+    pub fn choose_user(&mut self, sel: usize) {
+        if let Mode::Users(Users::List { picker }) = &mut self.mode {
+            picker.sel = sel;
+        }
     }
 
     /// Whether `name` is the app's own profile, whatever the case.
@@ -273,49 +280,55 @@ impl Board {
         self.profile.as_ref().is_some_and(|p| same_name(&p.name, name))
     }
 
-    /// The users' dialog's keys. In the list: arrows move, `r` or `enter` renames, `x` or `d` deletes, `n` makes a new
-    /// user, `esc`, `q` or `H` close it. Asking a name: `enter` applies it, `esc` goes back to the list.
+    /// The users' dialog's keys. In the list, letters type in the search box that filters it: `↑` `↓` choose, `enter`
+    /// or `ctrl+r` renames, `ctrl+d` deletes, `ctrl+n` makes a new user, `esc` clears the search, then closes the
+    /// dialog. Asking a name: `enter` applies it, `esc` goes back to the list.
     pub(super) fn key_users(&mut self, mut users: Users, key: KeyEvent) {
-        if let Users::List { sel } = users {
-            let names = self.user_names();
-            let last = names.len().saturating_sub(1);
-            let at = sel.min(last);
-            let chosen = names.get(at).cloned();
-            self.mode = Mode::Users(Users::List { sel: at });
+        if let Users::List { mut picker } = users {
+            let names = self.user_rows(&picker);
+            picker.sel = picker.sel.min(names.len().saturating_sub(1));
+            let chosen = names.get(picker.sel).cloned();
+            self.mode = Mode::Users(Users::List { picker });
+            let Mode::Users(Users::List { picker }) = &mut self.mode else { return };
+            if key.modifiers.contains(KeyModifiers::CONTROL) {
+                match key.code {
+                    KeyCode::Char('r') => self.ask_rename_user(chosen),
+                    KeyCode::Char('d') => {
+                        if let Some(user) = chosen {
+                            self.ask_delete_user(user);
+                        }
+                    }
+                    KeyCode::Char('n') => self.open_new_user(),
+                    _ => {}
+                }
+                return;
+            }
             match key.code {
-                KeyCode::Up => self.mode = Mode::Users(Users::List { sel: at.saturating_sub(1) }),
-                KeyCode::Down => self.mode = Mode::Users(Users::List { sel: (at + 1).min(last) }),
-                KeyCode::Char('r') | KeyCode::Enter => {
-                    if let Some(user) = chosen {
-                        let input = LineInput::new(&user);
-                        self.mode = Mode::Users(Users::Rename { user, input });
-                        self.select_all();
-                    }
-                }
-                KeyCode::Char('x' | 'd') => {
-                    if let Some(user) = chosen {
-                        self.ask_delete_user(user);
-                    }
-                }
-                KeyCode::Char('n') => self.open_new_user(),
-                KeyCode::Esc | KeyCode::Char('q' | 'H') => self.mode = Mode::Normal,
-                _ => {}
+                KeyCode::Enter => self.ask_rename_user(chosen),
+                KeyCode::Esc if picker.search.is_empty() => self.mode = Mode::Normal,
+                KeyCode::Esc => *picker = Picker::default(),
+                _ => _ = picker.key(key, names.len()),
             }
             return;
         }
         match key.code {
-            KeyCode::Esc => users = Users::List { sel: self.position_of(&users) },
+            KeyCode::Esc => users = Users::List { picker: Picker::at(self.position_of(&users)) },
             KeyCode::Enter => {
                 self.mode = Mode::Users(users);
                 return self.apply_users();
             }
-            _ => {
-                if let Some(input) = users.input_mut() {
-                    input.on_key(key);
-                }
-            }
+            _ => _ = users.input_mut().on_key(key),
         }
         self.mode = Mode::Users(users);
+    }
+
+    /// Asks the new name of `user`, if there is one, its current name selected.
+    fn ask_rename_user(&mut self, user: Option<String>) {
+        if let Some(user) = user {
+            let input = LineInput::new(&user);
+            self.mode = Mode::Users(Users::Rename { user, input });
+            self.select_all();
+        }
     }
 
     /// The row of the user `asking` is about, in the list.
@@ -349,7 +362,7 @@ impl Board {
                     Some(new) => names.iter().position(|n| same_name(n, &new)).unwrap_or_default(),
                     None => at.min(names.len().saturating_sub(1)),
                 };
-                self.mode = Mode::Users(Users::List { sel });
+                self.mode = Mode::Users(Users::List { picker: Picker::at(sel) });
                 self.notify(said);
             }
             Err(why) => self.notify(why),

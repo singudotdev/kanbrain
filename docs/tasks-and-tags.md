@@ -321,10 +321,12 @@ and the notes and decisions.
 A board has an explicit list of **users**: the names that act on it or are assigned to its tasks, once each whatever the
 case. Anyone who can assign or comment makes one (`kb comment --as NAME`, `kb assign`, `kb add --assign`,
 `kb user add NAME`, or **New user…** in the app's People menu). Deleting and renaming users are for a person: in the
-app, **Users…** in the People menu (or the `H` key) opens a dialog listing the users, where `r` (or `enter`) renames the
+app, **Users…** in the People menu (or the `H` key) opens a dialog listing the users, with a search box at the top that has the keys
+from the start: type to filter them (whatever the case), `↑` `↓` choose, and `enter` (or `ctrl+r`) renames the
 highlighted one to a name that isn't a user, rewriting every task, comment and activity that names them in all the
-repositories of the project after a backup, and `x` deletes it after you type its name, taking only the entry off the
-list; `n` makes a new user. The app's own profile can be renamed there (it follows) but not deleted. In a terminal they
+repositories of the project after a backup, and `ctrl+d` deletes it after you type its name, taking only the entry off the
+list; `ctrl+n` makes a new user (letters type in the search box, so these are chords; the buttons work too). `esc` clears
+the search, then closes the dialog. The app's own profile can be renamed there (it follows) but not deleted. In a terminal they
 are `kb user rename` and `kb user delete`, with the same rules; an agent can do neither. The list, its file and those
 rules are in [`kb user`](cli.md#kb-user).
 
