@@ -135,3 +135,33 @@ fn names_are_offered_after_the_options_and_commands_that_take_them() {
     );
     assert!(powershell.contains("'--status --tag --assigned --since --json'"), "{powershell}");
 }
+
+#[test]
+fn names_include_the_boards_users_even_when_nothing_names_them() {
+    let central = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(Store::at(central.path()).unwrap()).unwrap();
+    let new = crate::brain::NewEntry { title: "one".into(), assigned: vec!["bo".into()], ..Default::default() };
+    brain.add(new).unwrap();
+    users::add(central.path(), projects::CENTRAL, "Zed").unwrap();
+    users::add(central.path(), projects::CENTRAL, "BO").unwrap();
+    let names = candidates(Candidates::Names, Store::at(central.path()).unwrap(), central.path()).unwrap();
+    assert_eq!(names, ["bo", "Zed"], "the users once each, the tasks' spelling first");
+}
+
+#[test]
+fn profile_and_user_are_completed_in_every_shell() {
+    assert!(COMMANDS.contains(&"profile") && COMMANDS.contains(&"user"));
+    let bash = script(Shell::Bash, "kb");
+    assert!(bash.contains("rename|delete) reply=$(kb complete names") && bash.contains("reply=\"add rename delete\""));
+    assert!(bash.contains("profile) reply=$(kb complete names"), "{bash}");
+    let fish = script(Shell::Fish, "kb");
+    assert!(fish.contains("_kb_using user;") && fish.contains("-a 'add rename delete'"), "{fish}");
+    assert!(fish.contains("contains -- (__kb_words)[2] rename delete"), "{fish}");
+    assert!(fish.contains("_kb_using profile'"), "{fish}");
+    let powershell = script(Shell::Powershell, "kb");
+    assert!(
+        powershell.contains("$cmd -eq 'user'") && powershell.contains("'add rename delete' -split"),
+        "{powershell}"
+    );
+    assert!(powershell.contains("$cmd -eq 'profile'"), "{powershell}");
+}

@@ -278,12 +278,12 @@ impl Board {
     }
 
     /// The people the dropdown offers, as [`tag_candidates`](Self::tag_candidates) offers tags: "everyone" first
-    /// (`None`), then those something the tab shows is assigned to, whose name contains every word of its search.
+    /// (`None`), then those something the tab shows is assigned to and the users of the scope's lists (who may have
+    /// nothing yet), whose name contains every word of its search.
     pub fn people_candidates(&self, picker: &Picker) -> Vec<Option<String>> {
-        let people = self
-            .all_people()
+        let assigned = self.all_people().into_iter().filter(|name| self.tab_uses(self.person_uses(name)));
+        let people = super::profile::merge_users(assigned.chain(self.scope_users()))
             .into_iter()
-            .filter(|name| self.tab_uses(self.person_uses(name)))
             .filter(|name| picker.matches(name));
         std::iter::once(None).filter(|_| picker.is_empty()).chain(people.map(Some)).collect()
     }

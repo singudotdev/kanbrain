@@ -189,7 +189,7 @@ fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brain
         .collect();
     let searching = matches!(board.mode, Mode::Search);
     // It gives up width first, down to SEARCH_MIN, so a narrower window keeps the bar on one line.
-    let search = widgets::text_field(TextBox::Search, &board.search, searching, "Search titles, or #tag", cx)
+    let search = widgets::text_field(TextBox::Search, &board.search, searching, "Search titles, #tag or @person", cx)
         .flex_1()
         .min_w(px(SEARCH_MIN))
         .max_w(px(SEARCH_MAX));
@@ -369,7 +369,7 @@ fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context
                         .items_center()
                         .gap_2()
                         .child(widgets::person_chip(format!("@{name}")))
-                        .child(widgets::dim_small(uses(board.person_uses(name))))
+                        .child(widgets::dim_small(person_uses(board.person_uses(name))))
                         .into_any_element(),
                     None => div().child("Everyone").into_any_element(),
                 },
@@ -402,6 +402,11 @@ fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context
         }
         .draw(&scroll.dropdown, follow, cx)
     }))
+}
+
+/// Where a person is assigned, or that nothing is yet (a user just made).
+fn person_uses(counts: [usize; kanbrain_core::model::Kind::ALL.len()]) -> String {
+    if counts.iter().all(|&n| n == 0) { "nothing assigned yet".to_string() } else { uses(counts) }
 }
 
 /// Where a tag is used: `2 tasks · 1 note`, so one that isn't on any card can be found.

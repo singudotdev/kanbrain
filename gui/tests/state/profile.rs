@@ -222,7 +222,7 @@ fn mine_filters_by_the_profile_alone_and_profile_opens_its_dialog() {
 #[test]
 fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     let mut f = fixture();
-    // Two assigned people and "everyone": three rows before the three after them.
+    // Everyone, then Ana, Bo (from a comment), Cy (the profile) and Dan, users all: five rows before the three after them.
     f.board.brain_mut(0).assign(2, &["Dan".into()]).unwrap();
     enter(&mut f, "Cy");
     f.board.open_people();
@@ -233,7 +233,7 @@ fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     assert!(matches!(&f.board.mode, Mode::Profile(input) if input.text() == "Cy"), "the Profile row is the last");
     f.press(KeyCode::Esc);
     f.board.open_people();
-    for _ in 0..4 {
+    for _ in 0..6 {
         f.press(KeyCode::Down);
     }
     f.press(KeyCode::Enter);
@@ -241,7 +241,7 @@ fn the_arrows_reach_the_rows_after_the_people_and_enter_runs_the_last() {
     f.press(KeyCode::Esc);
     f.board.open_people();
     let people = f.board.people_candidates(&Picker::default()).len();
-    assert_eq!(people, 3);
+    assert_eq!(people, 5);
     for _ in 0..people {
         f.press(KeyCode::Down);
     }
@@ -344,4 +344,28 @@ fn a_rename_that_cannot_keep_the_list_says_so_and_keeps_the_old_profile() {
     enter(&mut f, "Dee");
     assert_eq!(name(&f), Some("Cy"));
     assert!(matches!(f.board.mode, Mode::Profile(_)));
+}
+
+#[test]
+fn a_new_user_is_offered_by_the_people_filter_and_the_forms_list_before_anything_is_assigned() {
+    let mut f = Fixture::new(&["feature"]);
+    f.board.open_new_user();
+    f.type_text("Zed");
+    f.press(KeyCode::Enter);
+    let offered = f.board.people_candidates(&Picker::default());
+    assert_eq!(offered, [None, Some("Zed".to_string())], "a user with nothing assigned");
+    assert_eq!(f.board.person_uses("Zed"), [0, 0, 0]);
+    assert_eq!(f.board.people_candidates(&Picker::named("ze")), [Some("Zed".to_string())]);
+    f.board.switch_tab(Tab::Notes);
+    assert_eq!(f.board.people_candidates(&Picker::default()).len(), 2, "on any tab");
+    f.board.switch_tab(Tab::Board);
+    f.press(KeyCode::Char('n'));
+    f.type_text("x");
+    f.press(KeyCode::Tab);
+    f.press(KeyCode::Tab);
+    let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
+    assert_eq!(f.board.form_people(form).1, [("Zed".to_string(), 0)], "offered with no entries");
+    f.type_text("q");
+    let Mode::Form(form) = &f.board.mode else { panic!("the form is open") };
+    assert!(f.board.form_people(form).1.is_empty(), "filtered by what's typed");
 }

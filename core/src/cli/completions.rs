@@ -4,9 +4,11 @@
 use crate::brain::{Brain, Group};
 use crate::enums::named_enum;
 use crate::model::Status;
+use crate::model::same_name;
 use crate::period::Unit;
 use crate::projects;
 use crate::store::Store;
+use crate::users;
 use anyhow::Result;
 use std::path::Path;
 
@@ -49,6 +51,8 @@ const COMMANDS: &[&str] = &[
     "path",
     "update",
     "completions",
+    "profile",
+    "user",
 ];
 
 /// The commands whose first argument is an entry's id; `link`, `block` and `unblock` take more after it. `tag` is
@@ -81,7 +85,7 @@ named_enum! {
         Projects => "projects",
         /// Every tag in use in the brain.
         Tags => "tags",
-        /// Every person's name assigned to an entry or named in a comment of the brain.
+        /// Every person's name assigned to an entry or named in a comment of the brain, and every user of its board.
         Names => "names",
     }
 }
@@ -105,12 +109,27 @@ pub fn candidates(what: Candidates, store: Store, central: &Path) -> Result<Vec<
             names
         }
         Candidates::Tags => Brain::read_only(store)?.all_tags(),
-        Candidates::Names => Brain::read_only(store)?.all_names(),
+        Candidates::Names => {
+            // The board's users too: one made in the app or by `user add` is offered before anything names it.
+            let dir = store.dir().to_path_buf();
+            let mut names = Brain::read_only(store)?.all_names();
+            let listed = projects::project_of(&dir, central).map_or_default(|p| users::list(central, &p));
+            for user in listed {
+                if !names.iter().any(|n| same_name(n, &user)) {
+                    names.push(user);
+                }
+            }
+            names.sort_by_key(|n| n.to_lowercase());
+            names
+        }
     })
 }
 
 /// What `project` takes after it.
 const PROJECT: &str = "describe notes rename repo move remove";
+
+/// What `user` takes after it; `rename` and `delete` then take a user's name.
+const USER: &str = "add rename delete";
 
 /// The script for `shell`, completing `program`.
 pub fn script(shell: Shell, program: &str) -> String {
@@ -118,7 +137,7 @@ pub fn script(shell: Shell, program: &str) -> String {
     let (statuses, units, groups, shells) =
         (Status::names(" "), Unit::names(" "), Group::names(" "), Shell::names(" "));
     let function = format!("_{}", program.replace('-', "_"));
-    let project = PROJECT;
+    let (project, user) = (PROJECT, USER);
     let bash = bash_script(program);
     match shell {
         Shell::Bash => bash,
@@ -147,6 +166,9 @@ complete -c {program} -n '_{function}_using report' -l save
 complete -c {program} -n '_{function}_using report' -l group -x -a '{groups}'
 complete -c {program} -n '_{function}_using project; and test (count (_{function}_words)) -eq 1' -a '{project}'
 complete -c {program} -n '_{function}_using project' -l purge
+complete -c {program} -n '_{function}_using user; and test (count (_{function}_words)) -eq 1' -a '{user}'
+complete -c {program} -n '_{function}_using user; and test (count (_{function}_words)) -eq 2; and contains -- (_{function}_words)[2] rename delete' -a '({program} complete names (commandline -opc)[2..])'
+complete -c {program} -n '_{function}_using profile' -a '({program} complete names (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using init' -l all -d 'in every registered project'
 complete -c {program} -n '_{function}_using init' -l repo -x
 complete -c {program} -n '_{function}_using init' -l agent -x -a 'codex'
@@ -167,7 +189,7 @@ fn bash_script(program: &str) -> String {
     let (statuses, units, groups, shells) =
         (Status::names(" "), Unit::names(" "), Group::names(" "), Shell::names(" "));
     let function = format!("_{}", program.replace('-', "_"));
-    let project = PROJECT;
+    let (project, user) = (PROJECT, USER);
     format!(
         r#"{function}() {{
     local cur=${{COMP_WORDS[COMP_CWORD]}} prev=${{COMP_WORDS[COMP_CWORD-1]}}
@@ -218,6 +240,13 @@ fn bash_script(program: &str) -> String {
                 search) reply="--status --tag --assigned --since --json" ;;
                 report) reply="{units} --group --tag --save" ;;
                 project) reply="{project}" ;;
+                user)
+                    case $prev in
+                        rename|delete) reply=$({program} complete names "${{words[@]}}") ;;
+                        user) reply="{user}" ;;
+                    esac
+                    ;;
+                profile) reply=$({program} complete names "${{words[@]}}") ;;
                 init) reply="--all --repo --agent" ;;
                 deinit) reply="--purge" ;;
                 completions) reply="{shells}" ;;
@@ -235,7 +264,7 @@ complete -F {function} {program}
 /// PowerShell's script, which goes as bash's does. Where it offers nothing (`search`'s words, a prefix nothing has),
 /// PowerShell offers file names instead, which is left as it is: no match can stand for none.
 fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): (&str, &str, &str, &str)) -> String {
-    let (by_id, project) = (BY_ID.replace(' ', "', '"), PROJECT);
+    let (by_id, project, user) = (BY_ID.replace(' ', "', '"), PROJECT, USER);
     format!(
         r#"Register-ArgumentCompleter -Native -CommandName {program}, {program}.exe -ScriptBlock {{
     param($word, $ast, $cursor)
@@ -283,6 +312,11 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
     elseif ($cmd -eq 'search') {{ '--status --tag --assigned --since --json' -split ' ' }}
     elseif ($cmd -eq 'report') {{ '{units} --group --tag --save' -split ' ' }}
     elseif ($cmd -eq 'project') {{ '{project}' -split ' ' }}
+    elseif ($cmd -eq 'user') {{
+        if ($prev -in 'rename', 'delete') {{ & {program} complete names @words 2>$null }}
+        elseif ($prev -eq 'user') {{ '{user}' -split ' ' }}
+    }}
+    elseif ($cmd -eq 'profile') {{ & {program} complete names @words 2>$null }}
     elseif ($cmd -eq 'init') {{ '--all --repo --agent' -split ' ' }}
     elseif ($cmd -eq 'deinit') {{ '--purge' }}
     elseif ($cmd -eq 'completions') {{ '{shells}' -split ' ' }}

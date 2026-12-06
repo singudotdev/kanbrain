@@ -567,19 +567,27 @@ fn the_form_suggests_the_people_of_its_own_kind_containing_the_name_typed() {
             .map(|&(p, n)| (if p == "Ana" { first_typed.clone() } else { p.to_string() }, n))
             .collect::<Vec<_>>()
     };
-    assert_eq!(offered(&f), owned(&[("Ana", 2), ("bo", 1)]), "a task's, with how many tasks");
+    assert_eq!(
+        offered(&f),
+        owned(&[("Ana", 2), ("bo", 1), ("carl", 0)]),
+        "a task's, with how many tasks, and the user nothing is"
+    );
     f.press(KeyCode::Tab);
     f.press(KeyCode::Tab);
     f.type_text("@A");
-    assert_eq!(offered(&f), owned(&[("Ana", 2)]), "without @, whatever the case");
+    assert_eq!(offered(&f), owned(&[("Ana", 2), ("carl", 0)]), "without @, whatever the case");
     f.type_text("na, ");
     assert_eq!(held(&f).0, "Ana", "a comma turns the name into a chip");
-    assert_eq!(offered(&f), owned(&[("bo", 1)]), "which isn't offered again");
+    assert_eq!(offered(&f), owned(&[("bo", 1), ("carl", 0)]), "which isn't offered again");
     f.press(KeyCode::Esc);
     f.board.switch_tab(Tab::Notes);
     f.press(KeyCode::Char('n'));
     let Mode::Form(form) = &f.board.mode else { panic!("n opens a note's form") };
-    assert_eq!(f.board.form_people(form), (EntryKind::Note, owned(&[("carl", 1)])), "a note's form offers a note's");
+    assert_eq!(
+        f.board.form_people(form),
+        (EntryKind::Note, owned(&[("Ana", 0), ("bo", 0), ("carl", 1)])),
+        "a note's form offers a note's counts, and the users with none"
+    );
 }
 
 #[test]

@@ -282,7 +282,7 @@ pub struct Board {
     /// Which columns are minimized, by `COLUMNS` index: drawn as a narrow strip on the kanban board and as their
     /// header alone in the list, their tasks out of the way of the keys too. Remembered per user (see `remembered`).
     pub collapsed: [bool; COLUMNS.len()],
-    /// Who the app's user is, once they made their profile: the comment editor's "as" box starts with the name and the
+    /// Who the app's user is, once they made their profile: the comment editor shows who it is from, read-only, and the
     /// People filter's "Mine" shows theirs. Remembered per user (see `remembered`), not in any brain.
     pub profile: Option<Profile>,
     /// The report tab's period, grouping and tag filter.

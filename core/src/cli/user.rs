@@ -6,7 +6,8 @@
 //! On the same account nothing can fully tell a person from an agent that fakes a terminal: this stops mistakes and the
 //! usual agent flow, not a determined one.
 
-use crate::model::{counted, same_name};
+use crate::api::ApiError;
+use crate::model::{counted, one_name, same_name};
 use crate::projects::{self, CENTRAL};
 use crate::{profile, users};
 use anyhow::{Context, Result, bail};
@@ -118,7 +119,7 @@ pub fn run(
             })
         }
         UserCommand::Add(name) => {
-            let name = crate::model::one_name(name).ok_or_else(|| crate::api::ApiError::BadName(name.clone()))?;
+            let name = one_name(name).ok_or_else(|| ApiError::BadName(name.clone()))?;
             Ok(if users::add(central, project, &name)? {
                 format!("{name} is now a user")
             } else {
@@ -128,7 +129,7 @@ pub fn run(
         UserCommand::Delete(name) => {
             need_terminal(console, "user delete")?;
             if !users::has(central, project, name) {
-                return Err(crate::api::ApiError::NoUser(name.clone()).into());
+                return Err(ApiError::NoUser(name.clone()).into());
             }
             confirm(
                 console,

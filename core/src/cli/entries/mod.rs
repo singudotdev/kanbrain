@@ -14,7 +14,7 @@ use crate::api::SearchFilter;
 use crate::api::text::line;
 use crate::brain::{Brain, NewEntry};
 use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_names, parse_tags};
-use crate::store;
+use crate::{projects, store};
 use anyhow::{Context, Result, bail};
 use args::{
     archive_command, assign_args, await_command, block_args, comment_args, docs_links_args, first_id, id_and_text,
@@ -53,7 +53,7 @@ pub const USAGE: &str = "\
             documentation and link it, saved in this brain's settings; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
-            find entries by title, tags, description or comments (#tag: tags only), best match
+            find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), best match
             first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
             AGE (30d, 2w, 12h) or DATE (2026-11-01)
   start|park|done|todo ID [--no-evidence]
@@ -724,7 +724,12 @@ fn context_text(brain: &Brain) -> String {
         }
     }
     let usage = if brain.project.is_some() { "" } else { CONTEXT_USAGE };
-    format!("{}{usage}{older}", brain.context_markdown())
+    // The board's users when it has a list, as `kb user` prints them; else the names its entries already use.
+    let users = projects::central_dir().ok().and_then(|central| {
+        let project = projects::project_of(dir, &central)?;
+        crate::users::exists(&central, &project).then(|| crate::users::list(&central, &project))
+    });
+    format!("{}{usage}{older}", brain.context_markdown_with(users.as_deref()))
 }
 
 /// Says on stderr, so stdout stays the entry's line for scripts, that a command left an entry as it was, and what it was already.

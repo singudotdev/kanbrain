@@ -50,7 +50,7 @@ pub(super) fn links(
         .flex()
         .flex_col()
         .gap_3()
-        .child(text_field(TextBox::LinkSearch, &picker.rows.search, true, "Search titles, or #tag", cx))
+        .child(text_field(TextBox::LinkSearch, &picker.rows.search, true, "Search titles, #tag or @person", cx))
         .child(dim_small("Click an entry (or Enter) to link or unlink it. Links show on both entries."))
         .child(list_box(list));
     let buttons = vec![action("links-done", "Done", Kind::Primary, KeyCode::Esc, cx)];

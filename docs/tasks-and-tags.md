@@ -266,7 +266,7 @@ or **+ New decision** (`n`) creates one.
 
 ### Related entries
 
-**Link** (`r`) opens a picker of every other entry, filtered as you type (`#tag` matches tags only). The entries
+**Link** (`r`) opens a picker of every other entry, filtered as you type (`#tag` matches tags only, `@name` people). The entries
 already related are checked and listed first. Click one (or `enter`) to link or unlink it. Links go both ways: each
 entry shows the other under **Related**, whichever one you linked from. Agents link entries with
 `kb link` or `add --link`.
@@ -305,7 +305,7 @@ and the notes and decisions.
   `unassigned it from @bo`), whoever makes it: `kb` or the app.
 - In the kanban app, the edit and new forms have a **People** field after the tags: each person is a round chip with ×
   to take it off, and typing a name adds it with a comma or space. While it has the keys, the people already assigned
-  something of the entry's kind in that brain drop down, filtered by what's typed (whatever the case); `↓` `↑` move,
+  something of the entry's kind in that brain, and the board's [users](#users) (new ones with no entries, `0 tasks`), drop down, filtered by what's typed (whatever the case); `↓` `↑` move,
   `enter` or a click picks one. Saving assigns and unassigns to match.
 - A comment can speak for a person: `kb comment ID --as NAME TEXT` writes `as NAME` in its heading, shown as `as NAME`
   above the comment (the kind of author, you or an agent, stays). A name here is a single word. The kanban app never
@@ -379,7 +379,7 @@ of the window:
 | **project** | **Project ▾** (`P`): all, or any of the central brain, projects and their repositories. Shared by every tab |
 | **text** | the search box (`/`): words in titles and tags |
 | **tags** | **Tags ▾** (`#`) next to it, or `#tag` typed in the search box |
-| **people** | **People ▾** (`@`) beside the tags, once something is [assigned](#people) to someone, or `@name` typed in the search box |
+| **people** | **People ▾** (`@`) beside the tags, or `@name` typed in the search box |
 
 The search box holds the tab's whole filter: words and `#tags`. **Tags ▾** is a dropdown with a search box of the
 tags of what the tab shows, in the shown project (task tags on the board and the report, note tags on Notes,
@@ -388,8 +388,8 @@ tag adds `#tag` to the search box, picking it again takes it out, and **All tags
 the words. It stays open, so several tags can be picked: an entry must have all of them. The tags picked show on the
 button too.
 
-**People ▾** works the same way for the people things are assigned to: picking one adds `@name` to the search box, and
-**Everyone** takes every `@name` out. Several people filter together (an entry must be assigned to all of them).
+**People ▾** works the same way for the board's [users](#users) and the people things are assigned to, each saying what it is assigned (`nothing assigned yet` for a new user): picking one adds `@name` to the search box, and
+**Everyone** takes every `@name` out. After the people it has **Mine**, **New user…** and **Profile…** (see [the profile](#the-profile)). Several people filter together (an entry must be assigned to all of them).
 
 So `login #backend #auth` in shop finds shop's entries with "login" in the title or tags, tagged both `backend` and
 `auth`. Each tab keeps its own search: filtering notes by `#stripe` leaves the board as it was, and coming back to
