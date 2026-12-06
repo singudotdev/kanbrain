@@ -10,11 +10,12 @@ per project repository. You can read them, edit them, grep them and version them
 ├── tags.md                        ← tag colors
 ├── last-id                        ← the highest id given so far
 ├── format                         ← the data format's version (a brain made before 0.4.0 gets it once migrated)
+├── settings                       ← the brain's settings, once one is set
 ├── projects.md                    ← the registered repositories, by project
 ├── projects/
-│   └── shop.md                    ← project shop's card, shared by its repositories (named after the project:
-│                                    a name other than its own slug adds a hash of itself, `acme-corp-1a2b3c4d.md`
-│                                    for Acme Corp, so names that slug alike don't share one)
+│   ├── shop.md                    ← project shop's card, shared by its repositories (named after the project:
+│   │                                a name other than its own slug adds a hash of itself, `acme-corp-1a2b3c4d.md`
+│   │                                for Acme Corp, so names that slug alike don't share one)
 │   └── shop.users                 ← project shop's users, named as its card (`central.users` for the central brain)
 └── reports/                       ← markdown report exports (never read back)
 
@@ -23,6 +24,7 @@ per project repository. You can read them, edit them, grep them and version them
 ├── tags.md
 ├── last-id
 ├── format
+├── settings                       ← once one is set
 ├── project.md                     ← which project it belongs to, and this repository's role in it
 └── reports/                       ← `kb report --save` run in the repository (committed with `.brain/` unless
                                      ignored)
@@ -46,12 +48,7 @@ with it (by an earlier kanbrain, or by hand) reads the same.
 A project's card, `projects/<name>.md` in the central brain, holds the application's horizontal context: what it is,
 its services and how they connect, the conventions they share. A name that isn't its own slug (`My_App`, `日記`) adds
 a hash of itself (`projects/my-app-1a2b3c4d.md`), so names that slug alike keep a card each; its `# name` title says
-whose it is. Every repository of the project shares it. The project's **users** are listed beside it, in
-`projects/<name>.users` (the card's name with `.users`; `central.users` for the central brain, a name no project can
-take), a separate file so that versions without users never read it (a line in the card would show in the description):
-a `# Users of shop` title, then `- name` lines, as typed, once each whatever the case. A name is a user when it is in the
-list; deleting one only takes its line out. Absent until a user is made (or `kb init --all` seeds it). Every repository
-of the project shares it:
+whose it is. Every repository of the project shares it:
 
 ```markdown
 # shop
@@ -72,8 +69,28 @@ what this one's role is among them (how to build or run it belongs in its `CLAUD
 The store: UI only; every piece of data comes from shop-api, nothing is kept but the local cart.
 ```
 
-All three can be edited by hand, from the kanban app, or with `kb project describe` / `project notes`. A
-registered folder that's gone is skipped, and a new repository can take its name.
+The registry, the cards and the project files can be edited by hand, from the kanban app, or with
+`kb project describe` / `project notes`. A registered folder that's gone is skipped, and a new repository can take its
+name.
+
+### Users
+
+A project's **users** (see [People](tasks-and-tags.md#people)) are listed beside its card, in `projects/<name>.users`
+(the card's file name with `.users`; `central.users` for the central brain, a name no project can take). It is a
+separate file so that versions without users never read it (a line in the card would show in the description). Every
+repository of the project shares it. A `# Users of shop` title, then one `- name` line per user, as typed and once each
+whatever the case; blank lines and any other line are ignored:
+
+```markdown
+# Users of shop
+
+- ana
+- Bo
+```
+
+A name is a user when it is in the list; deleting one only takes its line out, and the tasks keep the name. The file
+is absent until a user is made (`kb user add`, `--as`, `assign`, the app) or `kb init --all` makes it, once, from the
+names tasks and comments already use.
 
 ## Task files
 
@@ -198,7 +215,6 @@ The `- status:` line decides where the task stands; the history is only the reco
 | `- links:` to an entry that no longer exists (e.g. its file was deleted by hand) | removed |
 | `- blocked by:` a task that no longer exists (here, or in another repository that can be read) | removed, as links are |
 | `- links:` to another repository's entry that no longer exists (e.g. its file was deleted by hand) | removed. Only once that repository can be read: while its folder is missing (an unmounted disk, say) links to it are kept, and `show` and the app leave them out |
-| several tasks a person started in `doing` (e.g. from a sync) | the most recently started stays; the others are moved to `parked`, with a history line. Tasks an agent started stay |
 | missing `created` | the time of the first history line, or now |
 | other `- key:` lines, `- links:` words or `##` sections (e.g. written by a newer version, or by you) | kept and written back as they are; other sections move to the end of the file |
 | an `## Activity` item that doesn't read as one (another kind of change, a time that isn't one) | kept and written back as it is, after the others |
@@ -251,11 +267,13 @@ another is saved.
 
 ```
 archive-after: 30d
+docs-links: on
 ```
 
 | key | meaning |
 | --- | --- |
 | `archive-after` | an age in hours, days or weeks (`12h`, `30d`, `2w`): done tasks whose last change is older than that count as archived when read, nothing rewritten. Set with `kb archive --after`; without it, none are archived by their age |
+| `docs-links` | `on`: the agent section `kb init` writes also asks agents to base what they write on official documentation and link it. Set with `kb docs-links on`, taken out by `off`; without it, off |
 
 ## `tags.md`
 
@@ -271,6 +289,23 @@ Edit freely. Colors: red, orange, gold, …, or #rrggbb.
 ```
 
 New tags are added automatically. See [tag colors](tasks-and-tags.md#tag-colors).
+
+## What the kanban app remembers
+
+Apart from the brains, which are shared, the app keeps what is yours alone in a `kanbrain-app` folder of your state
+folder (`$XDG_STATE_HOME`, else `~/.local/state` on Linux; `~/Library/Application Support` on macOS; `%LOCALAPPDATA%`
+on Windows; an absolute `$KANBRAIN_STATE_DIR` replaces that folder, for tests). One small text file per value, each
+written through a temporary file renamed over the last:
+
+| file | holds |
+| --- | --- |
+| `profile` | who you are in the app: your name, as one name, on the first line (blank lines and what follows the name are ignored). No file, no profile: the app asks for one when it opens. `kb profile` prints it, and `kb profile NAME` sets it |
+| `drawer-width` | the details' width, in pixels, as a number; one that isn't finite and positive is ignored |
+| `collapsed-columns` | the minimized columns, one status name (`todo`, `doing`, `parked`, `done`) a line |
+
+```
+ana
+```
 
 ## Writes are atomic
 

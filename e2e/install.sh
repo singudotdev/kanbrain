@@ -5,7 +5,7 @@
 # - the download is checked against its checksum, and refused when that doesn't match;
 # - the installed `kb` runs, and `init --all` has brought a registered project's agent section up to date;
 # - `--uninstall` takes it out again; `--purge` deletes the central brain's files, kanbrain's locks and backups in
-#   the cache and what the app remembered, keeping files it didn't create though named like its own, through a linked data folder, and refusing
+#   the cache and what the app remembered (profile, width, columns), keeping files it didn't create though named like its own, through a linked data folder, and refusing
 #   the home folder however it's written and a relative KANBRAIN_DIR;
 # - the kanban app gets its launcher with the logo: an application menu entry and icon on Linux, an app bundle on
 #   macOS. `kb` stands in for the app, which takes the same commands, so GPUI needn't be built.
@@ -72,7 +72,7 @@ curl -fsS -o /dev/null "http://127.0.0.1:$port/$asset.sha256" || fail "the test 
 export HOME="$work/home" KANBRAIN_DIR="$work/home/central" SHELL=/bin/bash
 # The menu entry and icon then go under $HOME/.local/share, and what the app remembers under $HOME/.local/state,
 # where the checks below look, never the user's own.
-unset XDG_DATA_HOME XDG_STATE_HOME
+unset XDG_DATA_HOME XDG_STATE_HOME KANBRAIN_STATE_DIR
 export KANBRAIN_BASE_URL="http://127.0.0.1:$port"
 mkdir -p "$HOME/code/demo"
 
@@ -150,7 +150,8 @@ case "$(uname -s)" in
     Darwin) [ ! -e "$HOME/Applications/kanbrain.app" ] || fail "uninstall left the app bundle" ;;
 esac
 
-# --purge deletes the central brain's data, kanbrain's locks and backups in the cache and what the app remembered,
+# --purge deletes the central brain's data (entries, settings, registry, cards, users lists, reports), kanbrain's
+# locks and backups in the cache and what the app remembered (profile, details' width, columns),
 # and nothing else of any.
 case "$(uname -s)" in
     Darwin) cache="$HOME/Library/Caches/kanbrain" remembered="$HOME/Library/Application Support/kanbrain-app" ;;
@@ -158,6 +159,9 @@ case "$(uname -s)" in
 esac
 mkdir -p "$remembered"
 printf '520' >"$remembered/drawer-width"
+printf 'collapsed\n' >"$remembered/collapsed-columns"
+printf 'ana\n' >"$remembered/profile"
+: >"$remembered/.profile.tmp"
 mkdir -p "$cache/locks" "$cache/backups/0123456789abcdef/20261013T120000-format-1-to-2"
 : >"$cache/locks/0123456789abcdef.lock"
 [ -d "$KANBRAIN_DIR" ] || fail "the central brain wasn't there to purge"
@@ -175,6 +179,12 @@ printf 'my own format notes\n' >"$data/format"
 mkdir -p "$data/reports"
 printf '# Website redesign\n' >"$data/projects/website-redesign.md"
 printf '# Q3\n' >"$data/reports/q3.md"
+# What versions since added: a brain's settings and the users of a project, of the central brain and of one not registered.
+printf 'archive-after: 30d\ndocs-links: on\n' >"$data/settings"
+printf '# Users of demo\n\n- ana\n' >"$data/projects/demo.users"
+printf '# Users of central\n\n- ana\n' >"$data/projects/central.users"
+printf '# Users of stranger\n\n- bob\n' >"$data/projects/stranger.users"
+: >"$data/.settings.tmp"
 printf '# Time report · week 42\n' >"$data/reports/kanbrain-week.md"
 : >"$data/.0001-left-by-a-crash.md.4242-0.tmp"
 : >"$data/projects/.demo.md.4242-1.tmp"
@@ -195,12 +205,13 @@ fi
 [ -e "$data/0007-mine.md" ] || fail "a refused purge deleted something"
 sh "$repo/install.sh" --purge --yes >/dev/null || fail "purging failed"
 [ ! -e "$cache" ] || fail "purge left kanbrain's cache"
-[ ! -e "$remembered" ] || fail "purge left what the app remembered"
+[ ! -e "$remembered" ] || fail "purge left what the app remembered: $(ls -A "$remembered")"
 for gone in 0007-mine.md projects.md tags.md .0001-left-by-a-crash.md.4242-0.tmp projects/demo.md \
-    projects/.demo.md.4242-1.tmp reports/kanbrain-week.md; do
+    projects/.demo.md.4242-1.tmp reports/kanbrain-week.md settings projects/demo.users projects/central.users \
+    .settings.tmp; do
     [ ! -e "$data/$gone" ] || fail "purge kept kanbrain's $gone"
 done
-for kept in notes-of-mine.txt 2024-01-15.md 2024-01-15-meeting.md format projects/website-redesign.md reports/q3.md; do
+for kept in notes-of-mine.txt 2024-01-15.md 2024-01-15-meeting.md format projects/website-redesign.md reports/q3.md projects/stranger.users; do
     [ -e "$data/$kept" ] || fail "purge deleted $kept, which kanbrain didn't make"
 done
 grep -q "## Project memory: kanbrain" "$claude" || fail "purge touched the project"

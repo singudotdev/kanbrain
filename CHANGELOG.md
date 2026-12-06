@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-06
+
+### Fixed
+
+- The edit hook also keeps agents from editing the central brain's `settings` file by hand (they use `kb docs-links` and friends).
+- The app's People menu is always there, and offers the board's users, new ones with nothing assigned included
+  (`nothing assigned yet`); so does the People field of the edit and new forms (`0 tasks`). A user made with **New
+  user…** or `kb user add` used to show nowhere until it was assigned.
+- The search boxes say they take `@person`, as `kb search` does (`@name`, `--assigned`), and its help and the docs say so;
+  the hint is short (`Search, #tag, @person`) so a narrow window doesn't cut `@person` off.
+- `kb completions` completes `kb profile` and `kb user` (`add`, `rename`, `delete`, then a user's name) in every shell, and
+  offers the board's users with the names.
+- `kb context` names the board's users when it has a list (`Users of this board: ...`) instead of the names tasks and
+  comments use; a stale mention of the comment editor's "as" box is gone from the code's comments.
+- Uninstalling with `--purge` (`install.sh`, and `KANBRAIN_PURGE` in `install.ps1`) left behind what kanbrain began writing
+  after the lists were made: a brain's `settings` file, the projects' `NAME.users` lists, and the app's `profile` and
+  `collapsed-columns`; it deletes them now, still only by what each holds, and finds the app's folder in an absolute
+  `KANBRAIN_STATE_DIR` too. The docs (data format, getting started, agents, development) are corrected to match the code:
+  the `.users`, profile and `settings` formats, and the claim that a person can have only one task in doing.
+
 ## [0.9.10] - 2026-12-05
 
 ### Added
@@ -1041,7 +1061,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...HEAD
+[0.9.11]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/singudotdev/kanbrain/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/singudotdev/kanbrain/compare/v0.9.7...v0.9.8

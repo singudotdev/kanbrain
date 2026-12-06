@@ -12,7 +12,7 @@
 #   --uninstall        remove the app(s) (your tasks are kept)
 #   --purge            remove the app(s) AND your central brain's data: entries, tags.md, the project registry
 #                      and cards, exported reports, kanbrain's cache: write locks, backups taken before
-#                      migrations, and what the kanban app remembers (the details' width) (asks for confirmation;
+#                      migrations, and what the kanban app remembers (profile, details' width, minimized columns) (asks for confirmation;
 #                      add --yes to skip it). Projects' own .brain/ folders are kept.
 #
 # kanbrain is installed and used per user: this script refuses to run as root/sudo and only
@@ -136,8 +136,12 @@ data_dir() {
     fi
 }
 
-# The kanban app's folder of what it remembers for whoever runs it (the details' width), as the app finds it.
+# The kanban app's folder of what it remembers for whoever runs it (the profile, the details' width, the minimized
+# columns), as the app finds it: in an absolute `$KANBRAIN_STATE_DIR` when set.
 remembered_dir() {
+    case "${KANBRAIN_STATE_DIR:-}" in
+        /*) printf '%s\n' "$KANBRAIN_STATE_DIR/kanbrain-app"; return ;;
+    esac
     if [ "$(uname -s)" = Darwin ]; then
         printf '%s\n' "$HOME/Library/Application Support/kanbrain-app"
     else
@@ -162,21 +166,30 @@ cache_dir() {
 # Whether file $2 in the central brain $1 is one kanbrain made, by its name and what it holds, so a purge of a data
 # folder shared with other notes (an Obsidian vault, say) never takes theirs: an entry carries `- id: N` matching
 # its name (`2024-01-15.md` doesn't), tags.md and projects.md their headers, last-id and format a number, a card
-# the name of a registered project, a report its header; leftover temp files are `.NAME.PID-N.tmp`.
+# the name of a registered project, a project's users list (`projects/NAME.users`) its header naming a registered
+# project or `central`, settings only `key: value` lines, a report its header; leftover temp files are
+# `.NAME.PID-N.tmp` (`.NAME.tmp` before 0.4.0).
 is_owned() {
     name=${2##*/}
     case "$name" in
         .*.[0-9]*-[0-9]*.tmp) return 0 ;;
     esac
     case "$2" in
+        "$1/projects/"*.users)
+            owner=$(sed -n '1s/^# Users of //p' "$2")
+            [ "$owner" = "$(basename "$name" .users)" ] && { [ "$owner" = central ] || registered "$1" "$owner"; }
+            ;;
         "$1/projects/"*.md) registered "$1" "$(sed -n '1s/^# //p' "$2")" ;;
         "$1/reports/"*.md) head -n 1 "$2" | grep -q '^# Time report · ' ;;
         *)
             case "$name" in
                 [0-9][0-9][0-9][0-9]*-*.md) grep -qx -- "- id: $(printf '%s\n' "${name%%-*}" | sed 's/^0*\(.\)/\1/')" "$2" ;;
+                .*.md.tmp | .*.users.tmp) return 0 ;;
                 tags.md) head -n 1 "$2" | grep -qx '# Tag colors' ;;
                 projects.md) head -n 1 "$2" | grep -qx '# Projects' ;;
                 last-id | format) grep -qx '[0-9][0-9]*' "$2" ;;
+                settings) ! grep -q -v -e '^[[:space:]]*$' -e '^[A-Za-z][A-Za-z0-9-]*:' "$2" ;;
+                .last-id.tmp | .format.tmp | .settings.tmp) return 0 ;;
                 *) return 1 ;;
             esac
             ;;
@@ -287,10 +300,10 @@ if [ "$UNINSTALL" = 1 ]; then
             say "deleted kanbrain's locks and backups; kept $cache because it contains other files"
         fi
     fi
-    # Only what the app writes there.
+    # Only what the app writes there: the profile, the details' width and the minimized columns.
     remembered=$(remembered_dir)
     if [ "$PURGE" = 1 ] && [ -d "$remembered" ]; then
-        rm -f -- "$remembered/drawer-width" "$remembered/.drawer-width.tmp"
+        for f in profile drawer-width collapsed-columns; do rm -f -- "$remembered/$f" "$remembered/.$f.tmp"; done
         if rmdir "$remembered" 2>/dev/null; then
             say "removed $remembered"
         else

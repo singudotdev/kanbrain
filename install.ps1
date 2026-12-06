@@ -6,7 +6,7 @@
 #   $env:KANBRAIN_APP         = "gui"         # cli (default): the command line `kb`; gui: the kanban app
 #                                           # `kanbrain`; both. Both use the same tasks.
 #                                           # With UNINSTALL/PURGE the default is both.
-#   $env:KANBRAIN_VERSION     = "v0.9.10"      # default: latest
+#   $env:KANBRAIN_VERSION     = "v0.9.11"      # default: latest
 #   $env:KANBRAIN_INSTALL_DIR = "D:\tools"    # default: %LOCALAPPDATA%\Programs\kanbrain
 #   $env:KANBRAIN_UNINSTALL   = "1"           # remove the app(s) (your tasks are kept)
 #   $env:KANBRAIN_PURGE       = "1"           # remove the app(s) AND your central brain's data: entries, tags.md,
@@ -91,11 +91,18 @@ function Install-Kanbrain {
     # Whether $file, in the central brain whose full path is $data, is one kanbrain made, by its name and what it holds
     # (as install.sh's is_owned), so a purge of a data folder shared with other notes never takes theirs: an entry
     # carries `- id: N` matching its name (2024-01-15.md doesn't), tags.md and projects.md their headers, last-id and
-    # format a number, a card the name of a registered project, a report its header; temp files are .NAME.PID-N.tmp.
+    # format a number, a card the name of a registered project, a project's users list (NAME.users) its header naming a
+    # registered project or central, settings only key: value lines, a report its header; temp files are .NAME.PID-N.tmp
+    # (.NAME.tmp before 0.4.0).
     function Test-Owned($data, $file) {
         $name = $file.Name
         if ($name -match '^\..*\.\d+-\d+\.tmp$') { return $true }
+        if ($name -match '^\..*\.(md|users)\.tmp$' -or $name -in '.last-id.tmp', '.format.tmp', '.settings.tmp') { return $true }
         $first = Get-Content -LiteralPath $file.FullName -TotalCount 1 -Encoding UTF8 -ErrorAction SilentlyContinue
+        if ($file.DirectoryName -eq (Join-Path $data 'projects') -and $name -match '^(.+)\.users$') {
+            $owner = $Matches[1]
+            return [bool](($first -ceq "# Users of $owner") -and (($owner -eq 'central') -or (Test-Registered $data $owner)))
+        }
         if ($file.DirectoryName -eq (Join-Path $data 'projects')) {
             return [bool](($first -match '^# (.+)$') -and (Test-Registered $data $Matches[1]))
         }
@@ -106,6 +113,9 @@ function Install-Kanbrain {
             $id = $Matches[1].TrimStart('0')
             if (-not $id) { $id = '0' }
             return [bool](Select-String -LiteralPath $file.FullName -Pattern "^- id: $id$" -Encoding UTF8 -Quiet)
+        }
+        if ($name -eq 'settings') {
+            return -not (Get-Content -LiteralPath $file.FullName -Encoding UTF8 | Where-Object { $_.Trim() -and $_ -notmatch '^[A-Za-z][A-Za-z0-9-]*:' })
         }
         if ($name -eq 'tags.md') { return $first -eq '# Tag colors' }
         if ($name -eq 'projects.md') { return $first -eq '# Projects' }
@@ -222,11 +232,13 @@ function Install-Kanbrain {
             if (-not (Get-ChildItem -LiteralPath $cache -Force)) { Remove-Item -LiteralPath $cache -Force; Say "removed $cache" }
             else { Say "deleted kanbrain's locks and backups; kept $cache because it contains other files" }
         }
-        # The kanban app's folder of what it remembers for whoever runs it (the details' width), as the app finds it:
+        # The kanban app's folder of what it remembers for whoever runs it (the profile, the details' width, the minimized
+        # columns), as the app finds it (in an absolute $env:KANBRAIN_STATE_DIR when set):
         # only what it writes there goes.
-        $remembered = Join-Path $env:LOCALAPPDATA 'kanbrain-app'
+        $stateRoot = if ($env:KANBRAIN_STATE_DIR -match '^([A-Za-z]:[\\/]|[\\/]{2})') { $env:KANBRAIN_STATE_DIR } else { $env:LOCALAPPDATA }
+        $remembered = Join-Path $stateRoot 'kanbrain-app'
         if ($purge -and (Test-Path -LiteralPath $remembered -PathType Container)) {
-            foreach ($file in 'drawer-width', '.drawer-width.tmp') {
+            foreach ($file in 'profile', 'drawer-width', 'collapsed-columns', '.profile.tmp', '.drawer-width.tmp', '.collapsed-columns.tmp') {
                 $path = Join-Path $remembered $file
                 if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
             }

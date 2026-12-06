@@ -25,13 +25,19 @@ impl Brain {
     /// Active tasks by status, the latest done, then decisions and notes, newest first, each as
     /// `- #id title #tag`.
     pub fn context_markdown(&self) -> String {
+        self.context_markdown_with(None)
+    }
+
+    /// [`context_markdown`](Self::context_markdown) naming `users`, the board's list, as the people to spell names
+    /// after when there is one; `None` names those the entries already use.
+    pub fn context_markdown_with(&self, users: Option<&[String]>) -> String {
         let mut out = String::new();
-        infallible(self.write_context(&mut out));
+        infallible(self.write_context(&mut out, users));
         out
     }
 
     /// Writes the context into `out`.
-    fn write_context(&self, out: &mut String) -> std::fmt::Result {
+    fn write_context(&self, out: &mut String, users: Option<&[String]>) -> std::fmt::Result {
         let scope = self.store.project().map_or_else(|| "central brain".to_string(), |p| format!("project {p}"));
         writeln!(out, "# kanbrain · {scope}\n")?;
         if let Some(project) = &self.project {
@@ -57,7 +63,10 @@ impl Brain {
         self.write_decisions(out)?;
         // Retired notes are no longer true: left out, so an agent doesn't act on them.
         self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)?;
-        write_people(out, &self.people())?;
+        match users {
+            Some(users) => write_people(out, "Users of this board", users)?,
+            None => write_people(out, "People on this board", &self.people())?,
+        }
         self.write_pointers(out)
     }
 
@@ -234,14 +243,16 @@ impl Brain {
     }
 }
 
-/// `People on this board: ana, bob (…)`, so an agent spells a name as the others did; nothing without people.
-fn write_people(out: &mut String, people: &[&str]) -> std::fmt::Result {
+/// `People on this board: ana, bob (…)` (or `Users of this board`), so an agent spells a name as the others did;
+/// nothing without people.
+fn write_people<S: AsRef<str>>(out: &mut String, label: &str, people: &[S]) -> std::fmt::Result {
     if people.is_empty() {
         return Ok(());
     }
+    let people: Vec<&str> = people.iter().map(AsRef::as_ref).collect();
     writeln!(
         out,
-        "People on this board: {} (use these spellings with kb assign / comment --as).
+        "{label}: {} (use these spellings with kb assign / comment --as).
 ",
         people.join(", ")
     )

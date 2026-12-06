@@ -1021,3 +1021,14 @@ fn context_marks_a_task_in_doing_with_no_comment_for_four_hours() {
     assert!(!line_of("Heard from").contains("no comment"), "{context}");
     assert!(!line_of("Parked long ago").contains("no comment"), "{context}");
 }
+
+#[test]
+fn context_names_the_boards_users_when_it_has_a_list() {
+    let (mut brain, _dir) = brain();
+    brain.add(NewEntry { assigned: vec!["Zoe".into()], ..new(Kind::Task, "Fix") }).unwrap();
+    let users = vec!["ana".to_string(), "Bo".to_string()];
+    let context = brain.context_markdown_with(Some(&users));
+    assert!(context.contains("Users of this board: ana, Bo (use these spellings"), "{context}");
+    assert!(!context.contains("Zoe") || !context.contains("People on this board"), "{context}");
+    assert!(!brain.context_markdown_with(Some(&[])).contains("of this board"), "an empty list says nothing");
+}

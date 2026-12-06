@@ -252,7 +252,7 @@ fn in_brain(file: &Path, central: &Path) -> bool {
 }
 
 /// Whether `rel`, a path inside the central brain `central`, is kanbrain's: `tags.md`, `projects.md`, `last-id`,
-/// `format`, an entry, or anything in the project cards' or reports' folders. An entry is a file at the top named as
+/// `format`, `settings`, an entry, or anything in the project cards' or reports' folders. An entry is a file at the top named as
 /// one (`0007-title.md`), or one `Store::load_entries` reads as an entry or reports broken: the vault's other notes,
 /// there too, aren't.
 fn central_owned(central: &Path, rel: &Path) -> bool {
@@ -261,7 +261,13 @@ fn central_owned(central: &Path, rel: &Path) -> bool {
     if parts.next().is_some() {
         return first == projects::CARDS_DIR || first == store::REPORTS_DIR;
     }
-    let kanbrains = [store::TAGS_FILE, projects::REGISTRY_FILE, store::LAST_ID_FILE, crate::migrate::FORMAT_FILE];
+    let kanbrains = [
+        store::TAGS_FILE,
+        projects::REGISTRY_FILE,
+        store::LAST_ID_FILE,
+        crate::migrate::FORMAT_FILE,
+        store::SETTINGS_FILE,
+    ];
     let name = first.to_string_lossy();
     if kanbrains.contains(&&*name) {
         return true;

@@ -1,9 +1,7 @@
 //! The brain: every entry in the data folder, and the operations on them. Time is always tracked: each task in `doing`
-//! has its clock running. `doing` holds one task started by a person (starting another is refused, not made room for);
-//! agents', which may run one per subagent, aren't limited. Each brain (the central one, each project repository) has
-//! its own, so work in different projects can run side by side. The command line and the desktop app both go through
-//! it, so tracking rules, tag colors and file names behave the same everywhere. It holds no screen state; the desktop
-//! app keeps its own.
+//! has its clock running, and any number can be in `doing` at once, each with its own sessions. The command line and
+//! the desktop app both go through it, so tracking rules, tag colors and file names behave the same everywhere. It
+//! holds no screen state; the desktop app keeps its own.
 //!
 //! - [`actions`]: changes to entries and tags, each written to disk immediately.
 //! - [`report`]: time per task or tag over a period, from the tracked sessions.

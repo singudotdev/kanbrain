@@ -38,7 +38,7 @@ kb init        # creates .brain/ and tells the project's agents about it
    | `SessionStart` | `kb context` | when a session starts or resumes, after `/clear` and after compaction, the agent gets the brain's state without spending a tool call, and keeps it deep into a long session |
    | `UserPromptSubmit` | `kb hook prompt` | while the project isn't described (or, with several repositories, this one's role isn't), every prompt arrives with the request to write it before anything else |
    | `Stop` | `kb hook stop` | an agent ending its turn with it still missing is reminded to write it, once a turn (a reminder, not a block: the turn ends all the same). It also reminds an agent of each task it started and hasn't commented on since (a comment of yours doesn't count: it doesn't say where the agent stands), to say where it stands |
-   | `PreToolUse` (`Edit`, `Write`, `MultiEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, project cards and reports, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. An agent about to change any other file with no task in doing is told, once a session (by `session_id`, kept in the state folder, never in a brain; none, no word), to `kb add --start` one, or that the parent holds the task when a subagent does the work: context, never a block, and silent in an unregistered copy or outside a project. A shell command's writes aren't seen |
+   | `PreToolUse` (`Edit`, `Write`, `MultiEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, and what is in `projects/` (cards, users lists) and `reports/`, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. An agent about to change any other file with no task in doing is told, once a session (by `session_id`, kept in the state folder, never in a brain; none, no word), to `kb add --start` one, or that the parent holds the task when a subagent does the work: context, never a block, and silent in an unregistered copy or outside a project. A shell command's writes aren't seen |
    | `PreToolUse` (every tool) | `kb hook tool` | with each step (next to a tool's result) of an agent working on a task you commented on since its last comment there (from the app's **Save and tell**, or any comment), it's told to `kb show` the task and `kb comment` what it'll do about it, until it does. Context, never a block; a few milliseconds, as it only reads the brain. A hook of these you take out comes back with the next session (`kb context` brings them up to date): `kb deinit` takes them all out |
 
    **Codex** gets the same hooks in `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)),
@@ -148,14 +148,13 @@ its end, "Your instructions in CLAUDE.md are from 0.8.0 (kb is 0.9.5): run `kb u
 a section older than the `kb` running (or from before the versions); with the current one, no section or no file, it
 says nothing. `kb update` and `kb init --all` rewrite the section whenever its version differs.
 
-
 It's read every session, so it holds only what applies every turn: the task loop, links, asking the user, and what
 isn't the agent's to touch. The rules for the cases that come up now and then are on demand: `kb help agents` lists
 the topics (`subagents`, `notes`, `decisions`, `documentation`, `project`, `waiting`, `dependencies`, `archive`,
 `people`) and `kb help agents TOPIC` prints one. `kb context` points to a topic only when it applies: a note to
-review, a project not described, a task waiting for an answer or answered. It's also blunt on purpose: agents have habits of their own. Claude Code keeps a built-in to-do list, and works through
-a plan without a word to the board, unless it's told that the board is watched live and that "make the todos" means
-kanbrain tasks.
+review, a project not described, a task waiting for an answer or answered. The section is blunt on purpose: agents have habits of their own. Claude Code keeps a built-in to-do list, and works
+through a plan without a word to the board, unless it's told that the board is watched live and that "make the todos"
+means kanbrain tasks.
 
 One rule is yours to turn on: asking agents to base what they write on official documentation, with markdown links
 to the pages. It isn't kanbrain's, so it isn't in every repository's section. `kb docs-links on` saves
@@ -259,15 +258,15 @@ While a repository's role isn't written down, `context` asks for it (`project no
 
 Everything an agent reads costs tokens and context, so the outputs are made for that:
 
-- **The section** in `CLAUDE.md` / `AGENTS.md` is about 800 tokens (3 KB), read every session. The core
+- **The section** in `CLAUDE.md` / `AGENTS.md` is about 850 tokens (3.4 KB), read every session. The core
   commands are explained there, the rest on demand with `kb help agents`: `context` doesn't repeat them inside a
   project. What only matters with several repositories (their roles, tasks in a sibling) is in `context`, and only in
   those projects.
 - **`context`** lists titles and ids, not contents. Each section stops at 20 entries (3 for recently done; decisions: the latest 8 and every
   proposed one, then `kb list decisions` for the rest) and says how many more there are, so it stays the same size however big the brain grows. Tasks in doing or parked also show
   their latest comment, which is usually where the work stopped. A decision that isn't in force says so (`· proposed`,
-  `· rejected`), and a line names the people already on the board (assignees and `--as` authors), so an agent spells
-  them the same.
+  `· rejected`), and a line names the board's [users](cli.md#kb-user) (the assignees and `--as` authors already in use, for a board with no list yet), so an
+  agent spells them the same.
 - **`show`** is compact text, not the file: no empty sections, dates to the minute, the time tracked as one line
   instead of every session, and only the latest 5 status changes. The file's path is there if the rest is needed.
 - **Changes** (`add`, `start`, `comment`, …) answer with one line, `#4 Fix login (doing) #auth`. The agent knows
@@ -303,11 +302,11 @@ its file stays where it is, and `kb search` and `kb show` still find it, marking
 | `context` | markdown summary: the project's description, answered tasks (with the answer), tasks in doing (with their latest comment, and the notes and decisions in force linked to them), parked (with the question they wait on) and todo; the latest done (archived ones are left out); decisions (an accepted one with what it decided, proposed and rejected ones marked); notes in force (one neither created nor reviewed in the last 90 days is marked `· not reviewed since DATE`; retired ones are left out); tasks in doing with no comment or move for 4 hours or more are marked `· no comment for 5h`; outside a project, also how to use the commands |
 | `add [--note\|--decision] [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT\|-] [--start] [--replaces ID] TITLE…` | creates an entry, prints `#id title (state)`; `--assign` names a person it's assigned to (see [People](tasks-and-tags.md#people)); `--note --replaces ID` makes a note that takes note `ID`'s place: `ID` is retired, says which note replaced it, and is linked to it |
 | `archive\|unarchive ID…` | `archive` archives done tasks by hand (`- archived:` in their files, which stay where they are); all or none: a task that isn't done refuses them all. Prints each as a line. `unarchive` takes it back, refused for a task only the automatic setting archives. See [Archiving done tasks](#archiving-done-tasks) |
-| `docs-links [on\|off]` | whether the agent section `init` writes asks for links to official documentation (`docs-links: on` in the brain's `settings` file): with `on` or `off`, changes it; without options, says what it is |
 | `archive [--after AGE\|off]` | the brain's automatic archiving: with `--after`, done tasks last changed more than `AGE` ago (`30d`, `2w`, `12h`) count as archived; `off` stops it; without options, says what it is |
+| `docs-links [on\|off]` | whether the agent section `init` writes asks for links to official documentation (`docs-links: on` in the brain's `settings` file): with `on` or `off`, changes it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
-| `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only; archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
+| `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only, `@name` people assigned (a name that starts so); archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
 | `start\|park\|done\|todo ID [--no-evidence]` | changes a task's status, warning on stderr (and going on) when it is assigned to someone, and, for `done`, when nothing was commented since it was started (`--no-evidence` silences that); `start` runs its clock, whoever starts it and however many tasks are in doing already ([time tracking](time-tracking.md#how-it-works)) |
 | `comment ID [--as NAME] TEXT…\|-` | adds a timestamped comment; `--as NAME` (right after the id) says which person it speaks for, such as a user of your forge, as typed: `show` marks it `as NAME`, and `--json` has `as` |
 | `assign\|unassign ID NAME…` | assigns an entry to people, or takes them off it (see [People](tasks-and-tags.md#people)); names are compared whatever their case and kept as typed; `show`, `list`, `context` and `search` say them as `@name`, `--json` has `assigned` |
@@ -361,12 +360,10 @@ For scripts, `show`, `add`, the status moves, `comment`, `describe`, `rename`, `
 An entry links to `links` (ids) and to `repo_links` (entries of the project's other repositories, as `web#1`), and
 `linked_from` and `repo_linked_from` link to it. A task has `blocked_by` and `repo_blocked_by` (the tasks it waits for,
 as `links` and `repo_links` name entries), `"blocked": true` while any of them isn't done, and `blocks` (the ids of
-the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). Fields without a value are left out: `status` for notes and
-decisions, the links and blockers, `blocked`, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
-comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); a parked task with a
-`linked_from` and `repo_linked_from` link to it. Fields without a value are left out: `status` for notes and
-decisions, the four links, `archived` unless the done task is archived, `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the clock runs, and `edited` on
-comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
+the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). Fields without a value are left out:
+`status` for notes and decisions, the links and blockers, `blocked`, `archived` unless the done task is archived, `waits_on` unless a task waits on a pull request,
+`description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the
+clock runs, and `edited` on comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote
 it, `"as": "ana"` when it speaks for a person (`kb comment --as`) and `"question": true` when it's one; an entry assigned to people has `assigned` (`["ana", "bo"]`), left out when it has none. A change in `activity` says what it `changed` (`title`, `tags`, `assigned`, `related` or
 `description`), with `from` and `to` for a title and what was `added` and `removed` for the others (people as

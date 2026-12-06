@@ -125,7 +125,7 @@ Asking it for "todos" or a plan, in any language, creates kanbrain tasks, not en
 list; questions don't get one. See [For coding agents](docs/agents.md) for what goes where.
 
 The output is kept small so it doesn't waste the agent's context, and the CLI costs nothing until it's called.
-`context` lists titles and ids, capped at 20 per section (the latest 3 done, the latest 8 decisions and every proposed one), a line with the people already on the board, and the first line of the latest
+`context` lists titles and ids, capped at 20 per section (the latest 3 done, the latest 8 decisions and every proposed one), a line with the board's users, and the first line of the latest
 comment of a task in doing or parked, usually where the work stopped, what an accepted decision decided and, under a
 task in doing, the notes and decisions in force linked to it. Write commands reply with one line, like
 `#4 Fix login 500 (doing) #auth`. `show ID` is how an agent reads one entry in full.
@@ -155,10 +155,12 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | `kb show ID` | one entry in full: status, time, description, comments, links, history |
 | `kb search WORDS…` | find entries by words; `#tag` matches tags only, `@name` the people assigned |
 | `kb list [doing\|todo\|parked\|done\|all] [notes] [decisions] [--tag T] [--json]` | print tasks as markdown |
+| `kb user [add NAME]` | list the board's users, or add one (`rename` and `delete` are for a person at a terminal): [`kb user`](https://github.com/singudotdev/kanbrain/blob/main/docs/cli.md#kb-user) |
+| `kb profile [NAME]` | print the kanban app's profile, who its comments are from (setting it is for a person at a terminal) |
 | `kb status` | the running tasks and their clocks, for status bars |
 | `kb report [hour\|day\|week\|month] [--group task\|tag] [--tag T] [--save]` | tracked time as markdown |
 | `kb update` | install the latest release over this one, then bring every project up to it (`kb init --all`) |
-| `kb completions bash\|zsh\|fish\|powershell` | tab completion of commands, ids, projects and tags |
+| `kb completions bash\|zsh\|fish\|powershell` | tab completion of commands, ids, projects, tags and people |
 | `kanbrain` | open the kanban board (`?` opens the command palette, with every key; `u` undoes) |
 
 The entry commands and `list` accept `--json` (all but `wait`, `context` and `project`).
@@ -176,7 +178,7 @@ The entry commands and `list` accept `--json` (all but `wait`, `context` and `pr
 - **Agents ask, you answer.** A task an agent asked about waits in Parked as **Waiting for you** until you comment.
   Every comment and move records whether a person or an agent made it.
 - **Central brain vs project brains.** Anything outside a project goes to the central folder
-  (`~/.local/share/kanbrain` on Linux, or `$KANBRAIN_DIR`). Each project has its own `.brain/`. The board
+  (`~/.local/share/kanbrain` on Linux, or `$KANBRAIN_DIR`; see [where your data lives](docs/getting-started.md#where-your-data-lives)). Each project has its own `.brain/`. The board
   shows all of them together.
 - **Multi-repo projects.** Run `kb init shop` in each repository. Each one keeps its own tasks and its role
   in the app, and they all share the `shop` project card. An agent that needs work in another service leaves it a

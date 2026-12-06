@@ -44,7 +44,7 @@
                documentation and link it, saved in this brain's settings; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
-               find entries by title, tags, description or comments (#tag: tags only), best match
+               find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), best match
                first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
                AGE (30d, 2w, 12h) or DATE (2026-11-01)
   kb start|park|done|todo ID [--no-evidence]
@@ -109,7 +109,7 @@
   kb update    install the latest release over this one (and the other app, if it's beside it),
                then bring every project up to it (init --all)
   kb completions bash|zsh|fish|powershell
-               print a tab completion script for the shell (commands, ids, projects, tags)
+               print a tab completion script for the shell (commands, ids, projects, tags, people)
   kb --version print the version
 
 --project NAME, anywhere on the line, runs a command on a registered project's brain (or `central`).
@@ -240,8 +240,7 @@ out with `--project`.
 
 Prints tasks as a markdown list, one `## status` section per status, the task moved there most recently first.
 Sections without tasks are left out. An entry its section doesn't say everything about ends in ` · ` and the rest, as
-in `kb context`: a parked task `· waiting for an answer` or `· answered`, a decision `· proposed` or `· rejected`. `context` itself lists the latest 8 decisions (and every proposed one) and the
-latest 3 done tasks, then a line naming the people already on the board.
+in `kb context`: a parked task `· waiting for an answer` or `· answered`, a decision `· proposed` or `· rejected`. What `context` caps and adds is in [For coding agents](agents.md#keeping-it-cheap).
 
 ```
 $ kb list
@@ -285,7 +284,7 @@ idle
 ```
 
 It looks in every brain, wherever it's run from. A project's task starts with its label, and when several run
-(agents can run several per brain) they're joined on the line: `shop/shop-web #3 Checkout page 00:42:17 · blog #1 First post 00:05:10`.
+(anyone can run several per brain) they're joined on the line: `shop/shop-web #3 Checkout page 00:42:17 · blog #1 First post 00:05:10`.
 Tasks an agent asked you about, in any brain, are counted at the end: `idle · 2 waiting`.
 
 The time is the length of the **current session**, not the task's total. See [Integrations](integrations.md) for status bar setups.
@@ -357,17 +356,16 @@ Handy for scripts: `cd "$(kb path)"` (in PowerShell, `cd (kb path)`).
 
 ## `kb profile`
 
-`kb profile` prints the kanban app's profile: the name its comments are written as (the app asks for it when it opens,
-see [the profile](tasks-and-tags.md#the-profile)), or says there is none. `kb profile NAME` sets it, whether the name is
-new or an existing person's, and an open app picks it up within a second; it rewrites nothing in the brains (only
-renaming the profile in the app does). It is the way to change who the app is
-when the app can't (it never switches to an existing user, and renames only to a new name, rewriting the old one everywhere): a wrong first choice,
-another computer, a board an agent sets up.
+`kb profile` prints the kanban app's profile: the name its comments are written as, or says there is none (what the
+profile is and how the app uses it: [the profile](tasks-and-tags.md#the-profile)). Given a name, it sets the profile,
+whether the name is new or an existing person's, and an open app picks it up within a second; it rewrites nothing in
+the brains (only renaming the profile in the app does). It is the way to change who the app is when the app can't: a
+wrong first choice, another computer, a board an agent sets up.
 
-Setting it is **manual**: `kb profile NAME` runs only with a terminal on stdin, and asks you to type the name to
+Setting it is **manual**: it runs only with a terminal on stdin, and asks you to type the name to
 confirm; without a terminal (an agent's shell) it refuses, telling the agent to ask you to run it. Printing it
-(`kb profile`) is open to everyone. The profile is kept per user in the app's state folder, not in a brain, so
-it is not shared between computers or projects, and `kb --as` stays free for comments written by an agent.
+is open to everyone. The profile is kept per user in the app's state folder, not in a brain, so
+it is not shared between computers or projects, and `kb comment --as` stays free for comments written by an agent.
 
 ## `kb user`
 
@@ -417,8 +415,9 @@ refused with "install folder must be inside your home folder": reinstall it ther
 ## `kb completions`
 
 Prints a script that completes `kb` in your shell: the commands and their options, entries' ids (open tasks
-first; fish and PowerShell also show each title), project names after `--project` and tags after `--tag`. Ids and
-tags come from the brain the command line names, so `kb --project blog done <tab>` offers blog's. Load it from your
+first; fish and PowerShell also show each title), project names after `--project`, tags after `--tag`, and people (the board's users, and the names
+entries use) after `--assign`, `--assigned`, `--as`, `assign`, `unassign`, `profile` and `user rename|delete`. Ids,
+tags and people come from the brain the command line names, so `kb --project blog done <tab>` offers blog's. Load it from your
 shell's startup:
 
 | shell | add |
