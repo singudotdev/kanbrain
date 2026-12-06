@@ -55,6 +55,8 @@ pub enum Mode {
     Profile(LineInput),
     /// The name of a new user being typed, from the People menu.
     NewUser(LineInput),
+    /// The board's users, to rename or delete.
+    Users(super::Users),
     /// Before a save on a task an agent is working on: whether to tell it, with a note, as the user's comment.
     Tell(Box<Tell>),
 }
@@ -84,6 +86,7 @@ impl Mode {
             | Self::AddProject(_)
             | Self::Profile(_)
             | Self::NewUser(_)
+            | Self::Users(_)
             | Self::Manage(_) => None,
         }
     }
@@ -171,6 +174,7 @@ impl Mode {
             | Self::People(_)
             | Self::Profile(_)
             | Self::NewUser(_)
+            | Self::Users(_)
             | Self::Palette(_)) => other,
             Self::AddProject(add) => {
                 let back = match add.back {

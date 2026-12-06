@@ -319,8 +319,13 @@ and the notes and decisions.
 
 A board has an explicit list of **users**: the names that act on it or are assigned to its tasks, once each whatever the
 case. Anyone who can assign or comment makes one (`kb comment --as NAME`, `kb assign`, `kb add --assign`,
-`kb user add NAME`, or **New user…** in the app's People menu). Deleting and renaming users are for a person at a
-terminal. The list, its file and those rules are in [`kb user`](cli.md#kb-user).
+`kb user add NAME`, or **New user…** in the app's People menu). Deleting and renaming users are for a person: in the
+app, **Users…** in the People menu (or the `H` key) opens a dialog listing the users, where `r` (or `enter`) renames the
+highlighted one to a name that isn't a user, rewriting every task, comment and activity that names them in all the
+repositories of the project after a backup, and `x` deletes it after you type its name, taking only the entry off the
+list; `n` makes a new user. The app's own profile can be renamed there (it follows) but not deleted. In a terminal they
+are `kb user rename` and `kb user delete`, with the same rules; an agent can do neither. The list, its file and those
+rules are in [`kb user`](cli.md#kb-user).
 
 ### The profile
 
@@ -340,7 +345,8 @@ the dialog leaves comments without a name, as before, and it asks again at the n
 - It is kept for you alone, in the app's state folder (`kanbrain-app/profile`), not in a brain: not shared, and the
   files don't change. Assigning tasks to anyone stays free, and so does `kb comment --as`: the rule protects what the
   app does, not the files.
-- The People filter's **Mine** keeps only your profile's name in the search.
+- The People filter's **Mine** keeps only your profile's name in the search. In [Users…](#users) you can't delete
+  your own profile (it is you), and it can't switch to another existing user.
 
 ### Tag colors
 
@@ -385,7 +391,7 @@ the words. It stays open, so several tags can be picked: an entry must have all 
 button too.
 
 **People ▾** works the same way for the board's [users](#users) and the people things are assigned to, each saying what it is assigned (`nothing assigned yet` for a new user): picking one adds `@name` to the search box, and
-**Everyone** takes every `@name` out. After the people it has **Mine**, **New user…** and **Profile…** (see [the profile](#the-profile)). Several people filter together (an entry must be assigned to all of them).
+**Everyone** takes every `@name` out. After the people it has **Mine**, **New user…**, **Users…** and **Profile…** (see [the profile](#the-profile)). Several people filter together (an entry must be assigned to all of them).
 
 So `login #backend #auth` in shop finds shop's entries with "login" in the title or tags, tagged both `backend` and
 `auth`. Each tab keeps its own search: filtering notes by `#stripe` leaves the board as it was, and coming back to
