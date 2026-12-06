@@ -2,7 +2,7 @@
 
 ### Can several tasks be in "doing" at the same time?
 
-Yours, one per brain; an agent's, several: see [Time tracking](time-tracking.md#how-it-works).
+Yes, any number, yours and agents', each with its own clock: see [Time tracking](time-tracking.md#how-it-works).
 
 ### Can I turn time tracking off?
 
