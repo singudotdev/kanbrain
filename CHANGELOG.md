@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   offers the board's users with the names.
 - `kb context` names the board's users when it has a list (`Users of this board: ...`) instead of the names tasks and
   comments use; a stale mention of the comment editor's "as" box is gone from the code's comments.
+- Uninstalling with `--purge` (`install.sh`, and `KANBRAIN_PURGE` in `install.ps1`) left behind what kanbrain began writing
+  after the lists were made: a brain's `settings` file, the projects' `NAME.users` lists, and the app's `profile` and
+  `collapsed-columns`; it deletes them now, still only by what each holds, and finds the app's folder in an absolute
+  `KANBRAIN_STATE_DIR` too. The docs (data format, getting started, agents, development) are corrected to match the code:
+  the `.users`, profile and `settings` formats, and the claim that a person can have only one task in doing.
 
 ## [0.9.10] - 2026-12-05
 

@@ -78,7 +78,7 @@ in another terminal move its cards. The board, on Linux or macOS:
 KANBRAIN_DIR=/tmp/kanbrain-dev cargo run -p kanbrain-app
 ```
 
-What the app remembers for you (its profile, the details' width) is in your state folder, not in the data folder:
+What the app remembers for you (its profile, the details' width, the minimized columns) is in your state folder, not in the data folder:
 `KANBRAIN_STATE_DIR=/tmp/kanbrain-dev-state` (an absolute path) moves it too, as the tests and smoke checks do.
 
 A command, in another terminal:
@@ -171,7 +171,7 @@ core/build.rs        stops a version without its release notes in tag-changelog/
 core/src/            kanbrain-core: shared by both programs
 ├── lib.rs
 ├── brain/           the domain service: every entry in the data folder and the operations on them
-│   ├── mod.rs       Brain: loading (and fixing several running sessions or doing tasks), queries, columns, backlinks, related, tags
+│   ├── mod.rs       Brain: loading (and fixing running sessions), queries, columns, backlinks, related, tags
 │   ├── actions.rs   status changes with tracking, create, update, delete, links, descriptions, comments, report export
 │   ├── report.rs    time per task or tag for a period, breakdown columns, timeline (ReportView, Group); totals by the clock
 │   └── calendar.rs  each day's interactions over a period: sessions, moves, comments, new entries (CalendarView, Show)
@@ -186,6 +186,8 @@ core/src/            kanbrain-core: shared by both programs
 │   │   ├── project.rs `project`: showing the project, or changing it
 │   │   ├── wait.rs  `wait`: polling until an entry no longer waits on a person, and what it then prints
 │   │   └── show.rs  printing an entry (`show`, each command's confirmation) and search results
+│   ├── agents_help.rs `kb help agents [TOPIC]`: the rules for the cases that come up now and then, which the agent section leaves out
+│   ├── user.rs      `kb user`, and the checks of the commands only a person runs (`user rename|delete`, `profile NAME`)
 │   ├── completions.rs `completions bash|zsh|fish|powershell`: the scripts, and `complete`, the ids, projects and tags they offer
 │   ├── update.rs    `update`, and the app's: the latest release asked for, the installer run again for the apps beside this one, into the same folder (a macOS bundle's says which), once no agent has a task in doing
 │   ├── init.rs      `init`: the repository's .brain/ and card, its registration, the "Project memory" section in CLAUDE.md / AGENTS.md; `init --all` brings every registered brain up to this version: migrates its data (after a backup), renames the projects and repositories older versions named as none can be now, fixes each repository's .brain/project.md, then refreshes its agent instructions; `deinit` undoes `init`
@@ -205,8 +207,10 @@ core/src/            kanbrain-core: shared by both programs
 ├── enums.rs         `named_enum!` / `ordered_enum!`: enums whose variants are listed in one place
 ├── platform.rs      OS specifics: the per-user (not root) check
 ├── projects.rs      projects of one or more repositories: the central brain's projects.md, the shared cards (projects/NAME.md), each repository's project.md
+├── settings.rs      a brain's `settings` file: `archive-after`, `docs-links`, and the lines this version doesn't read, kept
+├── profile.rs       the app's profile (`kanbrain-app/profile` in the state folder), which the app and `kb profile` share
 ├── migrate.rs       data format versions (FORMAT, the `format` file) and the migrations between them, with a backup first
-├── store.rs         the data folder: entry files (read side by side, each remembered as read, none saved over once changed since), tags.md, last-id, reports/; its write lock (in the user's cache folder); finding a project's .brain/; recording the files a change writes, for undo
+├── store.rs         the data folder: entry files (read side by side, each remembered as read, none saved over once changed since), tags.md, last-id, settings, reports/; its write lock (in the user's cache folder); finding a project's .brain/; recording the files a change writes, for undo
 ├── tags.rs          tag colors: palette, no-repeat assignment, tags.md format
 └── users.rs         a board's users: the list kept beside each project's card (projects/NAME.users), adding, deleting, and renaming one across the project's repositories; `cli/user.rs` is `kb user` and the terminal check of the commands only a person runs
 
@@ -241,6 +245,7 @@ gui/src/             kanbrain: the kanban app, and `cli::Program` when given arg
 │   ├── decisions.rs the questions and decisions waiting on you: which, the next one, answering, accepting or rejecting
 │   ├── form.rs      the new / edit form (its tags to pick, related entries, column and project) and quick add
 │   ├── manage.rs    renaming, moving and removing projects and repositories from Manage project
+│   ├── profile.rs   the profile: asked on opening until there is one, renamed later, the board's users
 │   ├── input.rs     keys in each dialog; typing, select all, cut, paste, the mouse in text
 │   ├── keys.rs      every key outside dialogs in one table (ACTIONS: key, tabs, when it's offered, palette text, menu label, what it runs), which the keys, the palette and the menu read
 │   ├── menu.rs      the right-click menu: the table's actions for that entry, each one of its keys (MenuPicker)
@@ -276,6 +281,7 @@ gui/src/             kanbrain: the kanban app, and `cli::Program` when given arg
     │   ├── pickers.rs  the link picker, which project, the command palette
     │   ├── project.rs  Manage project: description, repositories, the week's time, and the buttons that manage them
     │   ├── manage.rs   renaming a project or repository, moving a repository, removing either
+    │   ├── profile.rs  the profile's dialog: the name the app's user goes by
     │   └── add_project.rs  adding a project: the folder picked, and the project it joins or starts, from a searchable list
     ├── markdown.rs  descriptions, comments and project text drawn as markdown: parsed into Blocks, then drawn; `#12` and `REPO#12` in them as links to the entries, bare URLs as links
     ├── menu.rs      the right-click menu, drawn at the click (`on_right_click` on cards and list rows)
@@ -317,8 +323,8 @@ before each input ──▶ Watcher::changed ───────────�
   takes) from that re-read to its saves, so an agent's `kb` can't write in between, nor the board over it.
 - **Selection by key.** The board selects entries by `Key { src, id }` (which brain, and the id there, since every
   brain numbers from 1), never by position, so reloads and moves never jump to another card.
-- **Status changes** go through `Brain::set_status`, which refuses a person's start while one of theirs runs (agents' aren't limited), opens and closes
-  sessions, and appends a `StatusChange` to the history only when the status really changes. The `- status:` line in
+- **Status changes** go through `Brain::set_status`, which opens and closes
+  sessions (any number of tasks can be in doing, each with its own clock), and appends a `StatusChange` to the history only when the status really changes. The `- status:` line in
   the file is the truth; the history is the record of how the task got there.
 - **Modes** (`state::Mode`): `Normal`, `Search`, `Form`, `QuickAdd`, `Edit` (text editor with a `Target`: description,
   new or existing comment, a decision's reason, a project's description or a repository's notes), `Confirm` (deleting
@@ -400,7 +406,7 @@ in each crate stops Cargo from also building these files as integration tests. K
 
 | module | covers |
 | --- | --- |
-| `brain` | status history, columns, one person's task in doing and agents' unlimited (a second start refused, loading parks the extra ones), sessions, comments, links, renames and deletes, ids never given twice, a command on one entry reading only its file (or every entry when it's renamed, copied beside or broken), reloading only the files changed, added or deleted (a path given twice or spelled otherwise read once, a file deleted by hand dropping the links to it, a broken one skipped until it reads, a copy given a new id, the tag colors read again), moving to another brain, reports, the calendar's days and filters, the decision template |
+| `brain` | status history, columns, any number of tasks in doing at once (loading leaves every one), sessions, comments, links, renames and deletes, ids never given twice, a command on one entry reading only its file (or every entry when it's renamed, copied beside or broken), reloading only the files changed, added or deleted (a path given twice or spelled otherwise read once, a file deleted by hand dropping the links to it, a broken one skipped until it reads, a copy given a new id, the tag colors read again), moving to another brain, reports, the calendar's days and filters, the decision template |
 | `api`, `cli` | agent operations and their refusals, links to other repositories, compact text and JSON, `context`'s caps, command parsing, `--project`, `list` output, usage (and `docs/cli.md`'s copy of it, `docs/agents.md`'s command table), completion scripts and candidates, which apps `update` installs and where (a macOS bundle's folder), whether a release is newer, an update waiting for agents' tasks in doing and not a person's, `wait` reading its entry's file alone (every entry once it's renamed by hand) |
 | `cli::agents_help` | `kb help agents`: the topics listed, each one's text, an unknown topic refused listing them, and what moved out of the section found in its topic; `kb context` pointing to a topic only where it applies |
 | `cli::init` | the agent section written (and `docs/agents.md` quoting it word for word, kept short and with what applies every turn, the `docs-links` bullet added only where the brain's setting is on and refreshed by `init --all`), updated in place and left alone when unclosed; a CRLF file keeping its line endings, a second `init` leaving it as it is, a section an older kanbrain wrote into it with LF mended, and `deinit` taking the section out cleanly; a file holding only a byte order mark taken for empty; `init --all` updating every registered repository that has it, and no other, nor writing anything into one a newer kanbrain wrote, where `init` is refused; registering repositories and joining them into a project, never one whose path isn't valid Unicode, and on Windows by their plain path; `deinit` taking it all back but `.brain/`; the Claude Code hooks added once beside other settings, and removed leaving them as they were; Codex's hooks written only with a `.codex/` folder or `--agent codex` (saying they need trusting in `/hooks`), refreshed by `init --all`, taken out by `deinit`, `kb hook --codex` blocking at `Stop` instead of adding context and refusing an `apply_patch` of a brain's file; `kb hook` asking with every prompt and reminding once a turn while the project or this repository's role isn't described, and of a task an agent started and left uncommented, and silent once they are; `kb hook tool` telling an agent of the user's comment on its task until it comments, and not of what came before it started; `kb hook stop` counting only the agent's comments; `kb context` adding the hooks a release added only where kanbrain's are; `kb hook edit` refusing a write to a brain's file, through a link or a `..` too, and leaving a notes vault's own files and a repository kept in the central brain to the agent |
@@ -409,6 +415,7 @@ in each crate stops Cargo from also building these files as integration tests. K
 | `cli::manage` | two folders named alike getting distinct repository names (`--repo` refused when taken); renaming a repository rewriting its siblings' links; renaming a project with its card and repositories; nothing written when one of the project's brains is one a newer kanbrain wrote; moving a repository dropping its links to the old project; removing keeping or deleting the tasks, and a whole project |
 | `model` | file round trip, what a newer version wrote kept, hand-typed history, missing id, status changes recorded once, search matching, tags, slugs, heading rules, timestamps (written as they always were; a time typed in an hour a DST change skips or repeats), ages, overlapping time counted once |
 | `store` | renaming on title change, unreadable files become warnings, `tags.md` isn't a task, a brain read by several threads loading each entry once, a file changed, rewritten to the same length or deleted since it was read never saved over, each file known as last read or written (an entry read alone too), whole-file writes, a busy file tried again (on Windows only) |
+| `settings`, `users` | the `settings` file round trip, a setting this version doesn't read kept as written, a value it can't understand kept, nothing set an empty file; a project's users list a file beside its card, names once each whatever the case and as first typed, deleting only the entry, seeding once, renaming across a project's repositories, resuming one that stopped halfway |
 | `tags` | no color repeats until the palette is used up, `tags.md` round trip, custom colors |
 | `period`, `export` | period bounds and stepping, report tables |
 | `enums` | generated `ALL` / `position` / `next`, `parse` as the inverse of `as_str` |
@@ -424,6 +431,7 @@ in each crate stops Cargo from also building these files as integration tests. K
 | `startup` (gui) | the startup error window drawing the error, Copy putting it on the clipboard, closed by Enter, Esc or Close and not by other keys; opened in a running app, as when the board's window can't open; the Windows smoke check knowing its title |
 | `update` (gui) | a program replaced on disk since it started restarting from the new file |
 | `watch` (gui) | new, changed, renamed and deleted files are noticed once, naming the folder; temporary files aren't; own writes are taken as seen |
+| `remembered` (gui) | the details' width and minimized columns read back, an unreadable value read as none, the folder made, no temporary file left, and nothing remembered in the real folder unless a test names its own |
 | `xtask` | the notices list each license with the crates under it and leave this workspace's out; each program carries Rust's standard library and what else it embeds (musl, the app's fonts in `gui/fonts/`) |
 | `ui` (gui) | a panic's message, as GPUI failing to connect to the window system says it; in a real (test) window: windows opening centered with the app id and logo, GPUI keystrokes to keys, shortcut names, clicks and double-clicks on cards (in every brain), a right click's menu acting on its card, dragging a card onto a column, the wheel, shift with it and a touchpad scrolling only their own way in a window smaller than the board, the column's and the board's scrollbars dragged, wheeled over, lit as the pointer comes and goes, shown only while it's over their column or the board (keys pressed meanwhile, a held thumb taken outside, the pointer gone from the window), and taking dropped cards, a drag ended with its bar, and their thumb's size, place and color, closing the details (no + under ✕ once they close; a click or a double-click on ✕ opening nothing), dragging the details' edge wider or narrower within its limits (a window made narrow narrowing it, widened giving its width back; the drag ending when the button comes up or the details close), reloading after another program's change, acting right after one without undoing it, what that change marked said beside the key's message and replaced by a later one, opening an entry from the calendar, buttons pressed while typing, today's total and Park & quit (only while a task of yours runs, not an agent's alone) in the projects row with no bar of running tasks under it, dropdowns that scroll to the highlighted row and how many rows each shows, long lists drawing only the rows near the view (a long picker too) and keeping the view on its row as rows are laid out (wheeled up through cards never laid out, by the wheel), a list first shown on a card far down showing it, the form's tag list and a click picking one, the list following its highlight, clipboard shortcuts, + Add project through the folder dialog, a one-line field scrolling sideways to keep its cursor in view, one shown again starting at its start, conflicts drawn with both sides and picked with a click, the form's line with the title `kb` gave, taken with its button, and text shown selected with the mouse: a drag over a description's blocks copying them as shown (to the primary selection too), a double-click's word, a drag stopping at its comment's end, a link still opening on a click, nothing copied with nothing selected, after a click elsewhere (a card's drag, which still moves it), once the details close or from under a dialog, and a merge side not picked by a drag that selected, while a double-click picks it and then selects the word; a reference in a comment opening its task, note or decision on its tab (not one after `PR`), following one leaving Manage project, a project's description naming entries only as `REPO#ID`, and `REPO#ID` found in its own project's repository |
 
@@ -447,8 +455,8 @@ what the binary prints.
 it over HTTP on `127.0.0.1` and install it with `install.sh` / `install.ps1` into a throwaway home, as a user would
 (`KANBRAIN_BASE_URL` points the installer at it). They check that the download's checksum is verified and a wrong
 one refused, that the installed `kb` is this build, that `init --all` brought a registered project's agent section
-up to date, that uninstalling takes it out, and that `--purge` deletes the central brain's files, kanbrain's
-locks and backups in the cache and what the app remembered, leftover temporary files included, keeps a file kanbrain didn't create, and refuses
+up to date, that uninstalling takes it out, and that `--purge` deletes the central brain's files (settings and users lists too), kanbrain's
+locks and backups in the cache and what the app remembered (profile, width, columns), leftover temporary files included, keeps a file kanbrain didn't create, and refuses
 a relative `KANBRAIN_DIR`. Both also install the kanban app (`kb` standing in for it, so GPUI isn't built) and check
 its launcher: the menu entry and icon on Linux, the app bundle on macOS, the Start Menu shortcut on Windows, where
 both apps install at once. CI runs them on all three systems, after `shellcheck` on the shell scripts and
@@ -707,13 +715,22 @@ KANBRAIN_BASE_URL=http://127.0.0.1:8000 sh install.sh --app both --dir ~/kb-test
 
 Lint the shell installer with `shellcheck install.sh` (it's kept clean).
 
-The purge logic in both scripts must stay in sync with what the app writes in the central brain: entry files named
-`NNNN-slug.md` (`store::Store::save`), `tags.md`, `projects.md` and `projects/*.md` (`projects`), `reports/*.md`
-(`Brain::write_report`), `last-id` and `format`, and the temporary files `store::write_file` leaves after a crash
-(`.NAME.PID-N.tmp`); in the cache folder, `locks/` and `backups/` (`store::cache_dir_of`, mirrored by
-`cache_dir` in `install.sh` and `$cache` in `install.ps1`). Both find the central brain
-with `kb --project central path`, never plain `path`, which inside a project names its `.brain/`. If you add
-a new kind of file to the data folder, add it to `is_owned` in `install.sh` and `Test-Owned` in `install.ps1`.
+The purge logic in both scripts must stay in sync with everything kanbrain writes outside a project's `.brain/`:
+
+- the central brain: entry files named `NNNN-slug.md` (`store::Store::save`), `tags.md`, `projects.md` and
+  `projects/*.md` (`projects`), `projects/NAME.users` (`users`), `settings` (`settings`), `reports/*.md`
+  (`Brain::write_report`), `last-id` and `format`, and the temporary files `store::write_file` leaves after a crash
+  (`.NAME.PID-N.tmp`, `.NAME.tmp` before 0.4.0);
+- the cache folder: `locks/` and `backups/` (`store::cache_dir_of`, mirrored by `cache_dir` in `install.sh` and `$cache`
+  in `install.ps1`);
+- the app's folder `kanbrain-app` in the state folder (`$KANBRAIN_STATE_DIR` first; `remembered_dir` and
+  `$remembered`): `profile` (`profile`), `drawer-width` and `collapsed-columns` (`remembered`), and their
+  `.NAME.tmp` files.
+
+Both find the central brain with `kb --project central path`, never plain `path`, which inside a project names its
+`.brain/`. They delete a file of the central brain only when what it holds says kanbrain made it (`is_owned` in
+`install.sh`, `Test-Owned` in `install.ps1`), never a project's `.brain/`. If you add a new kind of file to any of
+these folders, add it to the installers' purge and to what `e2e/install.sh` and `e2e/install.ps1` create and expect gone.
 
 ## Contributing
 

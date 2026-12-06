@@ -132,6 +132,9 @@ try {
     $remembered = Join-Path $env:LOCALAPPDATA 'kanbrain-app'
     New-Item -ItemType Directory -Force -Path $remembered | Out-Null
     Set-Content -Path (Join-Path $remembered 'drawer-width') -Value '520'
+    Set-Content -Path (Join-Path $remembered 'collapsed-columns') -Value 'todo'
+    Set-Content -Path (Join-Path $remembered 'profile') -Value 'ana'
+    Set-Content -Path (Join-Path $remembered '.profile.tmp') -Value ''
     # Shared with notes of the user's own, as in an Obsidian vault: purge takes only what kanbrain made, by what each
     # file holds, not by its name.
     $data = $env:KANBRAIN_DIR
@@ -142,6 +145,11 @@ try {
         'projects\website-redesign.md' = "# Website redesign`n"; 'reports\q3.md' = "# Q3`n"
         'reports\kanbrain-week.md' = "# Time report $([char]0xB7) week 42`n"; '.0001-left-by-a-crash.md.4242-0.tmp' = ''
         'projects\.demo.md.4242-1.tmp' = ''
+        # What versions since added: a brain's settings and the users of a project, of the central brain and of one not
+        # registered.
+        'settings' = "archive-after: 30d`ndocs-links: on`n"; '.settings.tmp' = ''
+        'projects\demo.users' = "# Users of demo`n`n- ana`n"; 'projects\central.users' = "# Users of central`n`n- ana`n"
+        'projects\stranger.users' = "# Users of stranger`n`n- bob`n"
     }
     foreach ($name in $files.Keys) {
         [IO.File]::WriteAllText((Join-Path $data $name), $files[$name], [Text.UTF8Encoding]::new($false))
@@ -164,13 +172,14 @@ try {
     if (-not (Test-Path (Join-Path $data '0007-mine.md'))) { Fail 'a refused purge deleted something' }
     & (Join-Path $repo 'install.ps1') *>&1 | Out-Null
     if (Test-Path $cache) { Fail "purge left kanbrain's cache" }
-    if (Test-Path $remembered) { Fail 'purge left what the app remembered' }
+    if (Test-Path $remembered) { Fail "purge left what the app remembered: $((Get-ChildItem $remembered -Force).Name -join ', ')" }
     foreach ($gone in '0007-mine.md', 'projects.md', '.0001-left-by-a-crash.md.4242-0.tmp', 'projects\demo.md',
-        'projects\.demo.md.4242-1.tmp', 'reports\kanbrain-week.md') {
+        'projects\.demo.md.4242-1.tmp', 'reports\kanbrain-week.md', 'settings', 'projects\demo.users',
+        'projects\central.users', '.settings.tmp') {
         if (Test-Path (Join-Path $data $gone)) { Fail "purge kept kanbrain's $gone" }
     }
     foreach ($kept in 'notes-of-mine.txt', '2024-01-15.md', '2024-01-15-meeting.md', 'format', 'projects\website-redesign.md',
-        'reports\q3.md') {
+        'reports\q3.md', 'projects\stranger.users') {
         if (-not (Test-Path (Join-Path $data $kept))) { Fail "purge deleted $kept, which kanbrain didn't make" }
     }
     if ((Get-Content $claude -Raw) -notmatch '## Project memory: kanbrain') { Fail 'purge touched the project' }
