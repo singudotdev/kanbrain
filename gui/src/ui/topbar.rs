@@ -10,7 +10,8 @@ use super::{BrainView, Scrolls, action};
 use crate::state::{Board, Key, Layout, Mode, PersonRow, Picker, Scope, Tab, When};
 use crate::text::event::KeyCode;
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ScrollHandle, Stateful, div, img, prelude::*, px, rgb,
+    ClickEvent, Context, Div, ElementId, FontWeight, Image, ImageFormat, ScrollHandle, Stateful, div, img, prelude::*,
+    px, rgb,
 };
 use kanbrain_core::model::{Kind as EntryKind, counted, fmt_dur, now, worked};
 use kanbrain_core::period::{Period, Unit};
@@ -20,6 +21,9 @@ const NEW_LONGEST: &str = "+ New decision";
 
 /// Width of the project dropdown.
 const SCOPE_DROPDOWN_WIDTH: f32 = 300.;
+
+/// Widest the project button and its chips get before the chips wrap to another line.
+const SCOPE_ROW_MAX: f32 = 520.;
 
 /// Narrowest the search box gets, as the window narrows, before the bar's buttons wrap to a second line.
 const SEARCH_MIN: f32 = 160.;
@@ -70,16 +74,26 @@ fn scope_bar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Bra
             .child(dim_small(hint).flex_1().min_w_0().truncate())
             .child(today(board, cx));
     }
-    // What's picked, in the dropdown's order.
-    let names: Vec<String> =
-        board.scopes().into_iter().filter(|(s, _)| board.scope.contains(s)).map(|(_, name)| name).collect();
-    let label = match names.as_slice() {
-        [] => "Project: All".to_string(),
-        [one] => format!("Project: {one}"),
-        several => format!("Projects: {}", several.join(", ")),
-    };
-    let button = action("scope", format!("{label}  ▾"), Kind::Secondary, KeyCode::Char('P'), cx);
-    let picker = div().flex().flex_col().child(button).children(match &board.mode {
+    // What's picked, in the dropdown's order, each a chip whose × takes just it out (an empty pick is All).
+    let chosen: Vec<(Scope, String)> = board.scopes().into_iter().filter(|(s, _)| board.scope.contains(s)).collect();
+    let label = if chosen.is_empty() { "Project: All  ▾" } else { "Project  ▾" };
+    let button = action("scope", label, Kind::Secondary, KeyCode::Char('P'), cx);
+    let chips = chosen.into_iter().map(|(scope, name)| {
+        let selector = format!("scope chip {name}");
+        let x_selector = format!("unscope {name}");
+        let x = div()
+            .id(ElementId::Name(format!("unscope {name}").into()))
+            .cursor_pointer()
+            .opacity(0.7)
+            .hover(|s| s.opacity(1.))
+            .debug_selector(|| x_selector)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.act(cx, |b| b.toggle_scope(scope.clone()))))
+            .tooltip(widgets::tooltip("Take it out of the pick"))
+            .child("×");
+        widgets::scope_chip(name).debug_selector(|| selector).child(x)
+    });
+    let row = div().flex().flex_wrap().items_center().gap_1p5().max_w(px(SCOPE_ROW_MAX)).child(button).children(chips);
+    let picker = div().flex().flex_col().child(row).children(match &board.mode {
         Mode::Scopes(picker) => Some(scope_dropdown(board, picker, &scroll.dropdown, follow, cx)),
         _ => None,
     });

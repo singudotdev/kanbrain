@@ -134,6 +134,7 @@ aren't text to select: dragging them moves them, and their title and tags are se
 | `+` on a column, or on a list's section | the new task form, with that column picked |
 | click a day in the calendar's month | show that day |
 | **Project ▾**, then projects in the list | show each too, or no longer (All, every one); type in its box to filter, click outside to close |
+| **×** on a project chip, beside **Project** | take just that project or repository out of the pick (none left is All), without opening the list; the dropdown (`P`) is the keyboard path |
 | **Tags ▾**, then tags in the list | add or take out each as `#tag` in the search box; type in its box to filter, click outside to close |
 | **People ▾**, then people in the list | add or take out each as `@name` in the search box; **Mine**, **New user…**, **Users…** and **Profile…** follow them; type in its box to filter, click outside to close |
 | click an interaction in the calendar | show its entry's details |

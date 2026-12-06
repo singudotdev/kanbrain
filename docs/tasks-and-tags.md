@@ -59,9 +59,10 @@ and you can pick several, shown together; picking one again takes it out, and `e
 
 Picked together they show what any of them does: **Central** and **blog**, or **shop/api** and **blog**, with each card
 saying where it's from. A project and its own repositories aren't picked together: picking **shop** takes the place of
-**shop/api**, and picking **shop/api** that of **shop**. The button names what's shown, `Projects: shop, blog`.
+**shop/api**, and picking **shop/api** that of **shop**. The button reads **Project: All** with nothing picked; otherwise each one picked is a chip beside it (`shop` `blog`), with a ×
+that takes just that one out without opening the list (the last one out means All). Long names are cut short, and many chips wrap to a second line.
 
-`P` opens the dropdown from the keyboard. Started from inside a project, the app opens on it. With one project shown, the bar also shows
+`P` opens the dropdown from the keyboard, where each pick is unchecked too; the chips' × is a mouse shortcut with no key of its own. Started from inside a project, the app opens on it. With one project shown, the bar also shows
 its description, shared by its repositories, and with one repository shown, that repository's role; **Edit** changes
 them (`E` the description). **Manage project** (`I`), before **+ Add project**, shows the whole project: its description,
 each repository with its folder, notes, tasks per status and what's running, and the time tracked this week.

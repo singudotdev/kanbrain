@@ -331,6 +331,53 @@ fn the_project_dropdown_filters_and_picks_with_the_mouse(cx: &mut gpui::TestAppC
 }
 
 #[gpui::test]
+fn each_project_picked_is_a_chip_whose_x_takes_just_it_out(cx: &mut gpui::TestAppContext) {
+    use crate::state::Scope;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    for (project, repo) in [("shop", "api"), ("shop", "web"), ("blog", "blog")] {
+        let dir = code.path().join(repo).join(".brain");
+        Store::at(&dir).unwrap().save(&mut Task::new(1, format!("{repo} task"), now())).unwrap();
+        kanbrain_core::projects::register(central.path(), project, &dir).unwrap();
+    }
+    let board = Board::open(central.path(), None).unwrap();
+    let (view, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("scope chip shop").is_none(), "nothing picked: no chips, All");
+    view.update(cx, |view, cx| {
+        view.board.toggle_scope(Scope::Project("shop".into()));
+        view.board.toggle_scope(Scope::Project("blog".into()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("scope chip shop").is_some() && cx.debug_bounds("scope chip blog").is_some());
+    let bar = cx.debug_bounds("scope bar").expect("the bar");
+    let chip = cx.debug_bounds("scope chip blog").unwrap();
+    assert!(chip.right() <= bar.right() && chip.bottom() <= bar.bottom(), "inside the bar: {chip:?} in {bar:?}");
+    click(cx, "unscope shop");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.board.scope, [Scope::Project("blog".into())], "just that one is out");
+        assert!(
+            matches!(view.board.mode, crate::state::Mode::Normal),
+            "the dropdown didn't open: {:?}",
+            view.board.mode
+        );
+    });
+    assert!(cx.debug_bounds("scope chip shop").is_none() && cx.debug_bounds("scope chip blog").is_some());
+    click(cx, "unscope blog");
+    view.read_with(cx, |view, _| assert!(view.board.scope.is_empty(), "none left is All"));
+    assert!(cx.debug_bounds("scope chip blog").is_none());
+    // The button still opens the dropdown beside the chips.
+    view.update(cx, |view, cx| {
+        view.board.toggle_scope(Scope::Repo(1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "button scope");
+    view.read_with(cx, |view, _| assert!(matches!(view.board.mode, crate::state::Mode::Scopes(_))));
+    assert!(cx.debug_bounds("unscope shop/api").is_some(), "the chip stays while the list is open");
+}
+
+#[gpui::test]
 fn manage_project_draws_every_repository(cx: &mut gpui::TestAppContext) {
     let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     for repo in ["api", "web"] {
