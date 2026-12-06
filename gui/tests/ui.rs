@@ -3550,15 +3550,30 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     assert!(cx.debug_bounds("user row 2").is_none());
     assert!(cx.debug_bounds("user you 0").is_some(), "the profile's row says it's you");
     assert!(cx.debug_bounds("user you 1").is_none(), "and no other");
+    assert!(cx.debug_bounds("user-search").is_some(), "the search box is at the top");
+    // Typing filters, case ignored; nothing matching says so.
+    cx.simulate_keystrokes("B");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("user row 0 selected").is_some() && cx.debug_bounds("user row 1").is_none(), "Bo only");
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("users-empty").is_some() && cx.debug_bounds("user row 0").is_none(), "No user matches");
+    cx.simulate_keystrokes("backspace backspace");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("users-empty").is_none() && cx.debug_bounds("user row 1").is_some(), "all again");
+    // Esc clears a search before it closes the dialog.
+    cx.simulate_keystrokes("a escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_some() && cx.debug_bounds("user row 1").is_some(), "cleared, open");
     // Delete on the profile's row is refused.
-    cx.simulate_keystrokes("x");
+    cx.simulate_keystrokes("ctrl-d");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Users").is_some(), "still the list");
     // Rename Bo.
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
     assert!(cx.debug_bounds("user row 1 selected").is_some() && cx.debug_bounds("user row 0").is_some(), "it moved");
-    cx.simulate_keystrokes("r");
+    cx.simulate_keystrokes("ctrl-r");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Rename user Bo").is_some());
     assert!(cx.debug_bounds("users-rename-rule").is_some());
@@ -3567,7 +3582,7 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     assert!(cx.debug_bounds("dialog Users").is_some(), "back on the list");
     view.read_with(cx, |view, _| assert_eq!(view.board.user_names(), ["Ana", "Cy"]));
     // Delete Cy by typing its name.
-    cx.simulate_keystrokes("x");
+    cx.simulate_keystrokes("ctrl-d");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Delete user Cy").is_some());
     assert!(cx.debug_bounds("users-delete-rule").is_some());
