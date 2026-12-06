@@ -1174,9 +1174,9 @@ fn the_list_and_the_notes_show_people_too(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn the_people_filter_appears_once_someone_is_assigned_and_opens_with_its_key_or_a_click(cx: &mut gpui::TestAppContext) {
+fn the_people_filter_is_always_drawn_and_opens_with_its_key_or_a_click(cx: &mut gpui::TestAppContext) {
     let (view, cx, _dir) = window(cx, &["a", "b"]);
-    assert!(cx.debug_bounds("people-filter").is_none(), "nobody is assigned: nothing to filter by");
+    assert!(cx.debug_bounds("people-filter").is_some(), "drawn even with nobody assigned: it holds New user…");
     assign(&view, cx, 1, &["ana"]);
     let button = cx.debug_bounds("people-filter").expect("the people filter is drawn beside the tags'").center();
     let tags = cx.debug_bounds("tag-filter").expect("the tag filter is drawn");
