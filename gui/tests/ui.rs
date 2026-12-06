@@ -3498,7 +3498,8 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     cx.simulate_keystrokes("shift-h");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Users").is_some(), "H opens it");
-    assert!(cx.debug_bounds("user row 0").is_some() && cx.debug_bounds("user row 1").is_some(), "a row each");
+    assert!(cx.debug_bounds("user row 0 selected").is_some(), "the first is highlighted");
+    assert!(cx.debug_bounds("user row 1").is_some(), "a row each, the other not highlighted");
     assert!(cx.debug_bounds("user row 2").is_none());
     assert!(cx.debug_bounds("user you 0").is_some(), "the profile's row says it's you");
     assert!(cx.debug_bounds("user you 1").is_none(), "and no other");
@@ -3507,7 +3508,10 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Users").is_some(), "still the list");
     // Rename Bo.
-    cx.simulate_keystrokes("down r");
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("user row 1 selected").is_some() && cx.debug_bounds("user row 0").is_some(), "it moved");
+    cx.simulate_keystrokes("r");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Rename user Bo").is_some());
     assert!(cx.debug_bounds("users-rename-rule").is_some());

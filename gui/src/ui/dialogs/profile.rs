@@ -111,12 +111,17 @@ fn user_list(board: &Board, sel: usize, cx: &mut Context<BrainView>) -> Div {
     let sel = sel.min(names.len().saturating_sub(1));
     let rows = names.iter().enumerate().map(|(index, name)| {
         let me = board.profile.as_ref().is_some_and(|p| p.name.eq_ignore_ascii_case(name));
-        row(("user-row", index), format!("user row {index}"), index == sel, true)
-            .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                this.act(cx, |b| b.open_users_at(index));
-            }))
-            .child(div().min_w_0().truncate().child(name.clone()))
-            .children(me.then(|| dim_small("you").debug_selector(move || format!("user you {index}"))))
+        row(
+            ("user-row", index),
+            format!("user row {index}{}", if index == sel { " selected" } else { "" }),
+            index == sel,
+            true,
+        )
+        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+            this.act(cx, |b| b.open_users_at(index));
+        }))
+        .child(div().min_w_0().truncate().child(name.clone()))
+        .children(me.then(|| dim_small("you").debug_selector(move || format!("user you {index}"))))
     });
     let content = div()
         .flex()
