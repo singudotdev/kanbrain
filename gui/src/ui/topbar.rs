@@ -7,10 +7,11 @@ use super::pointer::TextBox;
 use super::theme::{self, BORDER};
 use super::widgets::{self, Kind, dim, dim_small, segment, segmented, small};
 use super::{BrainView, Scrolls, action};
-use crate::state::{Board, Key, Layout, Mode, PersonRow, Picker, Scope, Tab, When};
+use crate::state::{Board, Layout, Mode, PersonRow, Picker, Scope, Tab, When};
 use crate::text::event::KeyCode;
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ScrollHandle, Stateful, div, img, prelude::*, px, rgb,
+    ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ScrollHandle, SharedString, Stateful, div, img,
+    prelude::*, px, rgb,
 };
 use kanbrain_core::model::{Kind as EntryKind, counted, fmt_dur, now, worked};
 use kanbrain_core::period::{Period, Unit};
@@ -25,6 +26,9 @@ const SCOPE_DROPDOWN_WIDTH: f32 = 300.;
 const SEARCH_MIN: f32 = 160.;
 /// Widest the search box gets: enough for a few words and tags.
 const SEARCH_MAX: f32 = 260.;
+
+/// Most lines the project card's description or role takes in the bar; the rest is cut with an ellipsis.
+const CARD_LINES: usize = 3;
 
 /// Side of the logo that starts the bar: the height of the tabs beside it.
 const LOGO_SIZE: f32 = 28.;
@@ -124,39 +128,41 @@ fn scope_dropdown(
     .draw(scroll, follow, cx)
 }
 
-/// The shown project's description, shared by its repositories, and the shown repository's role, each drawn as
-/// markdown, whole however tall (the bar grows with it), with an Edit button.
+/// The shown project's description, shared by its repositories, and the shown repository's role, each as plain text
+/// clamped to [`CARD_LINES`] lines and ended with an ellipsis when cut (all of it is in Manage project, and in a
+/// tooltip), with an Edit button.
 fn project_card(board: &Board, cx: &mut Context<BrainView>) -> Option<Div> {
     let src = board.project_src()?;
     let project = board.brain(src).project.as_ref()?;
     let card = div().flex().flex_col().gap_1().child(card_line(
-        board,
         project.name.clone(),
         format!("card project {src}"),
-        markdown::written_for_project(board, src),
         &project.description,
         action("edit-project", "Edit", Kind::Ghost, KeyCode::Char('E'), cx),
-        cx,
     ));
     let repo = matches!(board.shown_alone(), Some(Scope::Repo(_))).then(|| {
         let edit = action("edit-repo-notes", "Edit", Kind::Ghost, KeyCode::Char('N'), cx);
-        let resolve = markdown::written_in(board, src);
-        card_line(board, project.repo.clone(), format!("card repo {src}"), resolve, &project.notes, edit, cx)
+        card_line(project.repo.clone(), format!("card repo {src}"), &project.notes, edit)
     });
     Some(card.children(repo))
 }
 
-/// One line of the card: its `label`, the markdown `text`, all of it, and the Edit `button`.
-fn card_line(
-    board: &Board,
-    label: String,
-    id: String,
-    resolve: impl Fn(Option<&str>, u32) -> Option<Key>,
-    text: &str,
-    button: Stateful<Div>,
-    cx: &mut Context<BrainView>,
-) -> Div {
-    let said = markdown::described(board, resolve, id, text, "Not described yet.", cx);
+/// One line of the card: its `label`, the `text` without its markdown, cut to [`CARD_LINES`] lines with an ellipsis,
+/// whole in a tooltip, and the Edit `button`.
+fn card_line(label: String, id: String, text: &str, button: Stateful<Div>) -> Div {
+    let selector = id.clone();
+    let said = if text.is_empty() {
+        dim("Not described yet.").id(SharedString::from(id))
+    } else {
+        let lines = text.lines().filter(|l| !l.trim().is_empty());
+        let shown = lines.map(markdown::plain).collect::<Vec<_>>().join("\n");
+        dim(shown)
+            .id(SharedString::from(id))
+            .debug_selector(move || format!("text {selector}"))
+            .line_clamp(CARD_LINES)
+            .text_ellipsis()
+            .tooltip(widgets::tooltip(text.trim().to_string()))
+    };
     div()
         .flex()
         .items_start()

@@ -62,7 +62,8 @@ saying where it's from. A project and its own repositories aren't picked togethe
 **shop/api**, and picking **shop/api** that of **shop**. The button names what's shown, `Projects: shop, blog`.
 
 `P` opens the dropdown from the keyboard. Started from inside a project, the app opens on it. With one project shown, the bar also shows
-its description, shared by its repositories, and with one repository shown, that repository's role; **Edit** changes
+its description, shared by its repositories, and with one repository shown, that repository's role, as plain text cut
+to three lines with an ellipsis (hover it for the whole text); **Edit** changes
 them (`E` the description). **Manage project** (`I`), before **+ Add project**, shows the whole project: its description,
 each repository with its folder, notes, tasks per status and what's running, and the time tracked this week.
 
