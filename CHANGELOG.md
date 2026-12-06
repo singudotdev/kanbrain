@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The edit hook also keeps agents from editing the central brain's `settings` file by hand (they use `kb docs-links` and friends).
 - The app's People menu is always there, and offers the board's users, new ones with nothing assigned included
   (`nothing assigned yet`); so does the People field of the edit and new forms (`0 tasks`). A user made with **New
   user…** or `kb user add` used to show nowhere until it was assigned.

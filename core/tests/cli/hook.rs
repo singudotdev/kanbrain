@@ -221,7 +221,9 @@ fn an_agent_writing_a_brains_files_is_sent_to_kb() {
         edit(&root, ".brain/0002-new.md".as_ref(), central.path()).is_some(),
         "a new one, from the session's folder"
     );
-    for owned in ["projects/shop.md", "0001-plan.md", "tags.md", "projects.md", "last-id", "format", "reports/x.md"] {
+    for owned in
+        ["projects/shop.md", "0001-plan.md", "tags.md", "projects.md", "last-id", "format", "settings", "reports/x.md"]
+    {
         assert!(edit(&root, &central.path().join(owned), central.path()).is_some(), "the central brain's {owned}");
     }
 
