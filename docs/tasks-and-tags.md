@@ -59,10 +59,12 @@ and you can pick several, shown together; picking one again takes it out, and `e
 
 Picked together they show what any of them does: **Central** and **blog**, or **shop/api** and **blog**, with each card
 saying where it's from. A project and its own repositories aren't picked together: picking **shop** takes the place of
-**shop/api**, and picking **shop/api** that of **shop**. The button names what's shown, `Projects: shop, blog`.
+**shop/api**, and picking **shop/api** that of **shop**. The button reads **Project: All** with nothing picked; otherwise each one picked is a chip beside it (`shop` `blog`), with a ×
+that takes just that one out without opening the list (the last one out means All). Long names are cut short, and many chips wrap to a second line.
 
-`P` opens the dropdown from the keyboard. Started from inside a project, the app opens on it. With one project shown, the bar also shows
-its description, shared by its repositories, and with one repository shown, that repository's role; **Edit** changes
+`P` opens the dropdown from the keyboard, where each pick is unchecked too; the chips' × is a mouse shortcut with no key of its own. Started from inside a project, the app opens on it. With one project shown, the bar also shows
+its description, shared by its repositories, and with one repository shown, that repository's role, as plain text cut
+to three lines with an ellipsis (hover it for the whole text); **Edit** changes
 them (`E` the description). **Manage project** (`I`), before **+ Add project**, shows the whole project: its description,
 each repository with its folder, notes, tasks per status and what's running, and the time tracked this week.
 
@@ -320,10 +322,12 @@ and the notes and decisions.
 A board has an explicit list of **users**: the names that act on it or are assigned to its tasks, once each whatever the
 case. Anyone who can assign or comment makes one (`kb comment --as NAME`, `kb assign`, `kb add --assign`,
 `kb user add NAME`, or **New user…** in the app's People menu). Deleting and renaming users are for a person: in the
-app, **Users…** in the People menu (or the `H` key) opens a dialog listing the users, where `r` (or `enter`) renames the
+app, **Users…** in the People menu (or the `H` key) opens a dialog listing the users, with a search box at the top that has the keys
+from the start: type to filter them (whatever the case), `↑` `↓` choose, and `enter` (or `ctrl+r`) renames the
 highlighted one to a name that isn't a user, rewriting every task, comment and activity that names them in all the
-repositories of the project after a backup, and `x` deletes it after you type its name, taking only the entry off the
-list; `n` makes a new user. The app's own profile can be renamed there (it follows) but not deleted. In a terminal they
+repositories of the project after a backup, and `ctrl+d` deletes it after you type its name, taking only the entry off the
+list; `ctrl+n` makes a new user (letters type in the search box, so these are chords; the buttons work too). `esc` clears
+the search, then closes the dialog. The app's own profile can be renamed there (it follows) but not deleted. In a terminal they
 are `kb user rename` and `kb user delete`, with the same rules; an agent can do neither. The list, its file and those
 rules are in [`kb user`](cli.md#kb-user).
 

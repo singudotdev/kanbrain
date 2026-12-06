@@ -54,6 +54,8 @@ pub enum TextBox {
     ProfileName,
     /// The name of a new user.
     UserName,
+    /// The users' dialog's search box.
+    UserSearch,
     /// Text shown, not typed into: which one is the board's to say (see [`crate::state::Board::shown_in`]).
     Shown,
 }
@@ -79,6 +81,7 @@ impl TextBox {
             Self::TellNote => "tell-note",
             Self::ProfileName => "profile-name",
             Self::UserName => "user-name",
+            Self::UserSearch => "user-search",
             Self::ManageName => "manage-name",
             Self::Editor => "editor",
             Self::Shown => "shown",
@@ -254,6 +257,7 @@ fn focus(this: &mut BrainView, which: TextBox) {
         | TextBox::TellNote
         | TextBox::ProfileName
         | TextBox::UserName
+        | TextBox::UserSearch
         | TextBox::Editor
         | TextBox::Shown => {}
     }

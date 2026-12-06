@@ -4,7 +4,7 @@
 
 use super::nav::Step;
 use super::{
-    Board, COLUMNS, CommentPicker, Edit, Field, Form, Mode, Picker, PickerKey, Tab, Target, Telling, WherePicker,
+    Board, COLUMNS, CommentPicker, Edit, Field, Form, Mode, Picker, PickerKey, Tab, Target, Telling, Users, WherePicker,
 };
 use crate::text::editor::{LineInput, Outcome, Pointer, TextEditor};
 use crate::text::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -27,8 +27,9 @@ impl Board {
 
     /// A key, without recording what it changes.
     fn key(&mut self, key: KeyEvent) {
-        // A ctrl+letter is a key only in the editor (`ctrl+d`; the clipboard's are the window's) and in a form showing a
-        // title `kb` gave meanwhile (`ctrl+t` takes it). Anywhere else it'd be taken for the letter alone: a second
+        // A ctrl+letter is a key only in the editor (`ctrl+d`; the clipboard's are the window's), in a form showing a
+        // title `kb` gave meanwhile (`ctrl+t` takes it) and in the users' list, whose letters type in its search box
+        // (`ctrl+r`, `ctrl+d`, `ctrl+n`: each only asks, confirming nothing). Anywhere else it'd be taken for the letter alone: a second
         // ctrl+d after discarding an edit would move the selected task to Done, and one in the remove dialog would
         // delete its tasks.
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
@@ -38,7 +39,8 @@ impl Board {
         {
             return self.take_theirs_title();
         }
-        if ctrl && matches!(key.code, KeyCode::Char(_)) && !matches!(self.mode, Mode::Edit(_)) {
+        let chorded = matches!(self.mode, Mode::Edit(_) | Mode::Users(Users::List { .. }));
+        if ctrl && matches!(key.code, KeyCode::Char(_)) && !chorded {
             return;
         }
         // Each handler puts back the mode it continues in; the default is the board.
@@ -598,7 +600,7 @@ impl Board {
             Mode::Edit(edit) => Some(Typing::Text(&mut edit.editor)),
             Mode::Tell(tell) => Some(Typing::Line(&mut tell.note)),
             Mode::Profile(input) | Mode::NewUser(input) => Some(Typing::Line(input)),
-            Mode::Users(users) => users.input_mut().map(Typing::Line),
+            Mode::Users(users) => Some(Typing::Line(users.input_mut())),
             Mode::Normal | Mode::Confirm(_) | Mode::ManageProject(_) | Mode::Menu(_) | Mode::Comments(_) => None,
         }
     }

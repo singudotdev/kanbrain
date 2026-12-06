@@ -1,13 +1,13 @@
 //! The profile's dialog: the name the app's user goes by, asked on opening until there is one, and renamed later.
 
 use super::{DIALOG_WIDTH, dialog, list_box};
-use crate::state::{Board, Users};
+use crate::state::{Board, Picker, Users};
 use crate::text::editor::LineInput;
-use crate::text::event::KeyCode;
+use crate::text::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::ui::dropdown::row;
 use crate::ui::pointer::TextBox;
 use crate::ui::widgets::{Kind, dim, dim_small, text_field};
-use crate::ui::{BrainView, action};
+use crate::ui::{BrainView, action, action_chord};
 use gpui::{Context, Div, div, prelude::*, px};
 
 /// Asks for the name, or shows the one now to rename.
@@ -65,7 +65,7 @@ pub(super) fn draw_new_user(board: &Board, input: &LineInput, cx: &mut Context<B
 /// The board's users, to rename or delete; or the name asked for one of them.
 pub(super) fn draw_users(board: &Board, users: &Users, cx: &mut Context<BrainView>) -> Div {
     match users {
-        Users::List { sel } => user_list(board, *sel, cx),
+        Users::List { picker } => user_list(board, picker, cx),
         Users::Rename { user, input } => {
             let content = div()
                 .flex()
@@ -105,35 +105,41 @@ pub(super) fn draw_users(board: &Board, users: &Users, cx: &mut Context<BrainVie
     }
 }
 
-/// The list of users, the one the keys act on highlighted.
-fn user_list(board: &Board, sel: usize, cx: &mut Context<BrainView>) -> Div {
-    let names = board.user_names();
-    let sel = sel.min(names.len().saturating_sub(1));
+/// The list of users, filtered by the search box at its top, the one the keys act on highlighted.
+fn user_list(board: &Board, picker: &Picker, cx: &mut Context<BrainView>) -> Div {
+    let names = board.user_rows(picker);
+    let sel = picker.sel.min(names.len().saturating_sub(1));
+    let search = text_field(TextBox::UserSearch, &picker.search, true, "Search users", cx);
     let rows = names.iter().enumerate().map(|(index, name)| {
         let me = board.profile.as_ref().is_some_and(|p| p.name.eq_ignore_ascii_case(name));
         let on = index == sel;
         row(("user-row", index), format!("user row {index}{}", if on { " selected" } else { "" }), on, true)
             .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                this.act(cx, |b| b.open_users_at(index));
+                this.act(cx, |b| b.choose_user(index));
             }))
             .child(div().min_w_0().truncate().child(name.clone()))
             .children(me.then(|| dim_small("you").debug_selector(move || format!("user you {index}"))))
     });
+    let empty = if board.user_names().is_empty() { "No users yet." } else { "No user matches" };
     let content = div()
         .flex()
         .flex_col()
         .gap_2()
+        .child(search)
         .child(
             list_box(div().flex().flex_col().children(rows))
                 .text_size(px(13.))
-                .when(names.is_empty(), |d| d.child(dim("No users yet.").px_2())),
+                .when(names.is_empty(), |d| d.child(dim(empty).px_2().debug_selector(|| "users-empty".into()))),
         )
-        .child(dim_small("↑ ↓ choose · r or Enter renames · x deletes · n new user · Esc closes."));
+        .child(dim_small(
+            "Type to filter · ↑ ↓ choose · Enter or Ctrl+R renames · Ctrl+D deletes · Ctrl+N new user · Esc clears, then closes.",
+        ));
+    let ctrl = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
     let buttons = vec![
         action("cancel", "Close", Kind::Secondary, KeyCode::Esc, cx),
-        action("user-new", "New user…", Kind::Secondary, KeyCode::Char('n'), cx),
-        action("user-rename-open", "Rename", Kind::Primary, KeyCode::Char('r'), cx),
-        action("user-delete-open", "Delete", Kind::Danger, KeyCode::Char('x'), cx),
+        action_chord("user-new", "New user…", Kind::Secondary, ctrl('n'), cx),
+        action_chord("user-rename-open", "Rename", Kind::Primary, ctrl('r'), cx),
+        action_chord("user-delete-open", "Delete", Kind::Danger, ctrl('d'), cx),
     ];
     dialog("Users", content, buttons).w(px(DIALOG_WIDTH))
 }

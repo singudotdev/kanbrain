@@ -331,6 +331,53 @@ fn the_project_dropdown_filters_and_picks_with_the_mouse(cx: &mut gpui::TestAppC
 }
 
 #[gpui::test]
+fn each_project_picked_is_a_chip_whose_x_takes_just_it_out(cx: &mut gpui::TestAppContext) {
+    use crate::state::Scope;
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    for (project, repo) in [("shop", "api"), ("shop", "web"), ("blog", "blog")] {
+        let dir = code.path().join(repo).join(".brain");
+        Store::at(&dir).unwrap().save(&mut Task::new(1, format!("{repo} task"), now())).unwrap();
+        kanbrain_core::projects::register(central.path(), project, &dir).unwrap();
+    }
+    let board = Board::open(central.path(), None).unwrap();
+    let (view, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("scope chip shop").is_none(), "nothing picked: no chips, All");
+    view.update(cx, |view, cx| {
+        view.board.toggle_scope(Scope::Project("shop".into()));
+        view.board.toggle_scope(Scope::Project("blog".into()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("scope chip shop").is_some() && cx.debug_bounds("scope chip blog").is_some());
+    let bar = cx.debug_bounds("scope bar").expect("the bar");
+    let chip = cx.debug_bounds("scope chip blog").unwrap();
+    assert!(chip.right() <= bar.right() && chip.bottom() <= bar.bottom(), "inside the bar: {chip:?} in {bar:?}");
+    click(cx, "unscope shop");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.board.scope, [Scope::Project("blog".into())], "just that one is out");
+        assert!(
+            matches!(view.board.mode, crate::state::Mode::Normal),
+            "the dropdown didn't open: {:?}",
+            view.board.mode
+        );
+    });
+    assert!(cx.debug_bounds("scope chip shop").is_none() && cx.debug_bounds("scope chip blog").is_some());
+    click(cx, "unscope blog");
+    view.read_with(cx, |view, _| assert!(view.board.scope.is_empty(), "none left is All"));
+    assert!(cx.debug_bounds("scope chip blog").is_none());
+    // The button still opens the dropdown beside the chips.
+    view.update(cx, |view, cx| {
+        view.board.toggle_scope(Scope::Repo(1));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "button scope");
+    view.read_with(cx, |view, _| assert!(matches!(view.board.mode, crate::state::Mode::Scopes(_))));
+    assert!(cx.debug_bounds("unscope shop/api").is_some(), "the chip stays while the list is open");
+}
+
+#[gpui::test]
 fn manage_project_draws_every_repository(cx: &mut gpui::TestAppContext) {
     let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     for repo in ["api", "web"] {
@@ -1237,7 +1284,7 @@ fn a_person_nothing_is_assigned_to_says_so() {
 }
 
 #[gpui::test]
-fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestAppContext) {
+fn the_project_card_clamps_its_description_to_a_few_lines(cx: &mut gpui::TestAppContext) {
     let central = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap().keep().join(".brain");
     Store::at(&dir).unwrap().save(&mut Task::new(1, "a task".into(), now())).unwrap();
@@ -1258,12 +1305,15 @@ fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestA
     });
     cx.run_until_parked();
     let drawn = cx.debug_bounds("text card project 1").expect("the description is drawn, selectable");
-    assert!(drawn.size.height > gpui::px(60.), "all the lines are drawn, none cut: {drawn:?}");
-    let bar = cx.debug_bounds("scope bar").expect("the scope bar");
-    assert!(drawn.bottom() <= bar.bottom(), "the bar grows to hold the whole text: {drawn:?} in {bar:?}");
-    triple_click(cx, "text card project 1");
-    let first = copied(cx).expect("the first paragraph is selected");
-    assert_eq!(first, "Shop", "the heading drawn without its #");
+    assert!(drawn.size.height <= gpui::px(60.), "clamped to a few lines: {drawn:?}");
+    view.update(cx, |view, cx| {
+        let src = view.board.project_src().unwrap();
+        view.board.brain_mut(src).project.as_mut().unwrap().description = "# Shop\n\n- one".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let short = cx.debug_bounds("text card project 1").expect("the short description is drawn");
+    assert!(short.size.height < drawn.size.height, "a short one takes only the lines it needs: {short:?}");
     assert!(cx.debug_bounds("button edit-project").is_some());
     assert!(cx.debug_bounds("text card repo 1").is_none(), "a project shows no repository's role");
     view.update(cx, |view, cx| {
@@ -1271,8 +1321,7 @@ fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestA
         cx.notify();
     });
     cx.run_until_parked();
-    triple_click(cx, "text card repo 1");
-    assert_eq!(copied(cx).as_deref(), Some("Role bold."), "the role drawn as markdown");
+    assert!(cx.debug_bounds("text card repo 1").is_some(), "the role is drawn, without its markdown");
     assert!(cx.debug_bounds("button edit-repo-notes").is_some());
 }
 
@@ -3503,15 +3552,30 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     assert!(cx.debug_bounds("user row 2").is_none());
     assert!(cx.debug_bounds("user you 0").is_some(), "the profile's row says it's you");
     assert!(cx.debug_bounds("user you 1").is_none(), "and no other");
+    assert!(cx.debug_bounds("user-search").is_some(), "the search box is at the top");
+    // Typing filters, case ignored; nothing matching says so.
+    cx.simulate_keystrokes("B");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("user row 0 selected").is_some() && cx.debug_bounds("user row 1").is_none(), "Bo only");
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("users-empty").is_some() && cx.debug_bounds("user row 0").is_none(), "No user matches");
+    cx.simulate_keystrokes("backspace backspace");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("users-empty").is_none() && cx.debug_bounds("user row 1").is_some(), "all again");
+    // Esc clears a search before it closes the dialog.
+    cx.simulate_keystrokes("a escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_some() && cx.debug_bounds("user row 1").is_some(), "cleared, open");
     // Delete on the profile's row is refused.
-    cx.simulate_keystrokes("x");
+    cx.simulate_keystrokes("ctrl-d");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Users").is_some(), "still the list");
     // Rename Bo.
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
     assert!(cx.debug_bounds("user row 1 selected").is_some() && cx.debug_bounds("user row 0").is_some(), "it moved");
-    cx.simulate_keystrokes("r");
+    cx.simulate_keystrokes("ctrl-r");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Rename user Bo").is_some());
     assert!(cx.debug_bounds("users-rename-rule").is_some());
@@ -3520,7 +3584,7 @@ fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestA
     assert!(cx.debug_bounds("dialog Users").is_some(), "back on the list");
     view.read_with(cx, |view, _| assert_eq!(view.board.user_names(), ["Ana", "Cy"]));
     // Delete Cy by typing its name.
-    cx.simulate_keystrokes("x");
+    cx.simulate_keystrokes("ctrl-d");
     cx.run_until_parked();
     assert!(cx.debug_bounds("dialog Delete user Cy").is_some());
     assert!(cx.debug_bounds("users-delete-rule").is_some());
