@@ -1,11 +1,12 @@
 //! The profile's dialog: the name the app's user goes by, asked on opening until there is one, and renamed later.
 
-use super::{DIALOG_WIDTH, dialog};
-use crate::state::Board;
+use super::{DIALOG_WIDTH, dialog, list_box};
+use crate::state::{Board, Users};
 use crate::text::editor::LineInput;
 use crate::text::event::KeyCode;
+use crate::ui::dropdown::row;
 use crate::ui::pointer::TextBox;
-use crate::ui::widgets::{Kind, dim_small, text_field};
+use crate::ui::widgets::{Kind, dim, dim_small, text_field};
 use crate::ui::{BrainView, action};
 use gpui::{Context, Div, div, prelude::*, px};
 
@@ -59,4 +60,80 @@ pub(super) fn draw_new_user(board: &Board, input: &LineInput, cx: &mut Context<B
         action("user-save", "Create", Kind::Primary, KeyCode::Enter, cx),
     ];
     dialog("New user", content, buttons).w(px(DIALOG_WIDTH))
+}
+
+/// The board's users, to rename or delete; or the name asked for one of them.
+pub(super) fn draw_users(board: &Board, users: &Users, cx: &mut Context<BrainView>) -> Div {
+    match users {
+        Users::List { sel } => user_list(board, *sel, cx),
+        Users::Rename { user, input } => {
+            let content = div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(div().child(format!("Rename {user} to:")))
+                .child(text_field(TextBox::UserName, input, true, "The new name, e.g. bo", cx))
+                .child(
+                    dim_small("It can't be another user's name. Every task, comment and activity entry that names them is rewritten, after a backup.")
+                        .debug_selector(|| "users-rename-rule".into()),
+                )
+                .child(dim_small("Enter renames · Esc goes back."));
+            let buttons = vec![
+                action("cancel", "Back", Kind::Secondary, KeyCode::Esc, cx),
+                action("user-rename", "Rename", Kind::Primary, KeyCode::Enter, cx),
+            ];
+            dialog(format!("Rename user {user}"), content, buttons).w(px(DIALOG_WIDTH))
+        }
+        Users::Delete { user, input } => {
+            let content = div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(div().child(format!("Type {user} to confirm.")))
+                .child(text_field(TextBox::UserName, input, true, user, cx))
+                .child(
+                    dim_small("Only the user goes: tasks, comments and activity keep the name, which can be made a user again.")
+                        .debug_selector(|| "users-delete-rule".into()),
+                )
+                .child(dim_small("Enter deletes · Esc goes back."));
+            let buttons = vec![
+                action("cancel", "Back", Kind::Secondary, KeyCode::Esc, cx),
+                action("user-delete", "Delete", Kind::Danger, KeyCode::Enter, cx),
+            ];
+            dialog(format!("Delete user {user}"), content, buttons).w(px(DIALOG_WIDTH))
+        }
+    }
+}
+
+/// The list of users, the one the keys act on highlighted.
+fn user_list(board: &Board, sel: usize, cx: &mut Context<BrainView>) -> Div {
+    let names = board.user_names();
+    let sel = sel.min(names.len().saturating_sub(1));
+    let rows = names.iter().enumerate().map(|(index, name)| {
+        let me = board.profile.as_ref().is_some_and(|p| p.name.eq_ignore_ascii_case(name));
+        let on = index == sel;
+        row(("user-row", index), format!("user row {index}{}", if on { " selected" } else { "" }), on, true)
+            .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                this.act(cx, |b| b.open_users_at(index));
+            }))
+            .child(div().min_w_0().truncate().child(name.clone()))
+            .children(me.then(|| dim_small("you").debug_selector(move || format!("user you {index}"))))
+    });
+    let content = div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            list_box(div().flex().flex_col().children(rows))
+                .text_size(px(13.))
+                .when(names.is_empty(), |d| d.child(dim("No users yet.").px_2())),
+        )
+        .child(dim_small("↑ ↓ choose · r or Enter renames · x deletes · n new user · Esc closes."));
+    let buttons = vec![
+        action("cancel", "Close", Kind::Secondary, KeyCode::Esc, cx),
+        action("user-new", "New user…", Kind::Secondary, KeyCode::Char('n'), cx),
+        action("user-rename-open", "Rename", Kind::Primary, KeyCode::Char('r'), cx),
+        action("user-delete-open", "Delete", Kind::Danger, KeyCode::Char('x'), cx),
+    ];
+    dialog("Users", content, buttons).w(px(DIALOG_WIDTH))
 }

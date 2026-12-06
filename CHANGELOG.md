@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.12] - 2026-12-06
+
+### Added
+
+- The app's People menu has **Users…** (and the `H` key): a dialog listing the board's users, to rename each (every task,
+  comment and activity naming them is rewritten after a backup, and the app's profile follows) or delete it after typing
+  its name (only the list entry goes), with the CLI's rules; the app's own profile can't be deleted there.
+
 ## [0.9.11] - 2026-12-06
 
 ### Fixed
@@ -1061,7 +1069,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.12...HEAD
+[0.9.12]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/singudotdev/kanbrain/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/singudotdev/kanbrain/compare/v0.9.8...v0.9.9

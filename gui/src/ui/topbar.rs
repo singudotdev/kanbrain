@@ -344,7 +344,7 @@ fn tag_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Br
 
 /// The people dropdown of every tab (`@`), next to the tags': "People", with the chips of the `@names` in the search
 /// box. Picking a person adds `@name` to the search box (or takes it out), as tags do. Always drawn: it also holds
-/// "Profile…" and "New user…", which a board nobody is assigned on still needs.
+/// "Profile…", "Users…" and "New user…", which a board nobody is assigned on still needs.
 fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<BrainView>) -> Div {
     let chosen = board.search_people();
     let open = match &board.mode {
@@ -388,6 +388,7 @@ fn people_filter(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context
                             .into_any_element(),
                         PersonRow::Profile => div().child("Profile…").into_any_element(),
                         PersonRow::NewUser => div().child("New user…").into_any_element(),
+                        PersonRow::Users => div().child("Users…").into_any_element(),
                     },
                 }
             }))
