@@ -63,7 +63,8 @@ saying where it's from. A project and its own repositories aren't picked togethe
 that takes just that one out without opening the list (the last one out means All). Long names are cut short, and many chips wrap to a second line.
 
 `P` opens the dropdown from the keyboard, where each pick is unchecked too; the chips' × is a mouse shortcut with no key of its own. Started from inside a project, the app opens on it. With one project shown, the bar also shows
-its description, shared by its repositories, and with one repository shown, that repository's role; **Edit** changes
+its description, shared by its repositories, and with one repository shown, that repository's role, as plain text cut
+to three lines with an ellipsis (hover it for the whole text); **Edit** changes
 them (`E` the description). **Manage project** (`I`), before **+ Add project**, shows the whole project: its description,
 each repository with its folder, notes, tasks per status and what's running, and the time tracked this week.
 

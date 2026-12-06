@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   letters now type in the box, rename, delete and new user are `ctrl+r`, `ctrl+d` and `ctrl+n` (the buttons work too), and
   `esc` clears the search before it closes the dialog.
 
+### Changed
+
+- Kanban app: the project's description and the repository's role in the top bar are cut again to three lines of plain
+  text ending in an ellipsis, by choice, instead of whole as in 0.9.6; hovering shows the whole text, which is also in
+  Manage project.
+
 ## [0.9.12] - 2026-12-06
 
 ### Added

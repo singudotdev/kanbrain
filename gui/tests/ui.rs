@@ -1284,7 +1284,7 @@ fn a_person_nothing_is_assigned_to_says_so() {
 }
 
 #[gpui::test]
-fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestAppContext) {
+fn the_project_card_clamps_its_description_to_a_few_lines(cx: &mut gpui::TestAppContext) {
     let central = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap().keep().join(".brain");
     Store::at(&dir).unwrap().save(&mut Task::new(1, "a task".into(), now())).unwrap();
@@ -1305,12 +1305,15 @@ fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestA
     });
     cx.run_until_parked();
     let drawn = cx.debug_bounds("text card project 1").expect("the description is drawn, selectable");
-    assert!(drawn.size.height > gpui::px(60.), "all the lines are drawn, none cut: {drawn:?}");
-    let bar = cx.debug_bounds("scope bar").expect("the scope bar");
-    assert!(drawn.bottom() <= bar.bottom(), "the bar grows to hold the whole text: {drawn:?} in {bar:?}");
-    triple_click(cx, "text card project 1");
-    let first = copied(cx).expect("the first paragraph is selected");
-    assert_eq!(first, "Shop", "the heading drawn without its #");
+    assert!(drawn.size.height <= gpui::px(60.), "clamped to a few lines: {drawn:?}");
+    view.update(cx, |view, cx| {
+        let src = view.board.project_src().unwrap();
+        view.board.brain_mut(src).project.as_mut().unwrap().description = "# Shop\n\n- one".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let short = cx.debug_bounds("text card project 1").expect("the short description is drawn");
+    assert!(short.size.height < drawn.size.height, "a short one takes only the lines it needs: {short:?}");
     assert!(cx.debug_bounds("button edit-project").is_some());
     assert!(cx.debug_bounds("text card repo 1").is_none(), "a project shows no repository's role");
     view.update(cx, |view, cx| {
@@ -1318,8 +1321,7 @@ fn the_project_card_draws_its_description_as_markdown_whole(cx: &mut gpui::TestA
         cx.notify();
     });
     cx.run_until_parked();
-    triple_click(cx, "text card repo 1");
-    assert_eq!(copied(cx).as_deref(), Some("Role bold."), "the role drawn as markdown");
+    assert!(cx.debug_bounds("text card repo 1").is_some(), "the role is drawn, without its markdown");
     assert!(cx.debug_bounds("button edit-repo-notes").is_some());
 }
 
