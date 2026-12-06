@@ -13,12 +13,13 @@ remember when they moved, and track the time spent on them.
 3. [Time tracking](time-tracking.md): sessions, several tasks in Doing at once, and reports
 4. [For coding agents](agents.md): `.brain/` per project, what goes where, the agent commands, JSON
 5. [Keybindings](keybindings.md): every key and mouse action in the kanban app
-6. [Command line](cli.md): `list`, `status`, `report`, `init`, `deinit`, `update`, `hook`, `path`, `completions`, and the
-   agent commands
+6. [Command line](cli.md): `list`, `status`, `report`, `init`, `deinit`, `update`, `hook`, `path`, `profile`, `user`,
+   `completions`, and the agent commands
 7. [Data format](data-format.md): task files, `tags.md`, editing by hand
 8. [Integrations](integrations.md): status bars, syncing between machines, notes apps
 9. [FAQ & troubleshooting](faq.md)
 10. [Development](development.md): architecture, building, tests, contributing
+11. [Decisions](decisions/): why things are as they are, one file each (a folder in the repository, not part of a wiki copy)
 
 ## Philosophy
 
@@ -42,6 +43,7 @@ remember when they moved, and track the time spent on them.
 | **link** | relates two entries (`r`, or the form's Related field); both show the other under "Related", and clicking it goes there |
 | **status** | the task's column: `todo` (not started), `doing` (being worked on, its clock running: [any number at once](time-tracking.md#how-it-works)), `parked` (started, set aside for now), `done` |
 | **history** | when the task's status changed, e.g. `todo → doing` on Mon 28 Sep 10:12 |
+| **user** | a name that acts on a board or is assigned to its tasks (a person or whoever an agent speaks for); the app's **profile** is the one you are ([people](tasks-and-tags.md#people)) |
 | **tag** | a label such as `prod` or `support`, shown as a colored chip |
 | **brain** | a folder of entries: the central brain, for everything outside a project, or a project repository's `.brain/` |
 | **project** | one or more repositories registered with `kb init NAME`, sharing a card with the application's context; each repository adds its role |
@@ -51,5 +53,5 @@ remember when they moved, and track the time spent on them.
 
 > **Using this as a GitHub/GitLab wiki:** the pages link to each other with relative links, so you can copy
 > `docs/*.md` into the project wiki as is. Rename `README.md` to `Home.md` for the wiki's start page. Only
-> [Development](development.md) also links outside them, to `../CONTRIBUTING.md` and the `decisions/` folder, which
+> this page and [Development](development.md) also link outside them, to `decisions/` and `../CONTRIBUTING.md`, which
 > a wiki copy doesn't carry: read those in the repository.

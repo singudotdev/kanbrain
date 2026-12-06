@@ -12,7 +12,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `←` `→` `↑` `↓` | move between cards and columns (up and down on the notes and decisions lists) |
 | `shift+←` `shift+→` | move the selected card to the previous or next column |
 | `v` | lay the board out as kanban columns or as a list (see [Kanban or list](tasks-and-tags.md#kanban-or-list)) |
-| `s` | **start**: move to Doing and run its clock; refused while another of yours runs in that brain |
+| `s` | **start**: move to Doing and run its clock (others of yours can keep running) |
 | `p` | **park**: move to Parked |
 | `d` | **done**: move to Done |
 | `t` | **back to to do**: move to To do, e.g. to reopen a done task |
@@ -133,6 +133,7 @@ aren't text to select: dragging them moves them, and their title and tags are se
 | click a day in the calendar's month | show that day |
 | **Project ▾**, then projects in the list | show each too, or no longer (All, every one); type in its box to filter, click outside to close |
 | **Tags ▾**, then tags in the list | add or take out each as `#tag` in the search box; type in its box to filter, click outside to close |
+| **People ▾**, then people in the list | add or take out each as `@name` in the search box; **Mine**, **New user…** and **Profile…** follow them; type in its box to filter, click outside to close |
 | click an interaction in the calendar | show its entry's details |
 | **Park & quit**, at the end of the projects row while a task of yours runs | park your running tasks and quit, as `Q` |
 | drag the details' left edge | make them wider or narrower: never narrower than 320 px, nor so wide the board keeps less than 360 (in a window too narrow for both, the details keep their 320); remembered for the next time the app opens |
