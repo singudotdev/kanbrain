@@ -91,8 +91,9 @@ pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, h
     }
 }
 
-/// `tool`'s answer to the Bash tool about to run a command only a person runs: `kb user delete`, `kb user rename` or
-/// `kb profile NAME`. The commands refuse without a terminal anyway; this is the reminder, before they run.
+/// `tool`'s answer to the Bash tool about to run a command only a person runs: `kb user delete`, `kb user rename`,
+/// `kb profile NAME`, `kb deinit` or `kb project rename|move|remove`. Those that ask for the name refuse without a
+/// terminal anyway; this is the refusal, before any of them runs.
 fn refuse_manual_command(input: &Value) -> Option<String> {
     if input["tool_name"].as_str() != Some("Bash") {
         return None;
@@ -104,8 +105,8 @@ fn refuse_manual_command(input: &Value) -> Option<String> {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
                 "permissionDecisionReason": format!(
-                    "kanbrain: `kb {manual}` changes who the board's users are and is for the user to run, in a \
-                     terminal, typing the name to confirm. Never run it; ask the user to run it themselves."
+                    "kanbrain: `kb {manual}` changes who the board's users are or which projects exist, and is for \
+                     the user to run, at a terminal. Never run it; ask the user to run it themselves."
                 ),
             },
         })
@@ -113,8 +114,8 @@ fn refuse_manual_command(input: &Value) -> Option<String> {
     )
 }
 
-/// The `kb` command in `shell`, a Bash command line, that only a person runs, as `user delete`, `user rename` or
-/// `profile NAME`; `None` for any other line. Looks at each command of the line (split at `;`, `|`, `&`, line breaks
+/// The `kb` command in `shell`, a Bash command line, that only a person runs, as `user delete`, `user rename`,
+/// `profile NAME`, `deinit` or `project rename|move|remove`; `None` for any other line. Looks at each command of the line (split at `;`, `|`, `&`, line breaks
 /// and parentheses) that starts with `kb` (or `kanbrain`), after environment assignments and `sudo`-like wrappers,
 /// and in what a shell is told to run with `-c`. `--project NAME` and `--json` may stand anywhere.
 fn manual_command(shell: &str) -> Option<&'static str> {
@@ -149,6 +150,10 @@ fn manual_command(shell: &str) -> Option<&'static str> {
                 ["user", "delete", ..] => Some("user delete"),
                 ["user", "rename", ..] => Some("user rename"),
                 ["profile", _, ..] => Some("profile NAME"),
+                ["deinit", ..] => Some("deinit"),
+                ["project", "rename", ..] => Some("project rename"),
+                ["project", "move", ..] => Some("project move"),
+                ["project", "remove", ..] => Some("project remove"),
                 _ => continue,
             };
         }

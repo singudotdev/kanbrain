@@ -298,6 +298,24 @@ fn cards_with_the_same_id_in_different_brains_each_take_clicks(cx: &mut gpui::Te
 }
 
 #[gpui::test]
+fn a_long_project_name_on_a_card_is_cut_inside_the_card_and_leaves_room_for_the_id(cx: &mut gpui::TestAppContext) {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let long = "a-project-whose-name-is-far-too-long-to-fit-on-one-card-of-a-column";
+    for name in [long, "short"] {
+        let repo = code.path().join(name).join(".brain");
+        Store::at(&repo).unwrap().save(&mut Task::new(1, "a task".to_string(), now())).unwrap();
+        kanbrain_core::projects::register(central.path(), name, &repo).unwrap();
+    }
+    let board = Board::open(central.path(), None).unwrap();
+    let (_view, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    let card = cx.debug_bounds("card 1/1").expect("the long project's card is drawn");
+    let label = cx.debug_bounds("source 1/1").expect("its project is named on it");
+    assert!(label.right() <= card.right(), "{label:?} is cut inside {card:?}");
+    assert!(label.size.width > gpui::px(40.), "{label:?} keeps some room");
+}
+
+#[gpui::test]
 fn every_card_in_a_column_takes_clicks(cx: &mut gpui::TestAppContext) {
     let (view, cx, _dir) = window(cx, &["a", "b", "c"]);
     // To do lists the newest first: #3, #2, #1.

@@ -271,6 +271,9 @@ pub enum Users {
         list: String,
         /// What is typed.
         input: LineInput,
+        /// The highlighted row of the projects' checklist it was asked from, which `esc` goes back to; none when
+        /// asked from the list of users.
+        back: Option<usize>,
     },
     /// Which of the projects in view, those `user` is in, to rename it in or delete it from.
     Choose {
@@ -420,7 +423,7 @@ impl Board {
         sel = sel.min(lists.len().saturating_sub(1));
         match (key.code, lists.get(sel)) {
             (KeyCode::Esc, _) | (KeyCode::Enter, None) => self.back_to_users(&user),
-            (KeyCode::Enter, Some(list)) => self.ask_in(user, list.clone(), delete),
+            (KeyCode::Enter, Some(list)) => self.ask_in(user, list.clone(), delete, None),
             _ => {
                 step(&mut sel, lists.len(), key);
                 self.mode = Mode::Users(Users::Choose { user, delete, sel });
@@ -438,7 +441,7 @@ impl Board {
             KeyCode::Enter | KeyCode::Char(' ') => {
                 self.mode = Mode::Users(Users::Projects { user: user.clone(), sel });
                 if let Some(list) = lists.get(sel) {
-                    self.toggle_membership(user, list.clone());
+                    self.toggle_membership(user, list.clone(), sel);
                 }
             }
             _ => {
@@ -449,7 +452,7 @@ impl Board {
     }
 
     /// Makes `user` a user of project `list` if it isn't; if it is, asks to type its name to take it out.
-    fn toggle_membership(&mut self, user: String, list: String) {
+    fn toggle_membership(&mut self, user: String, list: String, sel: usize) {
         if !self.is_listed(&list, &user) {
             return match users::add(&self.central, &list, &user) {
                 Ok(_) => self.notify(format!("{user} is a user of {list} now")),
@@ -459,7 +462,7 @@ impl Board {
         if self.is_me(&user) {
             return self.notify(format!("{user} is you, the app's profile: it can't be deleted from here"));
         }
-        self.ask_in(user, list, true);
+        self.ask_in(user, list, true, Some(sel));
     }
 
     /// The keys of the projects a new user is made in: `space` checks, `enter` makes it, `esc` goes back to the name.
@@ -498,9 +501,20 @@ impl Board {
     /// The keys of a name asked (a new name, or the one to confirm a delete): `enter` applies it, `esc` goes back to
     /// the list.
     fn key_asking(&mut self, mut asking: Users, key: KeyEvent) {
-        let (Users::Rename { user, .. } | Users::Delete { user, .. }) = &asking else { return };
+        let back = match &asking {
+            Users::Delete { back, .. } => *back,
+            Users::Rename { .. } => None,
+            _ => return,
+        };
         match key.code {
-            KeyCode::Esc => return self.back_to_users(&user.clone()),
+            KeyCode::Esc => {
+                let (Users::Rename { user, .. } | Users::Delete { user, .. }) = asking else { return };
+                self.mode = match back {
+                    Some(sel) => Mode::Users(Users::Projects { user, sel }),
+                    None => return self.back_to_users(&user),
+                };
+                return;
+            }
             KeyCode::Enter => {
                 self.mode = Mode::Users(asking);
                 return self.apply_users();
@@ -520,15 +534,15 @@ impl Board {
         }
         match self.lists_with(&user).as_slice() {
             [] => {}
-            [list] => self.ask_in(user, list.clone(), delete),
+            [list] => self.ask_in(user, list.clone(), delete, None),
             _ => self.mode = Mode::Users(Users::Choose { user, delete, sel: 0 }),
         }
     }
 
-    /// Asks the new name of `user` in `list`, its current name selected, or the name to confirm deleting it from there.
-    fn ask_in(&mut self, user: String, list: String, delete: bool) {
+    /// Asks the new name of `user` in `list`, its current name selected, or the name to confirm deleting it from there (`back`: see [`Users::Delete`]).
+    fn ask_in(&mut self, user: String, list: String, delete: bool, back: Option<usize>) {
         if delete {
-            return self.mode = Mode::Users(Users::Delete { user, list, input: LineInput::new("") });
+            return self.mode = Mode::Users(Users::Delete { user, list, input: LineInput::new(""), back });
         }
         let input = LineInput::new(&user);
         self.mode = Mode::Users(Users::Rename { user, list, input });
@@ -542,7 +556,7 @@ impl Board {
             Mode::Users(Users::Rename { user, list, input }) => {
                 (list.clone(), user.clone(), input.text().to_string(), true)
             }
-            Mode::Users(Users::Delete { user, list, input }) => {
+            Mode::Users(Users::Delete { user, list, input, .. }) => {
                 (list.clone(), user.clone(), input.text().to_string(), false)
             }
             _ => return,

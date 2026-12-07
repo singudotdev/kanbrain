@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.17] - 2026-12-07
+
+### Changed
+
+- The Bash tool hook of Claude Code and Codex denies an agent `kb deinit` and `kb project rename|move|remove`, as it
+  does `kb user delete|rename` and `kb profile NAME`: they are the user's to run, at a terminal. The denial says so.
+
+### Fixed
+
+- In the Users dialog, `esc` from the name asked to take a user out of a project, begun in the projects checklist
+  (`ctrl+p`), goes back to that checklist, on the same project, instead of to the list of users.
+- A card's project name, in All, is cut with an ellipsis inside the card when it is too long, as the project chip is.
+
 ## [0.9.16] - 2026-12-07
 
 ### Changed
@@ -20,6 +33,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The instructions `kb init` writes for agents are brought up to date: the section tells an agent to tag what it adds
+  like the board's other tasks, not to silence `done`'s evidence warning with `--no-evidence`, to run `kb deinit` and
+  `kb project rename|move|remove` only when asked, and that `--project NAME` reaches another repository, and its list
+  of topics says when to read `decisions`. A new `kb help agents tags` topic says how to tag (reuse the board's tags,
+  by kind of work where the board does) and `people` says users are per project. The Stop hook's reminder asks for the
+  evidence comment before `kb done`. Run `kb update` to refresh the section in your repositories.
 - Users are per project: a name can be a user of several projects, and the app acts on the project in view. With one
   project or repository filtered, People, Users…, New user, rename and delete show and change only that project's list
   and brains; with several or All shown, People shows the union and creating, renaming and deleting ask which project.
@@ -1117,7 +1136,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...HEAD
+[0.9.17]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...v0.9.17
 [0.9.16]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...v0.9.16
 [0.9.15]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...v0.9.15
 [0.9.14]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...v0.9.14
