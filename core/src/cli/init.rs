@@ -54,19 +54,22 @@ not at the end.
   (`search WORDS`) or create it (`add TITLE`), then `start ID` (`add --start TITLE` does both). \"Todos\", a plan or
   what's pending, in any language, are tasks here, one `add` each; your built-in to-do list isn't on the board, so
   keep it for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why,
-  a line or two) and **Done when** (what the user will check).
+  a line or two) and **Done when** (what the user will check). Tag it (`--tag`) like the board's other tasks
+  (`kb help agents tags`).
 - While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
   lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
   `park ID`. Several of your tasks can run at once.
 - Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
   commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
-  Never `kb user delete|rename` or `kb profile NAME`: the user's own.
+  Never `kb user delete|rename` or `kb profile NAME`: the user's own. `kb deinit` and `kb project rename|move|remove`
+  only when asked.
 - Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
   you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
-  evidence commented first: `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's
-  link, the output, a screenshot), `Not checked:` what's left. What you couldn't check isn't done: `ask ID TEXT` the
-  user to check it, saying how. Work that goes through a pull request is finished once every check has passed and
-  it's merged; until then its task stays in Doing, with `await ID URL` naming the PR.
+  evidence commented first (don't silence `done`'s warning with `--no-evidence`): `Done:` what changed, `Checked:`
+  the tests or checks run and their result (a CI run's link, the output, a screenshot), `Not checked:` what's left.
+  What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying how. Work that goes through a pull
+  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
+  `await ID URL` naming the PR.
 - Subagents only do the work and report once it's finished (pushed, PR open, checks run); you run the board:
   `add --start` each part that changes the repository before launching it, then `comment` its result and `done` it.
 - A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
@@ -77,8 +80,10 @@ not at the end.
   interface): `propose ID --body - TITLE`. Then, if your tool can run a command in the background and wake you when
   it exits, `kb wait ID` that way (`kb help agents waiting`).
 - In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
-- More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, documentation,
-  project, waiting, dependencies, archive, people); `context` points to the one that applies.";
+- More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, tags, documentation,
+  project, waiting, dependencies, archive, people); `context` points to the one that applies. Choosing between
+  approaches: `kb help agents decisions`. `--project NAME`, anywhere on a command, runs it on another repository of
+  the project (or `central`).";
 
 /// What [`SECTION`] says of Claude Code's own to-do list, and what Codex's text says instead.
 const CLAUDE_TODO: &str = "your built-in to-do list isn't on the board, so\n  keep it for steps within the task.";

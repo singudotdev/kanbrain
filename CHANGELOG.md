@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The instructions `kb init` writes for agents are brought up to date: the section tells an agent to tag what it adds
+  like the board's other tasks, not to silence `done`'s evidence warning with `--no-evidence`, to run `kb deinit` and
+  `kb project rename|move|remove` only when asked, and that `--project NAME` reaches another repository, and its list
+  of topics says when to read `decisions`. A new `kb help agents tags` topic says how to tag (reuse the board's tags,
+  by kind of work where the board does) and `people` says users are per project. The Stop hook's reminder asks for the
+  evidence comment before `kb done`. Run `kb update` to refresh the section in your repositories.
 - Users are per project: a name can be a user of several projects, and the app acts on the project in view. With one
   project or repository filtered, People, Users…, New user, rename and delete show and change only that project's list
   and brains; with several or All shown, People shows the union and creating, renaming and deleting ask which project.
