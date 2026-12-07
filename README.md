@@ -165,7 +165,7 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 
 The entry commands and `list` accept `--json` (all but `wait`, `context` and `project`).
 `--project NAME`, given anywhere on the line, runs the command on another registered project from any folder
-(`central` for the central brain). Full reference: [Command line](docs/cli.md).
+(`central` for the central brain). Not in this table: `init`, `deinit`, `archive`, `docs-links`, `hook` and `path`. Full reference: [Command line](docs/cli.md).
 
 ## Key ideas
 
