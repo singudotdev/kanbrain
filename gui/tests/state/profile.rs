@@ -527,7 +527,7 @@ fn a_user_is_deleted_by_typing_its_name_and_only_the_entry_goes() {
     f.press(KeyCode::Char('H'));
     chord(&mut f, 'd');
     assert!(
-        matches!(&f.board.mode, Mode::Users(Users::Delete { user, list, input }) if user == "Ana" && list == "central" && input.text().is_empty())
+        matches!(&f.board.mode, Mode::Users(Users::Delete { user, list, input, .. }) if user == "Ana" && list == "central" && input.text().is_empty())
     );
     for wrong in ["", "ana", "Bo", "Ana x"] {
         f.board.select_all();
@@ -592,6 +592,7 @@ fn the_app_cannot_delete_its_own_profile() {
         user: "cy".into(),
         list: "central".into(),
         input: crate::text::editor::LineInput::new("cy"),
+        back: None,
     });
     f.press(KeyCode::Enter);
     assert!(f.board.message().unwrap().contains("is you"));
@@ -845,6 +846,26 @@ fn the_projects_of_a_user_are_toggled_in_the_dialog_and_leaving_one_leaves_the_o
     chord_on(&mut board, 'p');
     press(&mut board, KeyCode::Enter);
     assert_eq!(users::list(c, "central"), ["Cy"], "enter checks too");
+    press(&mut board, KeyCode::Esc);
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })));
+}
+
+#[test]
+fn esc_from_the_name_asked_to_leave_a_project_goes_back_to_the_checklist_on_the_same_row() {
+    let (central, _code, mut board) = cy_in_two_projects();
+    board.open_users();
+    chord_on(&mut board, 'p');
+    // Rows: central, shop, blog. Uncheck blog.
+    board.pick_users_row(2);
+    assert!(matches!(&board.mode, Mode::Users(Users::Delete { list, back: Some(2), .. }) if list == "blog"));
+    press(&mut board, KeyCode::Esc);
+    assert!(matches!(&board.mode, Mode::Users(Users::Projects { user, sel: 2 }) if user == "Cy"), "{:?}", board.mode);
+    assert_eq!(users::list(central.path(), "blog"), ["Cy"], "nothing was taken out");
+    // A delete asked from the list of users still goes back to it.
+    press(&mut board, KeyCode::Esc);
+    board.open_users();
+    board.set_scope(Scope::Project("shop".into()));
+    chord_on(&mut board, 'd');
     press(&mut board, KeyCode::Esc);
     assert!(matches!(board.mode, Mode::Users(Users::List { .. })));
 }
