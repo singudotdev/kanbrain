@@ -1,6 +1,7 @@
 //! The profile: made once, renamed, never another person's name, and what it gives the People menu.
 
 use super::*;
+use crate::text::editor::LineInput;
 use kanbrain_core::users;
 
 /// The board with Ana assigned the first task and Bo speaking in a comment on the second.
@@ -289,7 +290,7 @@ fn any_number_of_users_are_made_from_the_dialog_and_listed() {
     let mut f = fixture();
     create(&mut f, " Cy ");
     assert!(matches!(f.board.mode, Mode::Normal), "closed once made");
-    assert_eq!(f.board.message(), Some("Cy is a user now"));
+    assert_eq!(f.board.message(), Some("Cy is a user of central now"));
     create(&mut f, "dee");
     create(&mut f, "Eve");
     assert_eq!(f.board.users(), ["Ana", "Bo", "Cy", "dee", "Eve"]);
@@ -298,25 +299,12 @@ fn any_number_of_users_are_made_from_the_dialog_and_listed() {
 }
 
 #[test]
-fn a_new_user_is_made_in_every_project_of_the_board_and_never_twice() {
-    let (central, _code) = projects();
-    let mut board = Board::open(central.path(), None).unwrap();
-    board.open_new_user();
-    "Cy".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
-    press(&mut board, KeyCode::Enter);
-    for list in ["central", "shop", "blog"] {
-        assert_eq!(users::list(central.path(), list), ["Cy"], "{list}");
-    }
-    assert_eq!(board.users(), ["Cy"], "once");
-}
-
-#[test]
 fn a_new_user_that_exists_or_is_no_name_is_refused_and_the_dialog_stays() {
     let mut f = fixture();
     for taken in ["Ana", "ana", "BO"] {
         create(&mut f, taken);
         assert!(matches!(f.board.mode, Mode::NewUser(_)), "{taken}");
-        assert_eq!(f.board.message().map(|m| m.ends_with("is a user of this board already")), Some(true), "{taken}");
+        assert_eq!(f.board.message().map(|m| m.ends_with("is a user of central already")), Some(true), "{taken}");
         f.press(KeyCode::Esc);
     }
     create(&mut f, "cy dee");
@@ -494,11 +482,11 @@ fn renaming_rewrites_the_references_and_keeps_the_profile_following() {
     f.press(KeyCode::Enter);
     assert_eq!(users_sel(&f.board), Some(1), "back on the list, on the new name");
     assert_eq!(f.board.user_names(), ["Ana", "Cy"]);
-    assert_eq!(f.board.message(), Some("renamed Bo to Cy in 1 entry"));
+    assert_eq!(f.board.message(), Some("renamed Bo to Cy in central: 1 entry"));
     assert_eq!(f.board.brain(0).task(2).unwrap().comments[0].by.as_deref(), Some("Cy"));
     assert_eq!(users::list(&f.board.central, "central"), ["Ana", "Cy"], "on disk");
     assert!(name(&f).is_none(), "no profile to follow");
-    // The profile follows its own rename.
+    // The profile is one name for every project: it is renamed in its own dialog, not here.
     enter(&mut f, "Dee");
     f.press(KeyCode::Char('H'));
     let at = f.board.user_names().iter().position(|n| n == "Dee").unwrap();
@@ -506,11 +494,8 @@ fn renaming_rewrites_the_references_and_keeps_the_profile_following() {
         f.press(KeyCode::Down);
     }
     chord(&mut f, 'r');
-    f.board.select_all();
-    f.type_text("Eve");
-    f.press(KeyCode::Enter);
-    assert_eq!(name(&f), Some("Eve"), "the profile follows");
-    assert_eq!(f.board.user_names(), ["Ana", "Cy", "Eve"]);
+    assert!(matches!(f.board.mode, Mode::Users(Users::List { .. })), "not asked");
+    assert_eq!(name(&f), Some("Dee"));
 }
 
 #[test]
@@ -537,44 +522,12 @@ fn a_rename_to_a_user_or_no_name_is_refused_and_asking_goes_back_with_esc() {
 }
 
 #[test]
-fn a_rename_in_a_board_of_projects_is_checked_in_every_list_and_done_in_all() {
-    let (central, _code) = projects();
-    let mut board = Board::open(central.path(), None).unwrap();
-    for list in ["shop", "blog"] {
-        users::add(central.path(), list, "Cy").unwrap();
-    }
-    users::add(central.path(), "central", "Dee").unwrap();
-    for src in 0..board.sources.len() {
-        board.brain_mut(src).assign(1, &["Cy".into()]).unwrap();
-    }
-    board.open_users();
-    assert_eq!(board.user_names(), ["Cy", "Dee"]);
-    board.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
-    board.select_all();
-    "dee".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
-    press(&mut board, KeyCode::Enter);
-    assert!(matches!(board.mode, Mode::Users(Users::Rename { .. })), "Dee is a user of another list");
-    assert_eq!(users::list(central.path(), "shop"), ["Cy"], "nothing changed");
-    assert_eq!(board.brain(2).task(1).unwrap().assigned, ["Cy"], "nothing rewritten");
-    board.select_all();
-    "Eve".chars().for_each(|c| press(&mut board, KeyCode::Char(c)));
-    press(&mut board, KeyCode::Enter);
-    assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "{:?}", board.message());
-    for src in 0..board.sources.len() {
-        assert_eq!(board.brain(src).task(1).unwrap().assigned, ["Eve"], "brain {src}");
-    }
-    assert_eq!(users::list(central.path(), "shop"), ["Eve"]);
-    assert_eq!(users::list(central.path(), "blog"), ["Eve"]);
-    assert_eq!(users::list(central.path(), "central"), ["Dee", "Eve"], "assigning made Cy a user there too");
-}
-
-#[test]
 fn a_user_is_deleted_by_typing_its_name_and_only_the_entry_goes() {
     let mut f = fixture();
     f.press(KeyCode::Char('H'));
     chord(&mut f, 'd');
     assert!(
-        matches!(&f.board.mode, Mode::Users(Users::Delete { user, input }) if user == "Ana" && input.text().is_empty())
+        matches!(&f.board.mode, Mode::Users(Users::Delete { user, list, input }) if user == "Ana" && list == "central" && input.text().is_empty())
     );
     for wrong in ["", "ana", "Bo", "Ana x"] {
         f.board.select_all();
@@ -590,7 +543,7 @@ fn a_user_is_deleted_by_typing_its_name_and_only_the_entry_goes() {
     f.type_text(" Ana ");
     f.press(KeyCode::Enter);
     assert_eq!(users_sel(&f.board), Some(0));
-    assert_eq!(f.board.message(), Some("deleted the user Ana: what names them is as it was"));
+    assert_eq!(f.board.message(), Some("deleted the user Ana from central: what names them is as it was"));
     assert_eq!(f.board.user_names(), ["Bo"]);
     assert_eq!(f.board.brain(0).task(1).unwrap().assigned, ["Ana"], "still assigned");
     assert_eq!(users::list(&f.board.central, "central"), ["Bo"]);
@@ -635,7 +588,11 @@ fn the_app_cannot_delete_its_own_profile() {
     assert!(f.board.message().unwrap().contains("is you"), "{:?}", f.board.message());
     assert_eq!(f.board.user_names(), ["Ana", "Bo", "Cy"]);
     // Nor by a confirmation typed before the profile was set to it.
-    f.board.mode = Mode::Users(Users::Delete { user: "cy".into(), input: crate::text::editor::LineInput::new("cy") });
+    f.board.mode = Mode::Users(Users::Delete {
+        user: "cy".into(),
+        list: "central".into(),
+        input: crate::text::editor::LineInput::new("cy"),
+    });
     f.press(KeyCode::Enter);
     assert!(f.board.message().unwrap().contains("is you"));
     assert_eq!(f.board.user_names(), ["Ana", "Bo", "Cy"]);
@@ -668,4 +625,247 @@ fn esc_goes_back_to_the_row_of_the_user_asked_about_and_a_click_chooses_a_row() 
     assert_eq!(users_sel(&f.board), Some(0));
     f.board.choose_user(1);
     assert_eq!(users_sel(&f.board), Some(1));
+}
+
+/// Types `text` and presses `enter`, on the board alone.
+fn type_enter(board: &mut Board, text: &str) {
+    text.chars().for_each(|c| press(board, KeyCode::Char(c)));
+    press(board, KeyCode::Enter);
+}
+
+/// Presses ctrl+`c` on the board alone.
+fn chord_on(board: &mut Board, c: char) {
+    board.on_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+    board.input_done();
+}
+
+/// A board of the projects `shop` (two repositories) and `blog`, `Cy` a user of both, each with a task assigned to them.
+fn cy_in_two_projects() -> (TempDir, TempDir, Board) {
+    let (central, code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    for list in ["shop", "blog"] {
+        users::add(central.path(), list, "Cy").unwrap();
+    }
+    for src in 1..board.sources.len() {
+        board.brain_mut(src).assign(1, &["Cy".into()]).unwrap();
+    }
+    (central, code, board)
+}
+
+#[test]
+fn the_same_name_in_two_projects_is_renamed_and_deleted_in_one_alone() {
+    let (central, _code, mut board) = cy_in_two_projects();
+    let c = central.path();
+    board.set_scope(Scope::Project("shop".into()));
+    board.open_users();
+    assert_eq!(board.user_names(), ["Cy"]);
+    chord_on(&mut board, 'r');
+    board.select_all();
+    type_enter(&mut board, "Dee");
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "{:?}", board.message());
+    assert_eq!(users::list(c, "shop"), ["Dee"]);
+    assert_eq!(users::list(c, "blog"), ["Cy"], "the other project's list is untouched");
+    for src in [1, 2] {
+        assert_eq!(board.brain(src).task(1).unwrap().assigned, ["Dee"], "both repositories of shop: {src}");
+    }
+    assert_eq!(board.brain(3).task(1).unwrap().assigned, ["Cy"], "nor its entries");
+    board.set_scope(Scope::Project("blog".into()));
+    board.open_users();
+    assert_eq!(board.user_names(), ["Cy"], "blog still has Cy");
+    chord_on(&mut board, 'd');
+    type_enter(&mut board, "Cy");
+    assert_eq!(users::list(c, "blog"), Vec::<String>::new());
+    assert_eq!(users::list(c, "shop"), ["Dee"], "shop keeps its user");
+    assert_eq!(board.brain(3).task(1).unwrap().assigned, ["Cy"], "the entry keeps the name");
+}
+
+#[test]
+fn a_new_user_in_one_project_is_not_in_the_other() {
+    let (central, _code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    board.set_scope(Scope::Project("shop".into()));
+    board.open_new_user();
+    type_enter(&mut board, "Cy");
+    assert!(matches!(board.mode, Mode::Normal), "made at once: only one project is in view");
+    assert_eq!(board.message(), Some("Cy is a user of shop now"));
+    assert_eq!(users::list(central.path(), "shop"), ["Cy"]);
+    assert!(users::list(central.path(), "blog").is_empty() && users::list(central.path(), "central").is_empty());
+    // A name the other project has is fine here; one this project has is not.
+    users::add(central.path(), "blog", "Bo").unwrap();
+    board.open_new_user();
+    type_enter(&mut board, "bo");
+    assert_eq!(users::list(central.path(), "shop"), ["Cy", "bo"]);
+    board.open_new_user();
+    type_enter(&mut board, "CY");
+    assert!(matches!(board.mode, Mode::NewUser(_)));
+    assert_eq!(board.message(), Some("CY is a user of shop already"));
+    // A repository shown alone is its project's list.
+    board.set_scope(Scope::Repo(3));
+    board.open_new_user();
+    type_enter(&mut board, "Dee");
+    assert_eq!(users::list(central.path(), "blog"), ["Bo", "Dee"]);
+}
+
+#[test]
+fn people_and_users_show_one_projects_users_or_the_union_under_all() {
+    let (central, _code) = projects();
+    users::add(central.path(), "shop", "Ann").unwrap();
+    users::add(central.path(), "blog", "Bo").unwrap();
+    users::add(central.path(), "blog", "ann").unwrap();
+    users::add(central.path(), "central", "Cy").unwrap();
+    let mut board = Board::open(central.path(), None).unwrap();
+    let people = |board: &Board| board.people_candidates(&Picker::default()).into_iter().flatten().collect::<Vec<_>>();
+    assert_eq!(people(&board), ["Ann", "Bo", "Cy"], "All: the union, once each whatever the case");
+    assert_eq!(board.user_names(), ["Ann", "Bo", "Cy"]);
+    board.set_scope(Scope::Project("shop".into()));
+    assert_eq!(people(&board), ["Ann"]);
+    assert_eq!(board.user_names(), ["Ann"]);
+    board.set_scope(Scope::Central);
+    assert_eq!(board.user_names(), ["Cy"]);
+    board.set_scope(Scope::Repo(3));
+    assert_eq!(board.user_names(), ["ann", "Bo"].map(String::from), "a repository shows its project's");
+    board.toggle_scope(Scope::Project("shop".into()));
+    assert_eq!(board.user_names(), ["Ann", "Bo"], "two projects shown: their union");
+}
+
+#[test]
+fn with_several_projects_shown_rename_and_delete_ask_which_and_never_do_all() {
+    let (central, _code, mut board) = cy_in_two_projects();
+    let c = central.path();
+    board.open_users();
+    chord_on(&mut board, 'd');
+    assert!(matches!(&board.mode, Mode::Users(Users::Choose { user, delete: true, .. }) if user == "Cy"));
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Up);
+    press(&mut board, KeyCode::Esc);
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "esc goes back");
+    chord_on(&mut board, 'd');
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Enter);
+    assert!(
+        matches!(&board.mode, Mode::Users(Users::Delete { list, .. }) if list == "blog"),
+        "the second project that has Cy"
+    );
+    type_enter(&mut board, "Cy");
+    assert_eq!(users::list(c, "blog"), Vec::<String>::new());
+    assert_eq!(users::list(c, "shop"), ["Cy"]);
+    // Only one project has it now: asked at once, in that project.
+    chord_on(&mut board, 'r');
+    assert!(matches!(&board.mode, Mode::Users(Users::Rename { list, .. }) if list == "shop"), "{:?}", board.mode);
+    board.select_all();
+    type_enter(&mut board, "Dee");
+    assert_eq!(users::list(c, "shop"), ["Dee"]);
+    assert_eq!(board.brain(3).task(1).unwrap().assigned, ["Cy"], "blog's entries are not renamed");
+    // A click on a row of the chooser picks it.
+    users::add(c, "blog", "Dee").unwrap();
+    board.open_users();
+    chord_on(&mut board, 'r');
+    board.pick_users_row(1);
+    assert!(matches!(&board.mode, Mode::Users(Users::Rename { list, .. }) if list == "blog"));
+}
+
+#[test]
+fn a_new_user_under_several_projects_asks_which_and_needs_one() {
+    let (central, _code) = projects();
+    let c = central.path();
+    users::add(c, "shop", "Bo").unwrap();
+    let mut board = Board::open(c, None).unwrap();
+    board.open_new_user();
+    type_enter(&mut board, "Cy");
+    assert!(matches!(&board.mode, Mode::Users(Users::Create { name, picks, .. }) if name == "Cy" && picks.is_empty()));
+    press(&mut board, KeyCode::Enter);
+    assert!(matches!(board.mode, Mode::Users(Users::Create { .. })), "none checked: stays");
+    assert!(board.message().unwrap().contains("pick the projects"), "{:?}", board.message());
+    // Rows: central, shop, blog. Check blog, check then uncheck shop.
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Char(' '));
+    press(&mut board, KeyCode::Char(' '));
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Char(' '));
+    press(&mut board, KeyCode::Enter);
+    assert!(matches!(board.mode, Mode::Normal), "{:?}", board.message());
+    assert_eq!(board.message(), Some("Cy is a user of blog now"));
+    assert_eq!(users::list(c, "blog"), ["Cy"]);
+    assert_eq!(users::list(c, "shop"), ["Bo"], "only where it was checked");
+    assert_eq!(users::list(c, "central"), Vec::<String>::new());
+    // A project that has the name refuses, and nothing is made anywhere.
+    board.open_new_user();
+    type_enter(&mut board, "bo");
+    board.pick_users_row(0);
+    board.pick_users_row(1);
+    press(&mut board, KeyCode::Enter);
+    assert_eq!(board.message(), Some("bo is a user of shop already"));
+    assert!(users::list(c, "central").is_empty(), "nothing made in the others either");
+    // Esc goes back to the name typed.
+    press(&mut board, KeyCode::Esc);
+    assert!(matches!(&board.mode, Mode::NewUser(input) if input.text() == "bo"));
+}
+
+#[test]
+fn the_projects_of_a_user_are_toggled_in_the_dialog_and_leaving_one_leaves_the_other() {
+    let (central, _code) = projects();
+    let c = central.path();
+    users::add(c, "shop", "Cy").unwrap();
+    let mut board = Board::open(c, None).unwrap();
+    board.set_scope(Scope::Project("shop".into()));
+    board.open_users();
+    chord_on(&mut board, 'p');
+    assert!(matches!(&board.mode, Mode::Users(Users::Projects { user, sel: 0 }) if user == "Cy"));
+    // Rows: central, shop, blog. Add to blog.
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Up);
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Char(' '));
+    assert_eq!(users::list(c, "blog"), ["Cy"]);
+    assert_eq!(board.message(), Some("Cy is a user of blog now"));
+    assert!(matches!(board.mode, Mode::Users(Users::Projects { .. })), "stays, to set more");
+    // Taking it out of shop asks to type the name, as a delete does; blog keeps it.
+    board.pick_users_row(1);
+    assert!(matches!(&board.mode, Mode::Users(Users::Delete { list, .. }) if list == "shop"));
+    type_enter(&mut board, "Cy");
+    assert_eq!(users::list(c, "shop"), Vec::<String>::new());
+    assert_eq!(users::list(c, "blog"), ["Cy"]);
+    // Esc from the checklist goes back to the list.
+    board.open_users();
+    assert!(board.user_names().is_empty(), "shop has nobody now");
+    chord_on(&mut board, 'p');
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "no user to set");
+    board.set_scope(Scope::All);
+    board.open_users();
+    chord_on(&mut board, 'p');
+    press(&mut board, KeyCode::Enter);
+    assert_eq!(users::list(c, "central"), ["Cy"], "enter checks too");
+    press(&mut board, KeyCode::Esc);
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })));
+}
+
+#[test]
+fn the_profile_is_one_name_that_users_cannot_rename_or_leave_from_the_dialog() {
+    let (central, _code, mut board) = cy_in_two_projects();
+    board.profile = Some(Profile { name: "Cy".into() });
+    board.set_scope(Scope::Project("shop".into()));
+    board.open_users();
+    chord_on(&mut board, 'r');
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })));
+    assert!(board.message().unwrap().contains("rename it in your profile"), "{:?}", board.message());
+    chord_on(&mut board, 'p');
+    press(&mut board, KeyCode::Down);
+    press(&mut board, KeyCode::Enter);
+    assert!(board.message().unwrap().contains("is you"), "{:?}", board.message());
+    assert_eq!(users::list(central.path(), "shop"), ["Cy"]);
+    board.mode = Mode::Users(Users::Rename { user: "Cy".into(), list: "shop".into(), input: LineInput::new("Dee") });
+    press(&mut board, KeyCode::Enter);
+    assert!(board.message().unwrap().contains("rename it in your profile"));
+    // Made a profile while one project is shown: only that project lists it.
+    let (central, _code) = projects();
+    let mut board = Board::open(central.path(), None).unwrap();
+    board.set_scope(Scope::Project("blog".into()));
+    board.open_profile();
+    type_enter(&mut board, "Zed");
+    assert_eq!(users::list(central.path(), "blog"), ["Zed"]);
+    assert_eq!(users::list(central.path(), "shop"), Vec::<String>::new());
 }

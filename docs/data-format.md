@@ -78,7 +78,7 @@ name.
 A project's **users** (see [People](tasks-and-tags.md#people)) are listed beside its card, in `projects/<name>.users`
 (the card's file name with `.users`; `central.users` for the central brain, a name no project can take). It is a
 separate file so that versions without users never read it (a line in the card would show in the description). Every
-repository of the project shares it. A `# Users of shop` title, then one `- name` line per user, as typed and once each
+repository of the project shares it, and no other project reads it: the same name may be in several projects' lists, each its own. A `# Users of shop` title, then one `- name` line per user, as typed and once each
 whatever the case; blank lines and any other line are ignored:
 
 ```markdown

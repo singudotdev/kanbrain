@@ -103,7 +103,8 @@
                existing person's (a person at a terminal, who types NAME to confirm); an open app picks
                it up
   kb user [add NAME|rename OLD NEW|delete NAME]
-               list the board's users, or add one; rename and delete are for a person at a terminal,
+               list the project's users, or add one (--project NAME for another project's);
+               rename and delete are for a person at a terminal,
                who types the name to confirm (never an agent). Deleting only takes the name off the
                list; renaming rewrites every task, comment and activity that names it
   kb update    install the latest release over this one (and the other app, if it's beside it),
@@ -369,22 +370,28 @@ it is not shared between computers or projects, and `kb comment --as` stays free
 
 ## `kb user`
 
-A board's **users** are the people who act on it or are assigned to its tasks: an explicit list of names, once each
+A project's **users** are the people who act on it or are assigned to its tasks: an explicit list of names, once each
 whatever the case, kept for the project in the central brain (`projects/NAME.users`, beside its card; `central.users` for
-the central brain), so versions without users never read it. A name is a user when it is in the list. Making one is
-open to agents: `kb user add NAME`, and also the first `kb comment ID --as NAME`, `kb assign ID NAME` or
-`kb add --assign NAME` for a name that isn't a user yet, and **New user…** in the app's People menu. The app's
-**Users…** dialog (People menu, or `H`) renames and deletes users with these same rules: see [users](tasks-and-tags.md#users).
+the central brain, which counts as a project of its own), so versions without users never read it. A name is a user of
+a project when it is in its list. **Users are per project**: the same name can be in any number of projects, and each
+list, with what a rename or a delete does, is the project's alone. Making one is open to agents: `kb user add NAME`,
+and also the first `kb comment ID --as NAME`, `kb assign ID NAME` or `kb add --assign NAME` for a name that isn't a user
+of the brain's project yet, and **New user…** in the app's People menu. Every `kb` command acts on the brain's project;
+`--project NAME` (or `--project central`) picks another project, so `kb user add NAME --project blog` makes NAME a user
+of blog too. The app's **Users…** dialog (People menu, or `H`) renames and deletes users, and sets the projects each is in,
+with these same rules, in the project in view: see [users](tasks-and-tags.md#users).
 
-- `kb user` lists the users, one a line (`no users yet` otherwise). Open to everyone.
-- `kb user add NAME` makes NAME a user if it isn't. Open to everyone.
-- `kb user delete NAME` takes NAME out of the list, and nothing else: tasks stay assigned, comments keep their author and
-  the activity isn't touched. The name can be created again afterwards, by anyone who can create users, even though old
-  entries still carry it: they refer to a name, not to the entry.
-- `kb user rename OLD NEW` replaces OLD with NEW in the list and in every task's people, comment's author (not marked as
-  edited) and activity entry naming it, in all the repositories of the project, after a backup of each brain it
-  changes (in the cache folder, `backups/`). NEW must not be a user, so a rename can't merge two people. If the app's
-  profile is OLD, it follows.
+- `kb user` lists the project's users, one a line (`no users yet` otherwise). Open to everyone.
+- `kb user add NAME` makes NAME a user of the project if it isn't; being a user of another project doesn't matter.
+  Open to everyone.
+- `kb user delete NAME` takes NAME out of the project's list, and nothing else: tasks stay assigned, comments keep their
+  author and the activity isn't touched, and the same name in other projects' lists is untouched. The name can be created
+  again afterwards, by anyone who can create users, even though old entries still carry it: they refer to a name, not to
+  the entry. With `--project NAME` it is how a user leaves one project and stays in the others.
+- `kb user rename OLD NEW` replaces OLD with NEW in the project's list and in every task's people, comment's author (not
+  marked as edited) and activity entry naming it, in all the repositories of the project and no other project, after a
+  backup of each brain it changes (in the cache folder, `backups/`). NEW must not be a user of the project, so a rename
+  can't merge two people there. If the app's profile is OLD, it follows.
 
 `delete` and `rename` are **manual**: they run only with a terminal on stdin and ask you to type the name to confirm; with
 none (an agent's shell, a pipe) they refuse with a message asking the user to run them. Agents are told never to run
