@@ -428,7 +428,7 @@ refused with "install folder must be inside your home folder": reinstall it ther
 ## `kb completions`
 
 Prints a script that completes `kb` in your shell: the commands and their options, entries' ids (open tasks
-first; fish and PowerShell also show each title), project names after `--project`, tags after `--tag`, and people (the board's users, and the names
+first; fish and PowerShell also show each title), project names after `--project`, tags after `--tag`, and people (the project's users, and the names
 entries use) after `--assign`, `--assigned`, `--as`, `assign`, `unassign`, `profile` and `user rename|delete`. Ids,
 tags and people come from the brain the command line names, so `kb --project blog done <tab>` offers blog's. Load it from your
 shell's startup:

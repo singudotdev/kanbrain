@@ -265,7 +265,7 @@ Everything an agent reads costs tokens and context, so the outputs are made for 
 - **`context`** lists titles and ids, not contents. Each section stops at 20 entries (3 for recently done; decisions: the latest 8 and every
   proposed one, then `kb list decisions` for the rest) and says how many more there are, so it stays the same size however big the brain grows. Tasks in doing or parked also show
   their latest comment, which is usually where the work stopped. A decision that isn't in force says so (`· proposed`,
-  `· rejected`), and a line names the board's [users](cli.md#kb-user) (the assignees and `--as` authors already in use, for a board with no list yet), so an
+  `· rejected`), and a line names the project's [users](cli.md#kb-user) (the assignees and `--as` authors already in use, for a board with no list yet), so an
   agent spells them the same.
 - **`show`** is compact text, not the file: no empty sections, dates to the minute, the time tracked as one line
   instead of every session, and only the latest 5 status changes. The file's path is there if the rest is needed.

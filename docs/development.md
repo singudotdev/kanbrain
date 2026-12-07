@@ -214,7 +214,7 @@ core/src/            kanbrain-core: shared by both programs
 ├── migrate.rs       data format versions (FORMAT, the `format` file) and the migrations between them, with a backup first
 ├── store.rs         the data folder: entry files (read side by side, each remembered as read, none saved over once changed since), tags.md, last-id, settings, reports/; its write lock (in the user's cache folder); finding a project's .brain/; recording the files a change writes, for undo
 ├── tags.rs          tag colors: palette, no-repeat assignment, tags.md format
-└── users.rs         a board's users: the list kept beside each project's card (projects/NAME.users), adding, deleting, and renaming one across the project's repositories; `cli/user.rs` is `kb user` and the terminal check of the commands only a person runs
+└── users.rs         a project's users: the list kept beside each project's card (projects/NAME.users), adding, deleting, and renaming one across the project's repositories; `cli/user.rs` is `kb user` and the terminal check of the commands only a person runs
 
 cli/README.md        the `kanbrain` crate's page on crates.io: `kb` only (core/README.md: kanbrain-core's)
 cli/src/main.rs      kb (the crate `kanbrain` on crates.io): runs `cli::Program`
@@ -247,7 +247,7 @@ gui/src/             kanbrain: the kanban app, and `cli::Program` when given arg
 │   ├── decisions.rs the questions and decisions waiting on you: which, the next one, answering, accepting or rejecting
 │   ├── form.rs      the new / edit form (its tags to pick, related entries, column and project) and quick add
 │   ├── manage.rs    renaming, moving and removing projects and repositories from Manage project
-│   ├── profile.rs   the profile: asked on opening until there is one, renamed later, the board's users
+│   ├── profile.rs   the profile: asked on opening until there is one, renamed later, the project's users
 │   ├── input.rs     keys in each dialog; typing, select all, cut, paste, the mouse in text
 │   ├── keys.rs      every key outside dialogs in one table (ACTIONS: key, tabs, when it's offered, palette text, menu label, what it runs), which the keys, the palette and the menu read
 │   ├── menu.rs      the right-click menu: the table's actions for that entry, each one of its keys (MenuPicker)
