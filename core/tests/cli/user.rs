@@ -247,3 +247,16 @@ fn the_project_of_a_brain_is_its_registered_one_or_the_central_one() {
     let e = format!("{:#}", project_of(stray.path(), central.path()).unwrap_err());
     assert!(e.contains("isn't a registered project's, nor the central brain"), "{e}");
 }
+
+#[test]
+fn a_name_another_projects_list_has_can_be_added_and_deleted_in_this_one_alone() {
+    let (central, _code, _dir) = shop();
+    let c = central.path();
+    assert_eq!(users::list(c, "shop"), ["Ana"]);
+    let said = run(&UserCommand::Add("ana".into()), c, "blog", None, &mut Fake::pipe()).unwrap();
+    assert_eq!(said, "ana is now a user");
+    let mut person = Fake::terminal(&["ana"]);
+    run(&UserCommand::Delete("ana".into()), c, "blog", None, &mut person).unwrap();
+    assert_eq!(users::list(c, "blog"), Vec::<String>::new());
+    assert_eq!(users::list(c, "shop"), ["Ana"], "shop's Ana is untouched");
+}

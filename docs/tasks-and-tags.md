@@ -319,17 +319,29 @@ and the notes and decisions.
 
 ### Users
 
-A board has an explicit list of **users**: the names that act on it or are assigned to its tasks, once each whatever the
-case. Anyone who can assign or comment makes one (`kb comment --as NAME`, `kb assign`, `kb add --assign`,
-`kb user add NAME`, or **New user…** in the app's People menu). Deleting and renaming users are for a person: in the
-app, **Users…** in the People menu (or the `H` key) opens a dialog listing the users, with a search box at the top that has the keys
-from the start: type to filter them (whatever the case), `↑` `↓` choose, and `enter` (or `ctrl+r`) renames the
-highlighted one to a name that isn't a user, rewriting every task, comment and activity that names them in all the
-repositories of the project after a backup, and `ctrl+d` deletes it after you type its name, taking only the entry off the
-list; `ctrl+n` makes a new user (letters type in the search box, so these are chords; the buttons work too). `esc` clears
-the search, then closes the dialog. The app's own profile can be renamed there (it follows) but not deleted. In a terminal they
-are `kb user rename` and `kb user delete`, with the same rules; an agent can do neither. The list, its file and those
-rules are in [`kb user`](cli.md#kb-user).
+A project has an explicit list of **users**: the names that act on it or are assigned to its tasks, once each
+whatever the case. Users are **per project**: the same name can be a user of any number of projects (the central brain
+counts as one), and what is done to a user is done in one project's list. Anyone who can assign or comment makes one
+(`kb comment --as NAME`, `kb assign`, `kb add --assign`, `kb user add NAME`, or **New user…** in the app's People menu).
+Deleting and renaming users are for a person.
+
+The app follows the project filter. With one project (or one of its repositories) shown, the People menu, **Users…** and
+**New user…** show and act on that project's users only. With several projects, or All, shown, People and **Users…**
+list the union of their users, and making, renaming or deleting a user asks which project: **New user…** shows a
+checklist of projects after the name (`space` checks, `enter` creates), and rename and delete first ask which of the
+shown projects that have the user, unless only one does. Nothing is ever done in every project at once.
+
+**Users…** in the People menu (or the `H` key) opens a dialog listing the users, with a search box at the top that has
+the keys from the start: type to filter them (whatever the case), `↑` `↓` choose, and `enter` (or `ctrl+r`) renames the
+highlighted one to a name that isn't a user of that project, rewriting every task, comment and activity that names them
+in that project's repositories after a backup (the same name in other projects stays), and `ctrl+d` deletes it after you
+type its name, taking only the entry off that project's list. `ctrl+p` sets the **projects** the highlighted user is in:
+a checklist of every project (and central) where `space` or `enter` adds them to an unchecked one, and on a checked one
+asks to type their name to take them out of it, as delete does (entries naming them keep the name, which can be added
+again). `ctrl+n` makes a new user (letters type in the search box, so these are chords; the buttons work too). `esc`
+clears the search, then closes the dialog. The app's own profile can't be deleted or renamed there (it is one name for
+every project: rename it in the profile). In a terminal they are `kb user rename` and `kb user delete`, with the same
+rules; an agent can do neither. The list, its file and those rules are in [`kb user`](cli.md#kb-user).
 
 ### The profile
 
