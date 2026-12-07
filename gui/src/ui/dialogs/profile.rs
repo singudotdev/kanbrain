@@ -76,24 +76,23 @@ pub(super) fn draw_users(board: &Board, users: &Users, cx: &mut Context<BrainVie
             checklist(
                 &format!("{what} user {user}"),
                 &hint,
-                lists.iter().map(|l| (l.clone(), false)).collect(),
+                lists.iter().map(|l| (l.clone(), None)).collect(),
                 *sel,
-                false,
                 cx,
             )
         }
         Users::Projects { user, sel } => {
-            let rows = board.user_lists().into_iter().map(|l| (l.clone(), board.is_listed(&l, user))).collect();
+            let rows = board.user_lists().into_iter().map(|l| (l.clone(), Some(board.is_listed(&l, user)))).collect();
             let hint = format!(
                 "The projects {user} is a user of. Space checks or unchecks; unchecking asks to type their name."
             );
-            checklist(&format!("Projects of {user}"), &hint, rows, *sel, true, cx)
+            checklist(&format!("Projects of {user}"), &hint, rows, *sel, cx)
         }
         Users::Create { name, picks, sel } => {
-            let rows = board.user_lists().into_iter().map(|l| (l.clone(), picks.contains(&l))).collect();
+            let rows = board.user_lists().into_iter().map(|l| (l.clone(), Some(picks.contains(&l)))).collect();
             let hint =
                 format!("Check the projects to make {name} a user of. Space checks · Enter creates · Esc goes back.");
-            checklist(&format!("New user {name}"), &hint, rows, *sel, true, cx)
+            checklist(&format!("New user {name}"), &hint, rows, *sel, cx)
         }
         Users::Rename { user, list, input } => {
             let content = div()
@@ -134,27 +133,24 @@ pub(super) fn draw_users(board: &Board, users: &Users, cx: &mut Context<BrainVie
     }
 }
 
-/// A dialog of projects (`rows`: name and whether checked, shown only when `checks`), the one at `sel` highlighted.
+/// A dialog of projects (`rows`: name and, for a checklist, whether checked), the one at `sel` highlighted.
 fn checklist(
     title: &str,
     hint: &str,
-    rows: Vec<(String, bool)>,
+    rows: Vec<(String, Option<bool>)>,
     sel: usize,
-    checks: bool,
     cx: &mut Context<BrainView>,
 ) -> Div {
     let sel = sel.min(rows.len().saturating_sub(1));
     let rows = rows.into_iter().enumerate().map(|(index, (name, on))| {
-        let mark = if !checks {
-            ""
-        } else if on {
-            "[x] "
-        } else {
-            "[ ] "
+        let mark = match on {
+            None => "",
+            Some(true) => "[x] ",
+            Some(false) => "[ ] ",
         };
         let selector = format!(
             "project row {index}{}{}",
-            if on { " checked" } else { "" },
+            if on == Some(true) { " checked" } else { "" },
             if index == sel { " selected" } else { "" }
         );
         row(("project-row", index), selector, index == sel, true)

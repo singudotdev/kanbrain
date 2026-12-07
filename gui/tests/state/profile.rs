@@ -737,9 +737,15 @@ fn with_several_projects_shown_rename_and_delete_ask_which_and_never_do_all() {
     assert!(matches!(&board.mode, Mode::Users(Users::Choose { user, delete: true, .. }) if user == "Cy"));
     press(&mut board, KeyCode::Down);
     press(&mut board, KeyCode::Down);
+    assert!(matches!(board.mode, Mode::Users(Users::Choose { sel: 1, .. })), "not past the last");
     press(&mut board, KeyCode::Up);
+    assert!(matches!(board.mode, Mode::Users(Users::Choose { sel: 0, .. })));
+    press(&mut board, KeyCode::Up);
+    assert!(matches!(board.mode, Mode::Users(Users::Choose { sel: 0, .. })), "nor above the first");
     press(&mut board, KeyCode::Esc);
     assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "esc goes back");
+    board.ask_user(Some("Nobody".into()), false);
+    assert!(matches!(board.mode, Mode::Users(Users::List { .. })), "no project has them: nothing to ask");
     chord_on(&mut board, 'd');
     press(&mut board, KeyCode::Down);
     press(&mut board, KeyCode::Enter);
