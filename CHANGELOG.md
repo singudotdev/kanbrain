@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-07
+
+### Changed
+
+- Kanban app: with a single project or repository filtered, the top bar's description no longer repeats the name the
+  chip already shows; for a repository, the project's line keeps the project's name and the repository's role goes
+  without the repository's.
+
 ## [0.9.13] - 2026-12-06
 
 ### Added
@@ -1087,7 +1095,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...HEAD
+[0.9.14]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/singudotdev/kanbrain/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/singudotdev/kanbrain/compare/v0.9.10...v0.9.11
