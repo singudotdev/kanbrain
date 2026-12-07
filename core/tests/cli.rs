@@ -305,6 +305,17 @@ fn the_reference_shows_the_usage_as_printed() {
 }
 
 #[test]
+fn the_decisions_index_lists_every_decision() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/decisions");
+    let index = std::fs::read_to_string(folder.join("README.md")).unwrap();
+    for file in std::fs::read_dir(&folder).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        let listed = name == "README.md" || index.contains(&format!("({name})"));
+        assert!(listed, "docs/decisions/README.md lists {name}: add a line for it");
+    }
+}
+
+#[test]
 fn only_the_commands_that_change_a_brain_write() {
     let reads = [
         "list",
