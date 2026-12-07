@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.9.15] - 2026-12-07
+## [0.9.16] - 2026-12-07
 
 ### Changed
 
@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   of topics says when to read `decisions`. A new `kb help agents tags` topic says how to tag (reuse the board's tags,
   by kind of work where the board does) and `people` says users are per project. The Stop hook's reminder asks for the
   evidence comment before `kb done`. Run `kb update` to refresh the section in your repositories.
+
+## [0.9.15] - 2026-12-07
+
+### Changed
+
 - Users are per project: a name can be a user of several projects, and the app acts on the project in view. With one
   project or repository filtered, People, Users…, New user, rename and delete show and change only that project's list
   and brains; with several or All shown, People shows the union and creating, renaming and deleting ask which project.
@@ -1112,7 +1117,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...HEAD
+[0.9.16]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...v0.9.16
 [0.9.15]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...v0.9.15
 [0.9.14]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/singudotdev/kanbrain/compare/v0.9.12...v0.9.13
