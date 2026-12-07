@@ -518,6 +518,23 @@ fn the_commands_only_a_person_runs_are_found_in_a_shell_line() {
         ("bash -c 'kb user delete ana'", Some("user delete")),
         ("sh -lc \"cd x; kb profile ana\"", Some("profile NAME")),
         ("zsh -c 'bash -c \"kb user delete a\"'", Some("user delete")),
+        ("kb deinit", Some("deinit")),
+        ("kb deinit --purge", Some("deinit")),
+        ("kb --project shop deinit", Some("deinit")),
+        ("kb deinit --purge --project shop/web", Some("deinit")),
+        ("kb deinit --help", Some("deinit")),
+        ("kb project rename shop store", Some("project rename")),
+        ("kb project move shop", Some("project move")),
+        ("kb project remove", Some("project remove")),
+        ("kb project remove --purge", Some("project remove")),
+        ("kb --project shop project remove", Some("project remove")),
+        ("kb project --project shop rename x", Some("project rename")),
+        ("kb project --json move x", Some("project move")),
+        ("kanbrain project rename a", Some("project rename")),
+        ("cd x && kb deinit --purge", Some("deinit")),
+        ("sudo kb project remove", Some("project remove")),
+        ("bash -c 'kb project move x'", Some("project move")),
+        ("fish -c \"kb deinit\"", Some("deinit")),
         // What an agent may run.
         ("kb user", None),
         ("kb user add ana", None),
@@ -525,6 +542,20 @@ fn the_commands_only_a_person_runs_are_found_in_a_shell_line() {
         ("kb profile", None),
         ("kb profile --json", None),
         ("kb user list", None),
+        ("kb project", None),
+        ("kb project show", None),
+        ("kb project repo web", None),
+        ("kb --project shop project", None),
+        ("kb project --project shop", None),
+        ("kb init", None),
+        ("kb done 3", None),
+        ("kb comment 3 deinit", None),
+        ("kb comment 3 project remove", None),
+        ("kb add deinit", None),
+        ("echo kb deinit", None),
+        ("git commit -m 'kb project remove'", None),
+        ("mykb deinit", None),
+        ("kb-deinit", None),
         ("kb comment 3 --as ana user delete", None),
         ("kb context", None),
         ("kb", None),
@@ -551,13 +582,23 @@ fn the_bash_hook_denies_the_commands_only_a_person_runs_for_claude_and_codex() {
             ("kb user delete ana", "user delete"),
             ("kb user rename ana bo", "user rename"),
             ("kb profile ana", "profile NAME"),
+            ("kb deinit --purge", "deinit"),
+            ("kb project rename shop", "project rename"),
+            ("kb project move shop", "project move"),
+            ("kb project remove", "project remove"),
         ] {
             let out: Value = serde_json::from_str(&denied(command).expect(command)).unwrap();
             let specific = &out["hookSpecificOutput"];
             assert_eq!(specific["hookEventName"], "PreToolUse");
             assert_eq!(specific["permissionDecision"], "deny");
             let why = specific["permissionDecisionReason"].as_str().unwrap();
-            assert!(why.starts_with(&format!("kanbrain: `kb {shown}` changes who the board's users are")), "{why}");
+            assert!(
+                why.starts_with(&format!(
+                    "kanbrain: `kb {shown}` changes who the board's users are or which projects exist"
+                )),
+                "{why}"
+            );
+            assert!(why.contains("for the user to run, at a terminal"), "{why}");
             assert!(why.contains("Never run it; ask the user to run it themselves"), "{why}");
         }
         assert_eq!(denied("kb user add ana"), None);

@@ -400,7 +400,8 @@ with these same rules, in the project in view: see [users](tasks-and-tags.md#use
 
 `delete` and `rename` are **manual**: they run only with a terminal on stdin and ask you to type the name to confirm; with
 none (an agent's shell, a pipe) they refuse with a message asking the user to run them. Agents are told never to run
-`kb user delete|rename` or `kb profile NAME`, and the Bash tool hook of Claude Code and Codex denies them. On one operating
+`kb user delete|rename` or `kb profile NAME`, and the Bash tool hook of Claude Code and Codex denies them, as it does
+`kb deinit` and `kb project rename|move|remove` (the user's to run, at a terminal). On one operating
 system account nothing can fully tell a person from an agent that fakes a terminal: this stops mistakes and the usual
 agent flow, not a determined one. For the same reason, a deleted name can be created again, so seeing a name is not
 proof it is the same person as before.
