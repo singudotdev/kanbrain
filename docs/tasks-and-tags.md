@@ -339,7 +339,7 @@ the dialog leaves comments without a name, as before, and it asks again at the n
 
 - The first time, the name can be new, or one of the board's [users](#users), which is how you start on a
   second computer.
-- After that the app can't make you someone else: its **Profile…** (the `S` key, the Commands window, the People menu)
+- After that the app can't make you someone else: its **Profile…** (the `S` key, the command palette, the People menu)
   only renames you, and never to another user's name, whatever the case. A rename rewrites every
   reference to the old name: the people tasks, notes and decisions are assigned to, the author of each comment (not
   marked as edited) and the activity that names it, in every repository, after a backup of each brain (in the cache

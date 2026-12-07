@@ -11,6 +11,9 @@ KANBRAIN_DIR=/tmp/kanbrain-dev cargo run -- add --start "Try it"   # the command
 KANBRAIN_DIR=/tmp/kanbrain-dev cargo run -p kanbrain-app           # … and the kanban app
 ```
 
+Run the tests with `TMPDIR` and `XDG_DATA_HOME` on a scratch folder outside any `.brain` (see
+[Tests](docs/development.md#tests)), so they can't reach your real boards.
+
 The shared logic is in `core/`, the command line in `cli/` and the kanban app in `gui/`. Plain
 `cargo test` skips the kanban app (it needs GPUI and, on Linux, some graphics libraries: see
 [docs/development.md](docs/development.md)).

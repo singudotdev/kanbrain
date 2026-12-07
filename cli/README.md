@@ -81,7 +81,8 @@ context: write commands reply with one line, like `#4 Fix login 500 (doing) #aut
 
 The entry commands and `list` accept `--json` (all but `wait`, `context` and `project`). `--project NAME` runs a
 command on another registered project from any folder. Outside any project, entries go to the central folder
-(`~/.local/share/kanbrain` on Linux, or `$KANBRAIN_DIR`).
+(`~/.local/share/kanbrain` on Linux, or `$KANBRAIN_DIR`). Not in this table: `init`, `deinit`, `archive`, `docs-links`, `hook` and
+`path`; every command and option is in the [Command line](https://github.com/singudotdev/kanbrain/blob/main/docs/cli.md).
 
 ## Documentation
 

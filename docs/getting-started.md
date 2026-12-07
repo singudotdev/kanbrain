@@ -311,7 +311,7 @@ button's tooltip names its key, too.
 From a terminal, or for an agent, the same steps are:
 
 ```sh
-kb add --tag feature "Export CSV"    # → #1 Export CSV (todo)
+kb add --tag feature "Export CSV"    # → #1 Export CSV (todo) #feature
 kb start 1
 kb comment 1 "the header row is done"
 kb done 1

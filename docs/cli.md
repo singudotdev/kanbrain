@@ -259,7 +259,7 @@ $ kb list
 | `doing` / `todo` / `parked` / `done` | only these statuses; give several to combine them | all but `done` |
 | `all` | every status, done included | |
 | `notes` / `decisions` | also list notes and/or decisions after the tasks, newest first; given alone, only those | |
-| `--json` | a JSON array of `{ id, kind, title, status, decision, archived, asked, tags }` in the same order, on one line: `status` only on tasks, `decision` only on decisions, `archived` only on an archived task, `asked` only on a task an agent asked about | markdown |
+| `--json` | a JSON array of `{ id, kind, title, status, decision, archived, asked, retired, tags }` in the same order, on one line: `status` only on tasks, `decision` only on decisions, `archived` only on an archived task, `asked` only on a task an agent asked about, `retired` only on a retired note | markdown |
 | `--tag TAG` | only entries with this tag (`prod` or `#prod`; one, `a,b` is refused): tasks, and the notes and decisions listed | all |
 | `--archived` | also list the done tasks that are [archived](agents.md#archiving-done-tasks), which are left out otherwise | left out |
 
@@ -442,6 +442,7 @@ to take off, `kb tag 1 -bu`): it takes it for a parameter and never asks a progr
 | `KANBRAIN_DIR` | the central brain's folder, instead of the platform default; a project's `.brain/` still takes precedence inside it. An absolute path (`/home/me/todo`, `D:\notes\todo`, `\\server\share\todo`): a relative one is refused, as it would name another folder from each folder `kb` runs in. Set but empty counts as unset |
 | `KANBRAIN_WAIT_TIMEOUT` | minutes `kb wait` waits for an answer without `--timeout` (default 8; `0`: no limit) |
 | `KANBRAIN_AUTHOR` | `human` or `agent`: who the comments and status changes `kb` makes are recorded as. Without it, `kb` writes `agent` when a coding agent's own variable is set (`AGENT`, `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CODEX_CI`, `CODEX_THREAD_ID`, `GEMINI_CLI`), else `human` |
+| `KANBRAIN_STATE_DIR` | an absolute path that replaces the folder where the kanban app remembers your profile, the details' width and the minimized columns ([what the app remembers](data-format.md#what-the-kanban-app-remembers)); for tests and throwaway runs |
 | `KANBRAIN_NO_UPDATE_CHECK` | set (to any value, even `0`) to keep the kanban app from asking GitHub whether a newer release is out |
 | `KANBRAIN_ALLOW_ROOT` | set to `1` to allow running as root. kanbrain is per-user and refuses root by default; only use this where root is the only user, e.g. containers |
 | `VISUAL`, `EDITOR` | editor for **Open file** (`o`) in the kanban app, checked in that order. It may include arguments, e.g. `code -w`. The fallback is `vi`, or `notepad` on Windows |
