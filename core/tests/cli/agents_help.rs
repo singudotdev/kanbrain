@@ -16,7 +16,18 @@ fn the_topics_are_the_ones_the_section_and_context_name() {
     let names = names();
     assert_eq!(
         names,
-        ["subagents", "notes", "decisions", "documentation", "project", "waiting", "dependencies", "archive", "people"]
+        [
+            "subagents",
+            "notes",
+            "decisions",
+            "tags",
+            "documentation",
+            "project",
+            "waiting",
+            "dependencies",
+            "archive",
+            "people"
+        ]
     );
     // Each is listed in the section, which says where the rest is, and none twice.
     let section = crate::cli::init::section_text(crate::cli::hook::Agent::Claude, false);
@@ -55,6 +66,7 @@ fn the_rules_moved_out_of_the_section_are_in_their_topics() {
         ("subagents", &["`add --start`", "lookups and research get no task"][..]),
         ("notes", &["`add --note --link ID --body - TITLE`", "`review ID`", "`retire ID WHY`"]),
         ("decisions", &["`add --decision --link ID --body - TITLE`", "`propose ID --body - TITLE`", "--since 30d"]),
+        ("tags", &["`--tag TAG`", "`tag ID +TAG|-TAG`", "`tag OLD NEW`", "only when asked"]),
         ("documentation", &["markdown link", "`kb docs-links on`"]),
         ("project", &["`project describe -`", "`project notes -`", "--project NAME"]),
         ("waiting", &["`kb wait ID`", "`await ID URL`"]),
@@ -66,6 +78,7 @@ fn the_rules_moved_out_of_the_section_are_in_their_topics() {
                 "`assign ID NAME…`",
                 "`comment ID --as NAME TEXT`",
                 "`kb user add NAME`",
+                "`--project NAME`",
                 "Never run `kb user delete NAME`",
                 "`kb profile NAME`",
             ],

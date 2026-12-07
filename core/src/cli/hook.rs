@@ -347,8 +347,8 @@ fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &P
         // apart by the agent reading this: never told to finish a task it didn't start.
         format!(
             "kanbrain: #{0} {1} is in doing with no comment since an agent started it. If you started it, \
-             before ending this turn `kb comment {0}` what changed and what's next, or `kb done {0}` if \
-             it's finished; if you didn't, leave it alone.",
+             before ending this turn `kb comment {0}` what changed and what's next, or, if it's finished, \
+             its `Done:`, `Checked:` and `Not checked:`, then `kb done {0}`; if you didn't, leave it alone.",
             task.id, task.title
         )
     }));

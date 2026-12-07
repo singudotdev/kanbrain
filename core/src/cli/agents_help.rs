@@ -16,7 +16,7 @@ struct Topic {
 }
 
 /// The topics, in the order they are listed.
-const TOPICS: [Topic; 9] = [
+const TOPICS: [Topic; 10] = [
     Topic {
         name: "subagents",
         about: "splitting work between subagents",
@@ -55,6 +55,16 @@ you to.
 
 Before an `add`, `search WORDS --since 30d` (or `--status todo`, or `#tag`) finds recent or related work,
 archived included, so you don't duplicate it.",
+    },
+    Topic {
+        name: "tags",
+        about: "tagging what you add, like the board does",
+        text: "\
+Tag what you add: `--tag TAG` on `add` and `propose`, `tag ID +TAG|-TAG` later. Reuse the tags the board already
+has (the `#tags` in `context`, `search #TAG`, `list --tag TAG`) rather than making a near-duplicate. Where the
+board's tasks are tagged by kind of work (a feature, a bug, docs...), tag yours by its kind too, and by area where
+they are. Where this repository's agent file says how to tag, follow it. `tag OLD NEW` renames a tag in every
+entry: only when asked. `report --group tag` adds up the time tracked per tag.",
     },
     Topic {
         name: "documentation",
@@ -122,9 +132,10 @@ alone says what it is.",
         text: "\
 A task assigned to a person is theirs: don't start, move or park it unless asked (commenting is fine).
 `assign ID NAME…` and `unassign ID NAME…` only when asked. `comment ID --as NAME TEXT` relays what a named person
-said in the chat. A name given to `--as` or `assign` becomes a user of the board (`kb user` lists them, `kb user add NAME`
-makes one). Never run `kb user delete NAME`, `kb user rename OLD NEW` or `kb profile NAME`: they change who someone is, run
-only with a terminal and the name typed to confirm, and are the user's to run; if one is needed, ask the user to run it.",
+said in the chat. A name given to `--as` or `assign` becomes a user of this project (`kb user` lists them,
+`kb user add NAME` makes one; the same name can be a user of other projects: `--project NAME` reaches theirs).
+Never run `kb user delete NAME`, `kb user rename OLD NEW` or `kb profile NAME`: they change who someone is, run only
+with a terminal and the name typed to confirm, and are the user's to run; if one is needed, ask the user to run it.",
     },
 ];
 
