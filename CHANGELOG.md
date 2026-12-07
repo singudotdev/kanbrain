@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - In the Users dialog, `esc` from the name asked to take a user out of a project, begun in the projects checklist
   (`ctrl+p`), goes back to that checklist, on the same project, instead of to the list of users.
+- A card's project name, in All, is cut with an ellipsis inside the card when it is too long, as the project chip is.
 
 ## [0.9.16] - 2026-12-07
 
