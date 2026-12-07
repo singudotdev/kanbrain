@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.17] - 2026-12-07
+
 ### Changed
 
 - The Bash tool hook of Claude Code and Codex denies an agent `kb deinit` and `kb project rename|move|remove`, as it
@@ -1134,7 +1136,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...HEAD
+[0.9.17]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...v0.9.17
 [0.9.16]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...v0.9.16
 [0.9.15]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...v0.9.15
 [0.9.14]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...v0.9.14
