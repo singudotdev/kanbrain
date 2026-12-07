@@ -124,10 +124,15 @@ fn the_section_keeps_what_applies_every_turn() {
         "never edit its files by hand",
         "`kb` refuses to write",
         "`kb help agents` lists the topics",
+        "`kb help agents tags`",
+        "`kb help agents decisions`",
+        "--no-evidence",
+        "`kb deinit` and `kb project rename|move|remove` only when asked",
+        "`--project NAME`",
     ] {
         assert!(section.contains(needle), "the section says {needle}");
     }
-    assert!(SECTION.lines().count() <= 40 && SECTION.len() < 3400, "short: it's read in every session");
+    assert!(SECTION.lines().count() <= 42 && SECTION.len() < 3900, "short: it's read in every session");
     assert!(!section.contains("official documentation"), "that one is the user's to turn on");
 }
 
@@ -920,7 +925,7 @@ fn the_codex_text_is_the_claude_one_without_what_only_claude_code_has() {
     };
     assert_eq!(same(&claude), same(&codex));
     // Both keep the size, and the docs-links bullet goes on either.
-    assert!(section_text(Agent::Codex, false).len() < 3400 && codex.len() <= claude.len());
+    assert!(section_text(Agent::Codex, false).len() < 3900 && codex.len() <= claude.len());
     assert!(section_text(Agent::Codex, true).ends_with(DOCS_LINKS_BULLET));
 }
 

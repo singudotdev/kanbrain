@@ -95,7 +95,7 @@
                take every repository of the project out (--purge: and delete their tasks)
   kb context   what's going on: active tasks, decisions and notes, for an agent to read first
   kb help agents [TOPIC]
-               the rules for coding agents that apply now and then (subagents, notes, decisions,
+               the rules for coding agents that apply now and then (subagents, notes, decisions, tags,
                documentation, project, waiting, dependencies, archive, people); no topic lists them
   kb path      print the data directory in use (a project's .brain/ inside it)
   kb profile [NAME]

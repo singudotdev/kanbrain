@@ -185,7 +185,7 @@ usage:
   {pad}           (default: {unit}, grouped by {group}); --save also writes it to reports/
 {entries}
   {name} help agents [TOPIC]
-  {pad}           the rules for coding agents that apply now and then (subagents, notes, decisions,
+  {pad}           the rules for coding agents that apply now and then (subagents, notes, decisions, tags,
   {pad}           documentation, project, waiting, dependencies, archive, people); no topic lists them
   {name} path      print the data directory in use (a project's .brain/ inside it)
   {name} profile [NAME]
