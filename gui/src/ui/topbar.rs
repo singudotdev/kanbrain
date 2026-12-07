@@ -147,23 +147,26 @@ fn scope_dropdown(
 fn project_card(board: &Board, cx: &mut Context<BrainView>) -> Option<Div> {
     let src = board.project_src()?;
     let project = board.brain(src).project.as_ref()?;
+    // The chip already names what is shown alone: a project's line goes without its name, and a repository's without its.
+    let alone_repo = matches!(board.shown_alone(), Some(Scope::Repo(_)));
     let card = div().flex().flex_col().gap_1().child(card_line(
-        project.name.clone(),
+        alone_repo.then(|| project.name.clone()),
         format!("card project {src}"),
         &project.description,
         action("edit-project", "Edit", Kind::Ghost, KeyCode::Char('E'), cx),
     ));
-    let repo = matches!(board.shown_alone(), Some(Scope::Repo(_))).then(|| {
+    let repo = alone_repo.then(|| {
         let edit = action("edit-repo-notes", "Edit", Kind::Ghost, KeyCode::Char('N'), cx);
-        card_line(project.repo.clone(), format!("card repo {src}"), &project.notes, edit)
+        card_line(None, format!("card repo {src}"), &project.notes, edit)
     });
     Some(card.children(repo))
 }
 
-/// One line of the card: its `label`, the `text` without its markdown, cut to [`CARD_LINES`] lines with an ellipsis,
+/// One line of the card: its `label` if the chip doesn't already say it, the `text` without its markdown, cut to [`CARD_LINES`] lines with an ellipsis,
 /// whole in a tooltip, and the Edit `button`.
-fn card_line(label: String, id: String, text: &str, button: Stateful<Div>) -> Div {
+fn card_line(label: Option<String>, id: String, text: &str, button: Stateful<Div>) -> Div {
     let selector = id.clone();
+    let named = id.clone();
     let said = if text.is_empty() {
         dim("Not described yet.").id(SharedString::from(id))
     } else {
@@ -181,7 +184,13 @@ fn card_line(label: String, id: String, text: &str, button: Stateful<Div>) -> Di
         .items_start()
         .gap_2()
         .text_size(px(12.))
-        .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(label))
+        .children(label.map(|label| {
+            div()
+                .flex_none()
+                .font_weight(FontWeight::SEMIBOLD)
+                .debug_selector(move || format!("name {named}"))
+                .child(label)
+        }))
         .child(said.flex_1().min_w_0())
         .child(small(button))
 }

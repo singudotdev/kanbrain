@@ -1315,6 +1315,7 @@ fn the_project_card_clamps_its_description_to_a_few_lines(cx: &mut gpui::TestApp
     let short = cx.debug_bounds("text card project 1").expect("the short description is drawn");
     assert!(short.size.height < drawn.size.height, "a short one takes only the lines it needs: {short:?}");
     assert!(cx.debug_bounds("button edit-project").is_some());
+    assert!(cx.debug_bounds("name card project 1").is_none(), "the chip names the project: not the card too");
     assert!(cx.debug_bounds("text card repo 1").is_none(), "a project shows no repository's role");
     view.update(cx, |view, cx| {
         view.board.set_scope(crate::state::Scope::Repo(1));
@@ -1323,6 +1324,8 @@ fn the_project_card_clamps_its_description_to_a_few_lines(cx: &mut gpui::TestApp
     cx.run_until_parked();
     assert!(cx.debug_bounds("text card repo 1").is_some(), "the role is drawn, without its markdown");
     assert!(cx.debug_bounds("button edit-repo-notes").is_some());
+    assert!(cx.debug_bounds("name card project 1").is_some(), "a repository's chip doesn't name its project");
+    assert!(cx.debug_bounds("name card repo 1").is_none(), "the chip names the repository: not the card too");
 }
 
 #[test]
