@@ -19,7 +19,7 @@ remember when they moved, and track the time spent on them.
 8. [Integrations](integrations.md): status bars, syncing between machines, notes apps
 9. [FAQ & troubleshooting](faq.md)
 10. [Development](development.md): architecture, building, tests, contributing
-11. [Decisions](decisions/): why things are as they are, one file each (a folder in the repository, not part of a wiki copy)
+11. [Decisions](decisions/README.md): why things are as they are, one file each, with an index (a folder in the repository, not part of a wiki copy)
 
 ## Philosophy
 

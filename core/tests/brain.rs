@@ -1045,8 +1045,8 @@ fn a_comment_speaks_for_one_name() {
 /// same: the people a rename must tell apart.
 fn people_fixture() -> Fixture {
     let mut f = Fixture::with_titles(&["one", "two", "three"]);
-    f.brain.assign(1, &words(&["Ana", "Bo"])).unwrap();
-    f.brain.unassign(1, &words(&["Bo"])).unwrap();
+    // Only Ana is assigned: assigning Bo and taking him off within the same second folds into one logged change.
+    f.brain.assign(1, &words(&["Ana"])).unwrap();
     f.brain.add_comment_as(1, "hers", "ANA").unwrap();
     f.brain.add_comment_as(1, "his", "Bo").unwrap();
     f.brain.add_comment(1, "plain").unwrap();

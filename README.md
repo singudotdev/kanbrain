@@ -125,7 +125,7 @@ Asking it for "todos" or a plan, in any language, creates kanbrain tasks, not en
 list; questions don't get one. See [For coding agents](docs/agents.md) for what goes where.
 
 The output is kept small so it doesn't waste the agent's context, and the CLI costs nothing until it's called.
-`context` lists titles and ids, capped at 20 per section (the latest 3 done, the latest 8 decisions and every proposed one), a line with the board's users, and the first line of the latest
+`context` lists titles and ids, capped at 20 per section (the latest 3 done, the latest 8 decisions and every proposed one), a line with the project's users, and the first line of the latest
 comment of a task in doing or parked, usually where the work stopped, what an accepted decision decided and, under a
 task in doing, the notes and decisions in force linked to it. Write commands reply with one line, like
 `#4 Fix login 500 (doing) #auth`. `show ID` is how an agent reads one entry in full.
@@ -135,37 +135,18 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | command | what it does |
 | --- | --- |
 | `kb context` | summary for agents: project card, active tasks, recent done, decisions, notes |
-| `kb add [--note\|--decision] [--tag T] [--link ID] [--body TEXT\|-] [--start] TITLE` | create a task (or note/decision) |
+| `kb add [--note\|--decision] [--tag T] [--body TEXT\|-] [--start] TITLE` | create a task (or note/decision) |
 | `kb start\|park\|done\|todo ID` | move a task; `start` runs its clock (any number of tasks can run at once) |
-| `kb comment ID [--as NAME] TEXT` | add a timestamped comment (`-` reads from stdin); `--as NAME` says which person it speaks for |
-| `kb assign\|unassign ID NAME…` | assign an entry to people, or take them off it (`kb add --assign NAME`, `kb list\|search --assigned NAME`) |
+| `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
-| `kb wait ID` | block until a person answers the task's question (or decides on a decision), then print the answer; at most 8 minutes by default |
-| `kb await ID URL\|--clear` | record the pull request a task waits on (or clear it); `kb` checks nothing, `context` reminds the agent to |
 | `kb propose ID [--body TEXT\|-] TITLE` | propose a decision for a task, for the user to accept or reject |
-| `kb accept ID [TEXT]` / `kb reject ID TEXT` | accept or reject a decision, which answers the tasks waiting on it |
-| `kb review ID` / `kb retire ID [WHY]` | mark a note as still true, or retire one that no longer is (`kb add --note --replaces ID` replaces it); `context` marks notes not reviewed in 90 days and leaves retired ones out |
-| `kb describe ID TEXT` | replace the description |
-| `kb rename ID TITLE` | replace the title |
-| `kb tag ID +TAG\|-TAG…` | add tags to an entry, or remove them |
-| `kb tag OLD NEW` | rename a tag in every entry that has it |
-| `kb link ID OTHER…` | link entries to each other (`REPO#ID`: in another repository of the project) |
-| `kb project [describe\|notes TEXT\|-]` | show or rewrite the project's description and this repository's role |
-| `kb project rename\|repo\|move\|remove` | rename the project or this repository, move it to another project, or remove the project |
-| `kb show ID` | one entry in full: status, time, description, comments, links, history |
-| `kb search WORDS…` | find entries by words; `#tag` matches tags only, `@name` the people assigned |
-| `kb list [doing\|todo\|parked\|done\|all] [notes] [decisions] [--tag T] [--json]` | print tasks as markdown |
-| `kb user [add NAME]` | list the board's users, or add one (`rename` and `delete` are for a person at a terminal): [`kb user`](https://github.com/singudotdev/kanbrain/blob/main/docs/cli.md#kb-user) |
-| `kb profile [NAME]` | print the kanban app's profile, who its comments are from (setting it is for a person at a terminal) |
-| `kb status` | the running tasks and their clocks, for status bars |
-| `kb report [hour\|day\|week\|month] [--group task\|tag] [--tag T] [--save]` | tracked time as markdown |
-| `kb update` | install the latest release over this one, then bring every project up to it (`kb init --all`) |
-| `kb completions bash\|zsh\|fish\|powershell` | tab completion of commands, ids, projects, tags and people |
+| `kb search WORDS…` | find entries by words |
+| `kb list [doing\|todo\|parked\|done\|all]` | print tasks as markdown |
+| `kb report [hour\|day\|week\|month]` | tracked time as markdown |
 | `kanbrain` | open the kanban board (`?` opens the command palette, with every key; `u` undoes) |
 
-The entry commands and `list` accept `--json` (all but `wait`, `context` and `project`).
-`--project NAME`, given anywhere on the line, runs the command on another registered project from any folder
-(`central` for the central brain). Full reference: [Command line](docs/cli.md).
+Every command and option (`show`, `assign`, `tag`, `link`, `project`, `user`, `status`, `update`, `--json` and the
+rest) is in the [Command line](docs/cli.md) reference; `kb --help` prints the same list.
 
 ## Key ideas
 
@@ -189,8 +170,8 @@ The entry commands and `list` accept `--json` (all but `wait`, `context` and `pr
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | install options, first run, where data lives |
-| [For coding agents](docs/agents.md) | `init`, the agent workflow, keeping it cheap, JSON output |
-| [Command line](docs/cli.md) | every command and option, `init` and `deinit` |
+| [For coding agents](docs/agents.md) | `init`, the agent workflow, keeping it cheap |
+| [Command line](docs/cli.md) | every command and option, what each prints, JSON output |
 | [Tasks, tags & search](docs/tasks-and-tags.md) | statuses, history, tags, comments, notes and decisions |
 | [Time tracking](docs/time-tracking.md) | sessions and reports |
 | [Keybindings](docs/keybindings.md) | every key and mouse action on the board |

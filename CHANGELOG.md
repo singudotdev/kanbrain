@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.15] - 2026-12-07
+
+### Changed
+
+- Users are per project: a name can be a user of several projects, and the app acts on the project in view. With one
+  project or repository filtered, People, Users…, New user, rename and delete show and change only that project's list
+  and brains; with several or All shown, People shows the union and creating, renaming and deleting ask which project.
+  Users… has a new `ctrl+p` checklist to set the projects a user is in (unchecking asks to type the name, as delete
+  does). The profile stays one name and can no longer be renamed or deleted from Users…. `kb user add NAME --project
+  PROJECT` adds a user to another project.
+
 ## [0.9.14] - 2026-12-07
 
 ### Changed
@@ -1095,7 +1106,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...HEAD
+[0.9.15]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...v0.9.15
 [0.9.14]: https://github.com/singudotdev/kanbrain/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/singudotdev/kanbrain/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/singudotdev/kanbrain/compare/v0.9.11...v0.9.12

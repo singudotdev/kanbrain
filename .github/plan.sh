@@ -70,7 +70,7 @@ if touches '^(\.github/(workflows/|plan\.sh$)|Cargo\.(toml|lock)$|rust-toolchain
 fi
 
 # Files built into the programs or their tests (`include_str!`, `include_bytes!`, core/build.rs) count as their code.
-core='^(core/|tag-changelog/|docs/(agents|cli)\.md$)'
+core='^(core/|tag-changelog/|docs/(agents|cli)\.md$|docs/decisions/)'
 # A test reads the README, as the crate's README must list the same commands.
 cli='^(cli/|README\.md$)'
 gui='^(gui/|docs/keybindings\.md$|docs/images/logo\.svg$|install\.sh$)'

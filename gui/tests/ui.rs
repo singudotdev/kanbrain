@@ -3538,6 +3538,26 @@ fn the_new_user_dialog_lists_the_users_and_makes_one_with_enter(cx: &mut gpui::T
 }
 
 #[gpui::test]
+fn the_projects_of_a_user_are_a_checklist_in_the_users_dialog(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_in(state.path());
+    let (view, cx, _dir) = window(cx, &["a"]);
+    view.update(cx, |view, cx| {
+        view.board.brain_mut(0).assign(1, &["Ana".into()]).unwrap();
+        cx.notify();
+    });
+    cx.simulate_keystrokes("shift-h ctrl-p");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Projects of Ana").is_some(), "ctrl+p opens the projects of the user");
+    assert!(cx.debug_bounds("project row 0 checked selected").is_some(), "central: a project of Ana, highlighted");
+    assert!(cx.debug_bounds("users-projects-rule").is_some());
+    assert!(cx.debug_bounds("project row 1").is_none(), "one row a project");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog Users").is_some(), "esc goes back to the list");
+}
+
+#[gpui::test]
 fn the_users_dialog_lists_users_renames_and_deletes_by_keys(cx: &mut gpui::TestAppContext) {
     let state = tempfile::tempdir().unwrap();
     crate::remembered::remember_in(state.path());

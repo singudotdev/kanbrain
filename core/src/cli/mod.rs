@@ -193,7 +193,8 @@ usage:
   {pad}           existing person's (a person at a terminal, who types NAME to confirm); an open app picks
   {pad}           it up
   {name} user [add NAME|rename OLD NEW|delete NAME]
-  {pad}           list the board's users, or add one; rename and delete are for a person at a terminal,
+  {pad}           list the project's users, or add one (--project NAME for another project's);
+  {pad}           rename and delete are for a person at a terminal,
   {pad}           who types the name to confirm (never an agent). Deleting only takes the name off the
   {pad}           list; renaming rewrites every task, comment and activity that names it
   {name} update    install the latest release over this one (and the other app, if it's beside it),
@@ -278,7 +279,7 @@ pub enum Command {
     /// `profile [NAME]`: print the app's profile, or set it (see [`crate::profile`]).
     #[non_exhaustive]
     Profile(Option<String>),
-    /// `user [add NAME|rename OLD NEW|delete NAME]`: the board's users (see [`user`]).
+    /// `user [add NAME|rename OLD NEW|delete NAME]`: the project's users (see [`user`]).
     #[non_exhaustive]
     User(user::UserCommand),
     /// `completions SHELL`: print a tab completion script.

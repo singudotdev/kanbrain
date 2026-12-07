@@ -600,7 +600,7 @@ impl Board {
             Mode::Edit(edit) => Some(Typing::Text(&mut edit.editor)),
             Mode::Tell(tell) => Some(Typing::Line(&mut tell.note)),
             Mode::Profile(input) | Mode::NewUser(input) => Some(Typing::Line(input)),
-            Mode::Users(users) => Some(Typing::Line(users.input_mut())),
+            Mode::Users(users) => users.input_mut().map(Typing::Line),
             Mode::Normal | Mode::Confirm(_) | Mode::ManageProject(_) | Mode::Menu(_) | Mode::Comments(_) => None,
         }
     }

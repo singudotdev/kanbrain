@@ -267,3 +267,27 @@ fn the_names_in_use_are_those_of_every_repository_once_each() {
     fs::remove_dir_all(&dirs[1]).unwrap();
     assert_eq!(names_in_use(c, "shop"), ["Ana"], "a repository that isn't there adds none");
 }
+
+#[test]
+fn the_same_name_in_two_projects_is_added_deleted_and_renamed_in_each_alone() {
+    let (central, code, dirs) = shop();
+    let c = central.path();
+    let other = code.path().join("blog/.brain");
+    Store::at(&other).unwrap().save(&mut Task::new(1, "post".into(), now())).unwrap();
+    projects::register(c, "blog", &other).unwrap();
+    projects::write_repo_card(&other, &projects::RepoCard { project: "blog".into(), repo: None, notes: String::new() })
+        .unwrap();
+    assert!(add(c, "shop", "Ana").unwrap());
+    assert!(add(c, "blog", "ana").unwrap(), "a name another project has is no obstacle");
+    open_in(c, &dirs[0]).assign(1, &["Ana".to_string()]).unwrap();
+    open_in(c, &other).assign(1, &["ana".to_string()]).unwrap();
+    delete(c, "blog", "ANA").unwrap();
+    assert_eq!(list(c, "blog"), Vec::<String>::new());
+    assert_eq!(list(c, "shop"), ["Ana"], "the other list keeps it");
+    assert!(add(c, "blog", "Ana").unwrap(), "added again, in blog alone");
+    assert_eq!(rename(c, "blog", "Ana", "Bo").unwrap(), 1);
+    assert_eq!(list(c, "shop"), ["Ana"]);
+    assert_eq!(list(c, "blog"), ["Bo"]);
+    assert_eq!(open(&dirs[0]).task(1).unwrap().assigned, ["Ana"], "shop's entries are as they were");
+    assert_eq!(open(&other).task(1).unwrap().assigned, ["Bo"]);
+}

@@ -11,9 +11,8 @@ when you want to know where the day went.
 
 ### Where are my tasks?
 
-Run `kb path`. The default is `~/.local/share/kanbrain` on Linux, `~/Library/Application Support/kanbrain` on macOS,
-and `%APPDATA%\kanbrain` on Windows. `KANBRAIN_DIR` overrides it. Inside a project, its `.brain/` is used
-instead; `kb path` prints the folder in use where you run it.
+Run `kb path`: it prints the folder in use where you run it, a project's `.brain/` inside a project, else the central
+brain (see [where your data lives](getting-started.md#where-your-data-lives) for its default and `KANBRAIN_DIR`).
 
 ### The status bar says "skipped: …"
 
