@@ -148,12 +148,13 @@ fn checklist(
             Some(true) => "[x] ",
             Some(false) => "[ ] ",
         };
+        let selected = index == sel;
         let selector = format!(
             "project row {index}{}{}",
             if on == Some(true) { " checked" } else { "" },
-            if index == sel { " selected" } else { "" }
+            if selected { " selected" } else { "" }
         );
-        row(("project-row", index), selector, index == sel, true)
+        row(("project-row", index), selector, selected, true)
             .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
                 this.act(cx, |b| b.pick_users_row(index));
             }))
