@@ -327,20 +327,29 @@ fn draw_card(board: &Board, key: Key, task: &Task, now: jiff::Timestamp, cx: &mu
             div()
                 .flex()
                 .justify_between()
+                .gap_2()
                 .text_size(px(11.))
                 .text_color(rgb(DIM))
                 .child(
+                    // `min_w_0` and the label's `overflow_hidden`: a long project name is cut with an ellipsis, not at
+                    // the card's edge; the id and the age keep their room.
                     div()
                         .flex()
+                        .min_w_0()
                         .gap_1p5()
-                        .children(
-                            board
-                                .source_label(key.src)
-                                .map(|l| div().text_color(rgb(theme::ACCENT)).child(l.to_string())),
-                        )
-                        .child(format!("#{id}")),
+                        .children(board.source_label(key.src).map(|l| {
+                            div()
+                                .debug_selector(move || format!("source {}/{id}", key.src))
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_color(rgb(theme::ACCENT))
+                                .child(l.to_string())
+                        }))
+                        .child(div().flex_none().child(format!("#{id}"))),
                 )
-                .child(fmt_age(now - task.status_since())),
+                .child(div().flex_none().child(fmt_age(now - task.status_since()))),
         )
         .child(
             div()

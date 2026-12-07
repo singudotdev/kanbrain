@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The Bash tool hook of Claude Code and Codex denies an agent `kb deinit` and `kb project rename|move|remove`, as it
+  does `kb user delete|rename` and `kb profile NAME`: they are the user's to run, at a terminal. The denial says so.
+
+### Fixed
+
+- In the Users dialog, `esc` from the name asked to take a user out of a project, begun in the projects checklist
+  (`ctrl+p`), goes back to that checklist, on the same project, instead of to the list of users.
+- A card's project name, in All, is cut with an ellipsis inside the card when it is too long, as the project chip is.
+
 ## [0.9.16] - 2026-12-07
 
 ### Changed

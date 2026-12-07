@@ -112,7 +112,7 @@ pub(super) fn draw_users(board: &Board, users: &Users, cx: &mut Context<BrainVie
             ];
             dialog(format!("Rename user {user}"), content, buttons).w(px(DIALOG_WIDTH))
         }
-        Users::Delete { user, list, input } => {
+        Users::Delete { user, list, input, .. } => {
             let content = div()
                 .flex()
                 .flex_col()
