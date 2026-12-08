@@ -19,7 +19,10 @@
 //! the agent's next step rather than at the end of its turn.
 //!
 //! `edit` (`PreToolUse`, on the tools that write files) refuses instead: an agent about to write a brain's file is
-//! sent to `kb`; one about to change any other file with no task in doing is told, once a session, to start one. The section tells it so, yet an agent seeing markdown files may edit them: that skips the brain's
+//! sent to `kb`; one about to change any other file of the project with no task in doing is denied, with the `kb`
+//! command that ends it, and so is a Bash `git commit` or `git push` (`tool`). A task started and never commented on
+//! holds a `Stop` once (`stop_hook_active`, see [Claude Code hooks](https://code.claude.com/docs/en/hooks)). The
+//! section tells it so, yet an agent seeing markdown files may edit them: that skips the brain's
 //! lock (the board and other agents write there too), the numbering of new entries and the format `kb` keeps.
 
 use crate::enums::named_enum;
@@ -77,16 +80,18 @@ pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, h
     }
     match (event, agent) {
         (HookEvent::Edit, Agent::Claude) => {
-            let file = written(input["tool_input"]["file_path"].as_str()?, &cwd);
-            refuse_brain_write(&file, central).or_else(|| warn_without_task(&input, &cwd, in_copy()))
+            let path =
+                input["tool_input"]["file_path"].as_str().or_else(|| input["tool_input"]["notebook_path"].as_str())?;
+            let file = written(path, &cwd);
+            refuse_brain_write(&file, central).or_else(|| deny_without_task(&[file], &cwd, in_copy()))
         }
         (HookEvent::Edit, Agent::Codex) => {
             let files: Vec<PathBuf> =
                 patched_files(input["tool_input"]["command"].as_str()?).map(|file| written(file, &cwd)).collect();
             let refused = files.iter().find_map(|file| refuse_brain_write(file, central));
-            refused.or_else(|| (!files.is_empty()).then(|| warn_without_task(&input, &cwd, in_copy())).flatten())
+            refused.or_else(|| deny_without_task(&files, &cwd, in_copy()))
         }
-        (HookEvent::Tool, _) => tell_of_comments(&cwd),
+        (HookEvent::Tool, _) => deny_git_without_task(&input, &cwd).or_else(|| tell_of_comments(&cwd)),
         (HookEvent::Prompt | HookEvent::Stop, _) => remind(event, agent, &input, &cwd, central),
     }
 }
@@ -161,59 +166,86 @@ fn manual_command(shell: &str) -> Option<&'static str> {
     None
 }
 
-/// `edit`'s word to an agent about to change a file that isn't a brain's: it has no task in doing, so the board shows
-/// nothing of this work. Said once a session, as context and never a block, and only to a session that says which it
-/// is (`session_id`; Claude Code and Codex both do): without one it couldn't be told once, and would repeat at every
-/// edit. Silent in an unregistered copy (`in_copy`: `kb` writes nothing there), outside a project, and with any task
-/// in doing: a subagent's work is the parent's task.
-fn warn_without_task(input: &Value, cwd: &Path, in_copy: bool) -> Option<String> {
-    let session = session_key(input["session_id"].as_str()?)?;
-    if in_copy {
+/// What a denied `PreToolUse` says, for Claude Code and Codex alike: see
+/// [Claude Code hooks](https://code.claude.com/docs/en/hooks) (`permissionDecision: "deny"`) and
+/// [Codex hooks](https://developers.openai.com/codex/hooks).
+fn deny(reason: &str) -> String {
+    json!({ "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
+    } })
+    .to_string()
+}
+
+/// What an agent is told when it changes the repository with no task in doing: one `kb` command ends the refusal.
+const NO_TASK: &str = "kanbrain: no task is in Doing, so the board shows nothing of this work. Run `kb add --start \
+    TITLE` (or `kb start ID` for an existing task), then repeat this; `kb` commands are never refused. If a \
+    subagent does the work, the parent holds the task.";
+
+/// Whether the project at `dir` has a task in doing: any, as a subagent's work is the parent's task. A brain that
+/// can't be read counts as having one, so it only loses the refusal, never the tool call.
+fn has_task_in_doing(dir: &Path) -> bool {
+    Store::at(dir)
+        .and_then(|s| s.load_entries())
+        .map_or(true, |(tasks, _)| tasks.iter().any(|t| t.is_task() && t.status == Status::Doing))
+}
+
+/// `edit`'s refusal of an agent about to change one of `files` in the project it works in while no task is in doing
+/// (always, not once: the board has to show the work). A file outside the project is the agent's own business, and
+/// there's no refusal in an unregistered copy of a brain (`in_copy`: `kb` writes nothing there) or outside a project.
+fn deny_without_task(files: &[PathBuf], cwd: &Path, in_copy: bool) -> Option<String> {
+    if in_copy || files.is_empty() {
         return None;
     }
     let dir = store::find_project(cwd)?;
-    // A brain that can't be read only loses the word, never the tool call.
-    let (tasks, _) = Store::at(&dir).and_then(|s| s.load_entries()).ok()?;
-    if tasks.iter().any(|t| t.is_task() && t.status == Status::Doing) || !first_warning(&session) {
+    let root = dir.parent()?;
+    if !files.iter().any(|f| f.starts_with(root)) || has_task_in_doing(&dir) {
         return None;
     }
-    Some(
-        json!({ "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "additionalContext": "kanbrain: no task of yours is in Doing: `kb add --start TITLE` (or `kb start ID`) \
-                before changing the repository, so the board shows this work; if a subagent does the work, the \
-                parent holds the task.",
-        } })
-        .to_string(),
-    )
+    Some(deny(NO_TASK))
 }
 
-/// `session_id` as a file name: letters, digits, `-` and `_` only; none when nothing of it is left.
-fn session_key(session_id: &str) -> Option<String> {
-    let key: String = session_id.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
-    (!key.is_empty()).then_some(key)
+/// `tool`'s refusal of a Bash command that commits, pushes or otherwise rewrites the repository's history while no
+/// task is in doing. Other commands, `kb` ones included, are never refused, so the agent can always recover.
+fn deny_git_without_task(input: &Value, cwd: &Path) -> Option<String> {
+    if input["tool_name"].as_str() != Some("Bash") || !changes_repository(input["tool_input"]["command"].as_str()?) {
+        return None;
+    }
+    let dir = store::find_project(cwd)?;
+    (!has_task_in_doing(&dir)).then(|| deny(NO_TASK))
 }
 
-/// Whether this is the first time `session` is warned, recording it: a file named for it in the state folder, outside
-/// every brain. Anything that goes wrong (no such folder, no permission) reads as already warned, so the word is lost
-/// rather than repeated at every edit.
-fn first_warning(session: &str) -> bool {
-    let dir = warned_dir();
-    fs::create_dir_all(&dir).is_ok()
-        && fs::OpenOptions::new().write(true).create_new(true).open(dir.join(session)).is_ok()
-}
-
-/// Where the sessions already warned are recorded: the user's state folder (or local data folder where there is none),
-/// then the temporary one.
-#[cfg(not(test))]
-fn warned_dir() -> PathBuf {
-    dirs::state_dir().or_else(dirs::data_local_dir).unwrap_or_else(std::env::temp_dir).join("kanbrain/edit-warned")
-}
-
-/// In this crate's tests, the temporary folder instead, as for the central brain ([`projects::central_dir`]).
-#[cfg(test)]
-fn warned_dir() -> PathBuf {
-    std::env::temp_dir().join("kanbrain-tests-warned")
+/// Whether `shell`, a Bash command line, runs `git` with a subcommand that changes the repository's history: each
+/// command of the line is looked at as [`manual_command`] does, and in what a shell is told to run with `-c`.
+fn changes_repository(shell: &str) -> bool {
+    const SUBCOMMANDS: [&str; 7] = ["commit", "push", "merge", "rebase", "cherry-pick", "am", "revert"];
+    shell.split([';', '|', '&', '\n', '(', ')']).any(|command| {
+        let words: Vec<&str> =
+            command.split_whitespace().map(|w| w.trim_matches(['"', '\'', '`'])).filter(|w| !w.is_empty()).collect();
+        let mut words =
+            words.into_iter().skip_while(|w| w.contains('=') || *w == "sudo" || *w == "env" || *w == "command");
+        match words.next() {
+            Some(program) if program.rsplit('/').next() == Some("git") => {
+                // `git -C DIR -c k=v commit`: options before the subcommand are skipped, with their values.
+                let mut rest = words;
+                while let Some(word) = rest.next() {
+                    match word {
+                        "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" => drop(rest.next()),
+                        w if w.starts_with('-') => {}
+                        w => return SUBCOMMANDS.contains(&w),
+                    }
+                }
+                false
+            }
+            Some(shell)
+                if matches!(shell.rsplit('/').next(), Some("sh" | "bash" | "zsh" | "dash" | "fish" | "ksh")) =>
+            {
+                changes_repository(&words.filter(|w| !w.starts_with('-')).collect::<Vec<_>>().join(" "))
+            }
+            _ => false,
+        }
+    })
 }
 
 /// The files an `apply_patch` patch writes, from its `*** Add File:`, `*** Update File:`, `*** Delete File:` and
@@ -338,6 +370,7 @@ fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &P
         return None;
     }
     let mut reminders = Vec::new();
+    let mut blocking = false;
     if !missing.is_empty() {
         reminders.push(format!(
             "kanbrain: the project still isn't described. Before ending this turn, read the README and \
@@ -347,13 +380,16 @@ fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &P
     // A brain that can't be read only loses the reminder, never the turn.
     let tasks = Store::at(&dir).and_then(|s| s.load_entries()).map_or_default(|(tasks, _)| tasks);
     // Each one: with subagents, an agent may have several running.
-    reminders.extend(tasks.iter().filter(|t| uncommented(t)).map(|task| {
+    let uncommented: Vec<&Task> = tasks.iter().filter(|t| uncommented(t)).collect();
+    blocking |= !uncommented.is_empty();
+    reminders.extend(uncommented.into_iter().map(|task| {
         // Which session started it isn't known, so the agent of another, or one that crashed, is told
         // apart by the agent reading this: never told to finish a task it didn't start.
         format!(
-            "kanbrain: #{0} {1} is in doing with no comment since an agent started it. If you started it, \
-             before ending this turn `kb comment {0}` what changed and what's next, or, if it's finished, \
-             its `Done:`, `Checked:` and `Not checked:`, then `kb done {0}`; if you didn't, leave it alone.",
+            "kanbrain: #{0} {1} is in doing with no comment since an agent started it. If you started it, run \
+             `kb comment {0} \"what changed, what's next\"` before ending this turn, or, if it's finished, comment \
+             its `Done:`, `Checked:` and `Not checked:`, then `kb done {0}`; if you didn't start it, leave it alone \
+             and end the turn (this stops you only once).",
             task.id, task.title
         )
     }));
@@ -363,6 +399,9 @@ fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &P
     (!reminders.is_empty()).then(|| {
         let reminders = reminders.join("\n");
         match agent {
+            // A task started and never commented on holds the turn once (`stop_hook_active` above ends the loop): see
+            // [Claude Code hooks](https://code.claude.com/docs/en/hooks), `Stop` decision control.
+            Agent::Claude if blocking => json!({ "decision": "block", "reason": reminders }),
             Agent::Claude => {
                 json!({ "hookSpecificOutput": { "hookEventName": "Stop", "additionalContext": reminders } })
             }

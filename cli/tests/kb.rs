@@ -591,6 +591,9 @@ fn the_edit_hook_sends_an_agent_writing_the_brain_to_kb() {
     };
     let refused = ok(&kb(repo.path(), central.path(), &["hook", "edit"], &input(".brain/0001-plan.md")));
     assert!(refused.contains("\"permissionDecision\":\"deny\""), "{refused}");
+    let no_task = ok(&kb(repo.path(), central.path(), &["hook", "edit"], &input("src/lib.rs")));
+    assert!(no_task.contains("\"permissionDecision\":\"deny\"") && no_task.contains("kb add --start"), "{no_task}");
+    ok(&kb(repo.path(), central.path(), &["add", "--start", "Work"], ""));
     assert_eq!(ok(&kb(repo.path(), central.path(), &["hook", "edit"], &input("src/lib.rs"))), "", "the code is fine");
 }
 

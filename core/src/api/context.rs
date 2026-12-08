@@ -16,6 +16,13 @@ const SECTION_LIMIT: usize = 20;
 const DONE_LIMIT: usize = 3;
 /// Decisions listed, the latest; proposed ones (the user's to answer) are listed whatever their age.
 const DECISION_LIMIT: usize = 8;
+/// The tag of the notes about CI that are listed first while a task awaits a pull request or a run.
+const CI_TAG: &str = "ci";
+/// Said under the decisions where one is proposed: what a proposed decision is.
+const PROPOSED_HINT: &str = "- A proposed decision is not in force until the user accepts it.";
+/// Said first in every context: the hooks that stop work skipping the board, and how to get past them.
+const HOOKS_LINE: &str = "Hooks refuse file edits and git commit/push while no task is in Doing (`kb add --start TITLE` \
+    first), and hold a stop once while a task you started has no comment (`kb comment ID TEXT`); `kb` is never refused.";
 /// Longest excerpt of a latest comment, in characters.
 const EXCERPT_CHARS: usize = 120;
 /// Notes and decisions in force listed under a task in progress; the rest are counted.
@@ -40,29 +47,48 @@ impl Brain {
     fn write_context(&self, out: &mut String, users: Option<&[String]>) -> std::fmt::Result {
         let scope = self.store.project().map_or_else(|| "central brain".to_string(), |p| format!("project {p}"));
         writeln!(out, "# kanbrain · {scope}\n")?;
+        writeln!(out, "{HOOKS_LINE}\n")?;
         if let Some(project) = &self.project {
             write_project(out, project)?;
         }
         // First, since the user answered them: the work to pick up before anything new.
         let answered = self.newest(|t| matches!(t.asked(), Some(Asked::Answered(_))));
         self.section(out, "Answered: pick these up first", &answered, SECTION_LIMIT)?;
-        let mut blocked = Vec::new();
-        for status in [Status::Doing, Status::Parked, Status::Todo] {
-            let mut tasks =
-                self.newest(|t| t.is_task() && t.status == status && !matches!(t.asked(), Some(Asked::Answered(_))));
-            // Not offered as ready: what blocks them comes first.
-            if status == Status::Todo {
-                (blocked, tasks) = tasks.into_iter().partition(|t| !self.open_blockers(t).is_empty());
-            }
-            self.section(out, &format!("Tasks: {}", status.as_str()), &tasks, SECTION_LIMIT)?;
-        }
+        // Then what is waiting on someone, before the rest of the backlog: the user's answer, a pull request or a CI run.
+        let open =
+            self.newest(|t| t.is_task() && t.status != Status::Done && !matches!(t.asked(), Some(Asked::Answered(_))));
+        let (doing, rest): (Vec<&Task>, Vec<&Task>) = open.into_iter().partition(|t| t.status == Status::Doing);
+        self.section(out, "Tasks: doing", &doing, SECTION_LIMIT)?;
+        let is_waiting = |t: &Task| matches!(t.asked(), Some(Asked::Waiting(_))) || t.waiting().is_some();
+        let (waiting, rest): (Vec<&Task>, Vec<&Task>) = rest.into_iter().partition(|t| is_waiting(t));
+        self.section(out, "Tasks: waiting for the user, a PR or CI", &waiting, SECTION_LIMIT)?;
+        let (parked, todo): (Vec<&Task>, Vec<&Task>) = rest.into_iter().partition(|t| t.status == Status::Parked);
+        self.section(out, "Tasks: parked", &parked, SECTION_LIMIT)?;
+        // Not offered as ready: what blocks them comes first.
+        let (blocked, todo): (Vec<&Task>, Vec<&Task>) =
+            todo.into_iter().partition(|t| !self.open_blockers(t).is_empty());
+        self.section(out, "Tasks: todo", &todo, SECTION_LIMIT)?;
         self.section(out, "Tasks: blocked, not ready", &blocked, SECTION_LIMIT)?;
         let mut done = self.newest(|t| t.is_task() && t.status == Status::Done && !self.is_archived(t));
         done.sort_by_key(|t| std::cmp::Reverse(t.status_since()));
         self.section(out, "Tasks: done lately", &done, DONE_LIMIT)?;
         self.write_decisions(out)?;
-        // Retired notes are no longer true: left out, so an agent doesn't act on them.
-        self.section(out, "Notes", &self.newest(|t| t.kind == Kind::Note && !t.is_retired()), SECTION_LIMIT)?;
+        // Retired notes are no longer true: left out, so an agent doesn't act on them. With a task awaiting a pull
+        // request or a run, the notes tagged `ci` come first, whatever their age: what a failing run means is there.
+        let awaiting = self.tasks.iter().any(|t| t.waiting().is_some());
+        let is_ci = |t: &Task| awaiting && t.tags.iter().any(|tag| tag == CI_TAG);
+        self.section(
+            out,
+            "Notes: #ci",
+            &self.newest(|t| t.kind == Kind::Note && !t.is_retired() && is_ci(t)),
+            SECTION_LIMIT,
+        )?;
+        self.section(
+            out,
+            "Notes",
+            &self.newest(|t| t.kind == Kind::Note && !t.is_retired() && !is_ci(t)),
+            SECTION_LIMIT,
+        )?;
         match users {
             Some(users) => write_people(out, "Users of this board", users)?,
             None => write_people(out, "People on this board", &self.people())?,
@@ -81,7 +107,14 @@ impl Brain {
             .map(|(_, t)| *t)
             .collect();
         let hidden = all.len() - shown.len();
-        let more = (hidden > 0).then(|| format!("- … {hidden} more: `kb list decisions` lists them all"));
+        let mut notes = Vec::new();
+        if shown.iter().any(|t| t.decision == DecisionState::Proposed) {
+            notes.push(PROPOSED_HINT.to_string());
+        }
+        if hidden > 0 {
+            notes.push(format!("- … {hidden} more: `kb list decisions` lists them all"));
+        }
+        let more = (!notes.is_empty()).then(|| notes.join("\n"));
         self.list_section(out, "Decisions", &shown, more.as_deref())
     }
 
@@ -113,6 +146,8 @@ impl Brain {
         }
         if self.tasks.iter().any(|t| t.asked().is_some()) {
             topics.push("waiting (tasks waiting for an answer, or answered)");
+        } else if self.tasks.iter().any(|t| t.waiting().is_some()) {
+            topics.push("waiting (a task awaiting a PR or CI: check the notes tagged #ci before a failure is real)");
         }
         if topics.is_empty() {
             return Ok(());

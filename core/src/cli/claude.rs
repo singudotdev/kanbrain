@@ -83,7 +83,7 @@ const HOOKS: [Hook; 5] = [
     Hook { event: "UserPromptSubmit", matcher: None, command: "kb hook prompt" },
     Hook { event: "Stop", matcher: None, command: "kb hook stop" },
     // The tools that write files; a shell command's writes aren't seen.
-    Hook { event: "PreToolUse", matcher: Some("Edit|Write|MultiEdit"), command: "kb hook edit" },
+    Hook { event: "PreToolUse", matcher: Some("Edit|Write|MultiEdit|NotebookEdit"), command: "kb hook edit" },
     // Every tool: no matcher.
     Hook { event: "PreToolUse", matcher: None, command: "kb hook tool" },
 ];
