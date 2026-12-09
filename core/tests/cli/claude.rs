@@ -38,7 +38,10 @@ fn the_hooks_are_added_once_beside_other_settings_and_removed_cleanly() {
     let settings: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(settings["hooks"]["SessionStart"][1]["matcher"], "startup|resume|clear|compact");
     assert!(settings["hooks"]["Stop"][0].get("matcher").is_none(), "Stop takes no matcher");
-    assert_eq!(settings["hooks"]["PreToolUse"][0]["matcher"], "Edit|Write|MultiEdit", "the tools that write files");
+    assert_eq!(
+        settings["hooks"]["PreToolUse"][0]["matcher"], "Edit|Write|MultiEdit|NotebookEdit",
+        "the tools that write files"
+    );
     assert!(settings["hooks"]["PreToolUse"][1].get("matcher").is_none(), "every tool");
 
     assert_eq!(remove_hooks(root.path()).unwrap(), (Change::Written, vec![]));

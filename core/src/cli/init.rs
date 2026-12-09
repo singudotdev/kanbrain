@@ -45,54 +45,50 @@ const CODEX_DIR: &str = ".codex";
 const SECTION: &str = "\
 ## Project memory: kanbrain
 
-This project's tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI; never
-edit its files by hand. The user follows them live on a kanban board: keep it showing what you're doing as you go,
-not at the end.
+Tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI; never edit its files by
+hand. The user follows the board live: keep it showing what you're doing as you go, not at the end.
 
 - Start of session: `kb context`, unless its output is already above (a session hook adds it).
-- Work that changes the repository, or that the user should see, gets a task; questions and lookups don't. Find it
-  (`search WORDS`) or create it (`add TITLE`), then `start ID` (`add --start TITLE` does both). \"Todos\", a plan or
-  what's pending, in any language, are tasks here, one `add` each; your built-in to-do list isn't on the board, so
-  keep it for steps within the task. A task with real work gets a body, `add --body - TITLE`: **Goal** (what and why,
-  a line or two) and **Done when** (what the user will check). Tag it (`--tag`) like the board's other tasks
-  (`kb help agents tags`).
-- While working: `comment ID TEXT` when a step is done, when you find a cause, and before you stop (one or two
-  lines: what changed, what's next); `done ID` as soon as one is finished. Stopping before it is: `comment`, then
-  `park ID`. Several of your tasks can run at once.
-- Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
-  commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said.
-  Never `kb user delete|rename` or `kb profile NAME`: the user's own. `kb deinit` and `kb project rename|move|remove`
-  only when asked.
-- Before ending a turn in which you changed the repository: that change is on a task you started (create it now if
-  you skipped it), the turn's work is commented there, and a finished task is `done`. Nothing is `done` without its
-  evidence commented first (don't silence `done`'s warning with `--no-evidence`): `Done:` what changed, `Checked:`
-  the tests or checks run and their result (a CI run's link, the output, a screenshot), `Not checked:` what's left.
-  What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying how. Work that goes through a pull
-  request is finished once every check has passed and it's merged; until then its task stays in Doing, with
-  `await ID URL` naming the PR.
+- Work that changes the repository, or that the user should see, gets a task (questions and lookups don't): `search
+  WORDS` for it or `add --start TITLE`. Real work gets `--body -`: **Goal** (what and why) and **Done when** (what the
+  user will check); `--tag` like the board's other tasks (`kb help agents tags`). \"Todos\", a plan or what's pending,
+  in any language, are tasks, one `add` each; your built-in to-do list isn't on the board, so keep it for steps within
+  the task.
+- While working: `comment ID TEXT` when a step is done, a cause found, and before you stop (what changed, what's
+  next). Stopping before it's finished: `comment`, then `park ID`. Several of your tasks can run at once.
+- Finishing: comment `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's link, the
+  output), `Not checked:` what's left; then `done ID`, never `--no-evidence`. What you couldn't check isn't done:
+  `ask ID TEXT` the user to check it, saying how. A turn that changed the repository ends with it on a task you
+  started, commented, and `done` if finished. Work through a pull request is finished when every check passed and
+  it's merged; until then it stays in Doing with `await ID URL` naming the PR.
 - Subagents only do the work and report once it's finished (pushed, PR open, checks run); you run the board:
-  `add --start` each part that changes the repository before launching it, then `comment` its result and `done` it.
+  `add --start` each part before launching it, then `comment` its result and `done` it.
+- Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
+  commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said. Never
+  `kb user delete|rename` or `kb profile NAME`: the user's own. `kb deinit` and `kb project rename|move|remove` only
+  when asked.
 - A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
-  `[PR #39](URL)`, not just `PR #39` or the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another
-  repository of the project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
+  `[PR #39](URL)`, not the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another repository of the
+  project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
 - Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT` parks the task with the
   question; don't guess. A choice you shouldn't make alone (architecture, a dependency, storage, a public
-  interface): `propose ID --body - TITLE`. Then, if your tool can run a command in the background and wake you when
-  it exits, `kb wait ID` that way (`kb help agents waiting`).
+  interface): `propose ID --body - TITLE`; a proposed decision isn't in force until the user accepts it. Then, if
+  your tool can run a command in the background and wake you when it exits, `kb wait ID` that way
+  (`kb help agents waiting`).
 - In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
-- More, when the work needs it: `kb help agents` lists the topics (subagents, notes, decisions, tags, documentation,
-  project, waiting, dependencies, archive, people); `context` points to the one that applies. Choosing between
-  approaches: `kb help agents decisions`. `--project NAME`, anywhere on a command, runs it on another repository of
-  the project (or `central`).";
+- `kb help agents` lists the rarer rules (subagents, notes, decisions, tags, documentation, project, waiting,
+  dependencies, archive, people); `context` points to the one that applies. `--project NAME`, anywhere on a command,
+  runs it on another repository of the project (or `central`).";
 
 /// What [`SECTION`] says of Claude Code's own to-do list, and what Codex's text says instead.
-const CLAUDE_TODO: &str = "your built-in to-do list isn't on the board, so\n  keep it for steps within the task.";
+const CLAUDE_TODO: &str = "your built-in to-do list isn't on the board, so keep it for steps within\n  the task.";
 /// See [`CLAUDE_TODO`]: no tool of Codex's is named, as the text has to hold for whatever to-do list it keeps.
-const CODEX_TODO: &str = "a to-do list of your own isn't on the board, so\n  keep it for steps within the task.";
+const CODEX_TODO: &str = "a to-do list of your own isn't on the board, so keep it for steps within\n  the task.";
 /// What [`SECTION`] says of a command that runs in the background and wakes the agent when it exits, which Claude Code
 /// has and Codex doesn't.
-const CLAUDE_WAIT: &str = "Then, if your tool can run a command in the background and wake you when
-  it exits, `kb wait ID` that way (`kb help agents waiting`).";
+const CLAUDE_WAIT: &str = "Then, if
+  your tool can run a command in the background and wake you when it exits, `kb wait ID` that way
+  (`kb help agents waiting`).";
 /// See [`CLAUDE_WAIT`]: the task stays parked, and the answer is in `context` the next session.
 const CODEX_WAIT: &str = "Then stop: the answer comes first in `context` (`kb help agents waiting`).";
 

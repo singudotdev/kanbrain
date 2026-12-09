@@ -110,7 +110,6 @@ fn the_section_keeps_what_applies_every_turn() {
         "`comment ID TEXT`",
         "`done ID`",
         "`park ID`",
-        "Nothing is `done` without its evidence commented first",
         "`ask ID TEXT`",
         "`propose ID --body - TITLE`",
         "`kb wait ID`",
@@ -123,16 +122,17 @@ fn the_section_keeps_what_applies_every_turn() {
         "Never `kb user delete|rename` or `kb profile NAME`",
         "never edit its files by hand",
         "`kb` refuses to write",
-        "`kb help agents` lists the topics",
+        "`kb help agents` lists the rarer rules",
         "`kb help agents tags`",
-        "`kb help agents decisions`",
+        "finished when every check passed and it's merged",
+        "a proposed decision isn't in force until the user accepts it",
         "--no-evidence",
         "`kb deinit` and `kb project rename|move|remove` only when asked",
         "`--project NAME`",
     ] {
         assert!(section.contains(needle), "the section says {needle}");
     }
-    assert!(SECTION.lines().count() <= 42 && SECTION.len() < 3900, "short: it's read in every session");
+    assert!(SECTION.lines().count() <= 37 && SECTION.len() < 3400, "short: it's read in every session");
     assert!(!section.contains("official documentation"), "that one is the user's to turn on");
 }
 
@@ -925,7 +925,7 @@ fn the_codex_text_is_the_claude_one_without_what_only_claude_code_has() {
     };
     assert_eq!(same(&claude), same(&codex));
     // Both keep the size, and the docs-links bullet goes on either.
-    assert!(section_text(Agent::Codex, false).len() < 3900 && codex.len() <= claude.len());
+    assert!(section_text(Agent::Codex, false).len() < 3400 && codex.len() <= claude.len());
     assert!(section_text(Agent::Codex, true).ends_with(DOCS_LINKS_BULLET));
 }
 
@@ -935,7 +935,7 @@ fn the_section_has_the_subagent_and_comment_template_lines() {
     for needle in [
         "Subagents only do the work and report once it's finished (pushed, PR open, checks run)",
         "you run the board",
-        "`Done:` what changed, `Checked:` the tests or checks run and their result",
+        "comment `Done:` what changed, `Checked:` the tests or checks run and their result",
         "`Not checked:` what's left",
     ] {
         assert!(section.contains(needle), "the section says {needle}");

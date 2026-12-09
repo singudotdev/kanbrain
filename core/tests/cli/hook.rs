@@ -93,17 +93,20 @@ fn a_task_an_agent_started_and_never_commented_on_is_reminded_once() {
     assert_ne!(users, task);
     let other = brain.add(new("Expire sessions")).unwrap();
     let stop = hook(HookEvent::Stop, &input(&root, false), central.path()).expect("a reminder");
-    assert!(stop.contains(&format!("`kb comment {task}`")), "{stop}");
-    assert!(stop.contains(&format!("`kb comment {other}`")), "each one a subagent runs: {stop}");
+    let out: Value = serde_json::from_str(&stop).unwrap();
+    assert_eq!(out["decision"], "block", "a task left uncommented holds the turn: {out}");
+    let stop = out["reason"].as_str().unwrap().to_string();
+    assert!(stop.contains(&format!("`kb comment {task} \"")), "the exact command: {stop}");
+    assert!(stop.contains(&format!("`kb comment {other} \"")), "each one a subagent runs: {stop}");
     // Another session's, as far as this one knows: never told to finish what it didn't start.
-    assert!(stop.contains("If you started it") && stop.contains("if you didn't, leave it alone"), "{stop}");
+    assert!(stop.contains("If you started it") && stop.contains("if you didn't start it, leave it alone"), "{stop}");
     assert!(!stop.contains("since you started it"), "{stop}");
     // The user's comment says nothing of where the agent stands: still reminded.
     brain.author = Author::Human;
     brain.add_comment(task, "use Redis for it").unwrap();
     brain.author = Author::Agent;
     let stop = hook(HookEvent::Stop, &input(&root, false), central.path()).expect("a reminder");
-    assert!(stop.contains(&format!("`kb comment {task}`")), "{stop}");
+    assert!(stop.contains(&format!("`kb comment {task} ")), "{stop}");
     brain.add_comment(other, "expiry set to a day").unwrap();
     assert_eq!(hook(HookEvent::Stop, &input(&root, true), central.path()), None, "once a turn");
     brain.add_comment(task, "sessions cached; next: expiry").unwrap();
@@ -211,6 +214,7 @@ fn edit(cwd: &Path, file: &Path, central: &Path) -> Option<String> {
 #[test]
 fn an_agent_writing_a_brains_files_is_sent_to_kb() {
     let (central, _code, root) = project();
+    add_task(&root, "Work", true);
     let refused = edit(&root, &root.join(".brain/0001-fix-login.md"), central.path()).expect("refused");
     let out: Value = serde_json::from_str(&refused).unwrap();
     assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PreToolUse");
@@ -240,6 +244,7 @@ fn an_agent_writing_a_brains_files_is_sent_to_kb() {
 #[test]
 fn the_central_brain_kept_in_a_notes_vault_leaves_the_vaults_own_files_to_the_agent() {
     let (central, _code, root) = project();
+    add_task(&root, "Work", true);
     let vault = central.path();
     assert_eq!(edit(&root, &vault.join("daily/2026-10-15.md"), vault), None, "a note of the vault's");
     std::fs::write(vault.join("Inbox.md"), "# Inbox\n\n- buy milk\n").unwrap();
@@ -256,6 +261,7 @@ fn the_central_brain_kept_in_a_notes_vault_leaves_the_vaults_own_files_to_the_ag
     assert!(edit(&root, &vault.join("latin1.md"), vault).is_some(), "one it can't read, which `kb` says is broken");
     let code = vault.join("code/app");
     std::fs::create_dir_all(code.join(".brain")).unwrap();
+    add_task(&code, "Work", true);
     assert_eq!(edit(&code, &code.join("src/main.rs"), vault), None, "a repository kept in it");
     assert!(edit(&code, &code.join(".brain/0001-plan.md"), vault).is_some(), "but not that repository's brain");
     assert_eq!(edit(&root, vault, vault), None, "nor the folder itself");
@@ -311,6 +317,7 @@ fn codex_is_reminded_at_the_end_of_its_turn_by_a_block_it_takes_once() {
 #[test]
 fn codex_patching_a_brains_file_is_sent_to_kb_and_other_files_are_its_own() {
     let (central, _code, root) = project();
+    add_task(&root, "Work", true);
     let refused = |text: &str| {
         let input = json!({ "hook_event_name": "PreToolUse", "cwd": root, "tool_input": { "command": text } });
         codex(HookEvent::Edit, &input, central.path())
@@ -372,119 +379,91 @@ fn the_hooks_stay_silent_in_an_unregistered_copy_of_a_brain() {
     assert_eq!(tool(&copy, central.path()), None);
 }
 
-/// What `kb hook edit` says when `session` (none: the input has no `session_id`) writes `file` from `cwd`.
-fn edit_in(cwd: &Path, file: &Path, session: Option<&str>, central: &Path) -> Option<String> {
-    let mut input = json!({ "hook_event_name": "PreToolUse", "cwd": cwd, "tool_input": { "file_path": file } });
-    if let Some(session) = session {
-        input["session_id"] = json!(session);
-    }
+/// What `kb hook edit` says when Claude Code writes `file` from `cwd`, with `tool_input.KEY` naming it.
+fn edit_with(cwd: &Path, key: &str, file: &Path, central: &Path) -> Option<String> {
+    let input = json!({ "hook_event_name": "PreToolUse", "cwd": cwd, "tool_input": { key: file } });
     hook(HookEvent::Edit, &input.to_string(), central)
 }
 
-/// A session id no other test, or earlier run, has used: the warned ones are recorded in a shared folder.
-fn session_of(dir: &tempfile::TempDir) -> String {
-    format!("test-{}", dir.path().file_name().unwrap().to_string_lossy())
-}
-
-#[test]
-fn an_agent_editing_with_no_task_in_doing_is_told_once_a_session_to_start_one() {
-    let (central, code, root) = project();
-    let (src, session) = (root.join("src/main.rs"), session_of(&code));
-    let said = edit_in(&root, &src, Some(&session), central.path()).expect("told");
-    let said: Value = serde_json::from_str(&said).unwrap();
-    let output = &said["hookSpecificOutput"];
-    assert_eq!(output["hookEventName"], "PreToolUse");
-    assert!(output.get("permissionDecision").is_none(), "it never blocks the edit: {said}");
-    let context = output["additionalContext"].as_str().unwrap();
-    assert!(
-        context.contains("no task of yours is in Doing") && context.contains("`kb add --start TITLE`"),
-        "{context}"
-    );
-    assert!(context.contains("if a subagent does the work, the parent holds the task"), "{context}");
-    assert!(!context.contains("  "), "one line, as the agent reads it: {context}");
-    assert_eq!(edit_in(&root, &src, Some(&session), central.path()), None, "once a session");
-    assert_eq!(edit_in(&root, &root.join("README.md"), Some(&session), central.path()), None, "whatever the file");
-    assert!(edit_in(&root, &src, Some(&format!("{session}-2")), central.path()).is_some(), "another session");
-
-    // Without a session there is no telling once from every time.
-    assert_eq!(edit_in(&root, &src, None, central.path()), None);
-    assert_eq!(edit_in(&root, &src, Some("/"), central.path()), None, "nor from an id that is no name");
-    // Outside a project, nothing to start a task on.
-    let elsewhere = tempfile::tempdir().unwrap();
-    let there = edit_in(elsewhere.path(), &elsewhere.path().join("a.rs"), Some("test-elsewhere"), central.path());
-    assert_eq!(there, None);
-}
-
-#[test]
-fn a_task_in_doing_silences_the_edit_word_and_a_brains_file_is_still_refused() {
-    let (central, code, root) = project();
-    let session = session_of(&code);
+/// Starts a task as the agent `title`, or only adds it.
+fn add_task(root: &Path, title: &str, start: bool) -> u32 {
     let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
     brain.author = Author::Agent;
-    let new = |title: &str, start| crate::brain::NewEntry { title: title.into(), start, ..Default::default() };
-    let parked = brain.add(new("Parked one", true)).unwrap();
-    brain.set_status(parked, Status::Parked).unwrap();
-    brain.add(new("Waiting", false)).unwrap();
-    let brain_file = root.join(".brain/0001-a.md");
-    let refused = edit_in(&root, &brain_file, Some(&session), central.path()).expect("refused");
-    assert!(refused.contains("\"deny\""), "{refused}");
-    assert!(!refused.contains("no task of yours"), "{refused}");
+    brain.add(crate::brain::NewEntry { title: title.into(), start, ..Default::default() }).unwrap()
+}
 
-    // A task in doing, the user's or an agent's, is what the board shows.
-    let doing = brain.add(new("Cache sessions", true)).unwrap();
-    assert_eq!(edit_in(&root, &root.join("src/a.rs"), Some(&session), central.path()), None);
-    brain.set_status(doing, Status::Done).unwrap();
-    let said = edit_in(&root, &root.join("src/a.rs"), Some(&session), central.path());
-    assert!(said.is_some_and(|s| s.contains("no task of yours")), "not used up while silent or refused");
+fn denied(said: &str) -> String {
+    let said: Value = serde_json::from_str(said).unwrap();
+    let output = &said["hookSpecificOutput"];
+    assert_eq!(output["hookEventName"], "PreToolUse");
+    assert_eq!(output["permissionDecision"], "deny", "{said}");
+    output["permissionDecisionReason"].as_str().unwrap().to_string()
 }
 
 #[test]
-fn codex_patching_with_no_task_in_doing_is_told_once_too() {
-    let (central, code, root) = project();
-    let session = session_of(&code);
+fn an_agent_editing_with_no_task_in_doing_is_denied_every_time_with_the_command_that_ends_it() {
+    let (central, _code, root) = project();
+    let src = root.join("src/main.rs");
+    for key in ["file_path", "notebook_path"] {
+        let reason = denied(&edit_with(&root, key, &src, central.path()).expect("denied"));
+        assert!(reason.contains("no task is in Doing") && reason.contains("`kb add --start TITLE`"), "{reason}");
+        assert!(reason.contains("`kb start ID`") && reason.contains("`kb` commands are never refused"), "{reason}");
+        assert!(reason.contains("the parent holds the task") && !reason.contains("  "), "{reason}");
+    }
+    assert!(edit_with(&root, "file_path", &src, central.path()).is_some(), "every time, not once");
+    // A parked or waiting task is not the board showing this work.
+    let parked = add_task(&root, "Parked one", true);
+    let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    brain.set_status(parked, Status::Parked).unwrap();
+    add_task(&root, "Waiting", false);
+    assert!(edit_with(&root, "file_path", &src, central.path()).is_some());
+    // No path: nothing to judge. A file outside the project is the agent's own.
+    assert_eq!(hook(HookEvent::Edit, &json!({ "cwd": root }).to_string(), central.path()), None);
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert_eq!(edit_with(&root, "file_path", &elsewhere.path().join("a.rs"), central.path()), None);
+    // Outside a project, nothing to start a task on.
+    assert_eq!(edit_with(elsewhere.path(), "file_path", &elsewhere.path().join("a.rs"), central.path()), None);
+}
+
+#[test]
+fn a_task_in_doing_lets_the_edit_through_and_a_brains_file_is_still_refused() {
+    let (central, _code, root) = project();
+    let brain_file = root.join(".brain/0001-a.md");
+    let refused = denied(&edit_with(&root, "file_path", &brain_file, central.path()).expect("refused"));
+    assert!(refused.contains("written only through `kb`"), "{refused}");
+    let doing = add_task(&root, "Cache sessions", true);
+    assert_eq!(edit_with(&root, "file_path", &root.join("src/a.rs"), central.path()), None);
+    assert!(edit_with(&root, "file_path", &brain_file, central.path()).is_some(), "still refused");
+    let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    brain.set_status(doing, Status::Done).unwrap();
+    assert!(edit_with(&root, "file_path", &root.join("src/a.rs"), central.path()).is_some(), "done: denied again");
+}
+
+#[test]
+fn codex_patching_with_no_task_in_doing_is_denied_too() {
+    let (central, _code, root) = project();
     let patch = |text: &str| {
-        let input = json!({
-            "hook_event_name": "PreToolUse", "cwd": root, "session_id": session, "tool_input": { "command": text },
-        });
+        let input = json!({ "hook_event_name": "PreToolUse", "cwd": root, "tool_input": { "command": text } });
         codex(HookEvent::Edit, &input, central.path())
     };
     assert_eq!(patch("*** Begin Patch\n*** End Patch"), None, "no file, nothing to say");
-    let said = patch("*** Update File: src/a.rs\n@@\n-a\n+b").expect("told");
-    assert!(said.contains("no task of yours is in Doing"), "{said}");
-    assert_eq!(patch("*** Update File: src/a.rs\n@@\n-a\n+b"), None, "once a session");
+    let reason = denied(&patch("*** Update File: src/a.rs\n@@\n-a\n+b").expect("denied"));
+    assert!(reason.contains("`kb add --start TITLE`"), "{reason}");
+    assert!(patch("*** Update File: src/a.rs\n@@\n-a\n+b").is_some(), "every time");
+    add_task(&root, "Cache sessions", true);
+    assert_eq!(patch("*** Update File: src/a.rs\n@@\n-a\n+b"), None);
 }
 
 #[test]
-fn the_edit_word_is_silent_in_an_unregistered_copy_of_a_brain() {
+fn the_edit_denial_is_silent_in_an_unregistered_copy_of_a_brain() {
     let (central, code, root) = project();
     let copy = code.path().join("copy");
     std::fs::create_dir_all(copy.join(".brain")).unwrap();
     for file in std::fs::read_dir(root.join(".brain")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
         std::fs::copy(&file, copy.join(".brain").join(file.file_name().unwrap())).unwrap();
     }
-    let session = session_of(&code);
-    assert_eq!(edit_in(&copy, &copy.join("src/a.rs"), Some(&session), central.path()), None, "`kb` writes nothing");
-    assert!(edit_in(&root, &root.join("src/a.rs"), Some(&session), central.path()).is_some(), "the copy kept its turn");
-}
-
-#[test]
-fn a_session_id_is_kept_as_a_file_name() {
-    assert_eq!(session_key("3f2a-9B_c").as_deref(), Some("3f2a-9B_c"));
-    assert_eq!(session_key("../../etc/x y").as_deref(), Some("etcxy"));
-    assert_eq!(session_key("/.. "), None);
-    assert_eq!(session_key(""), None);
-}
-
-#[test]
-fn the_warning_is_recorded_in_the_warned_folder() {
-    let session = format!("record-{}", std::process::id());
-    let marker = warned_dir().join(&session);
-    let _ = std::fs::remove_file(&marker);
-    assert!(first_warning(&session), "the first time is warned");
-    assert!(marker.is_file(), "the session is recorded as a file in the warned folder: {}", marker.display());
-    assert!(!first_warning(&session), "the second time it is not");
-    assert!(!Path::new(&session).exists(), "nothing is written in the folder the hook runs in");
-    std::fs::remove_file(&marker).unwrap();
+    assert_eq!(edit_with(&copy, "file_path", &copy.join("src/a.rs"), central.path()), None, "`kb` writes nothing");
+    assert!(edit_with(&root, "file_path", &root.join("src/a.rs"), central.path()).is_some(), "the copy kept its turn");
 }
 
 /// The input of the `tool` hook for Claude Code's Bash tool running `command`.
@@ -643,4 +622,84 @@ fn the_bash_hook_looks_only_at_the_bash_tool_and_denies_in_any_folder() {
         !respond(HookEvent::Prompt, &bash("kb profile ana", &root), central.path(), &root)
             .is_some_and(|out| out.contains("deny"))
     );
+}
+
+#[test]
+fn a_bash_git_command_that_changes_history_is_denied_with_no_task_in_doing_and_kb_never_is() {
+    let (central, _code, root) = project();
+    let run = |command: &str| hook(HookEvent::Tool, &bash(command, &root), central.path());
+    for command in [
+        "git commit -S -m x",
+        "git push origin main",
+        "git -C /tmp/x -c user.name=a commit -m x",
+        "git --no-pager commit -m x",
+        "git -p push",
+        "cargo fmt && git commit -m x",
+        "FOO=1 git rebase main",
+        "sudo git merge x",
+        "env git push",
+        "command git commit -m x",
+        "env FOO=1 sudo git push",
+        "/usr/bin/git cherry-pick abc",
+        "git am p.patch; git revert HEAD",
+        "bash -c 'git push'",
+    ] {
+        let reason = denied(&run(command).unwrap_or_else(|| panic!("denied: {command}")));
+        assert!(reason.contains("`kb add --start TITLE`") && reason.contains("`kb start ID`"), "{reason}");
+    }
+    // Read-only and other commands, and the agent's way out, are never denied.
+    for command in [
+        "git status",
+        "git log -p",
+        "git diff --stat | head",
+        "git -C x status",
+        "git -c a=b",
+        "echo commit",
+        "make push",
+        "gitk commit",
+        "npm push",
+        "git",
+        "cargo test",
+        "ls; echo git commit",
+        "kb add --start Fix login",
+        "kb start 3",
+        "kb comment 3 'git push done'",
+        "bash -c 'ls'",
+    ] {
+        assert_eq!(run(command), None, "{command}");
+    }
+    // Not a Bash tool call, or outside a project: left alone.
+    let other = json!({ "tool_name": "Read", "tool_input": { "command": "git commit" }, "cwd": root }).to_string();
+    assert_eq!(hook(HookEvent::Tool, &other, central.path()), None);
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert_eq!(respond(HookEvent::Tool, &bash("git push", elsewhere.path()), central.path(), elsewhere.path()), None);
+    // With a task in doing, it goes through; parked, it doesn't.
+    let task = add_task(&root, "Fix login", true);
+    assert_eq!(run("git commit -m x"), None);
+    let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    brain.set_status(task, Status::Parked).unwrap();
+    assert!(run("git commit -m x").is_some());
+}
+
+#[test]
+fn the_stop_holds_the_turn_once_for_claude_and_codex_with_the_command_to_run() {
+    let (central, _code, root) = project();
+    projects::write_description(central.path(), "shop", "An online shop.").unwrap();
+    let task = add_task(&root, "Cache sessions", true);
+    let claude = hook(HookEvent::Stop, &input(&root, false), central.path()).unwrap();
+    let out: Value = serde_json::from_str(&claude).unwrap();
+    assert_eq!(out["decision"], "block");
+    assert!(out.get("hookSpecificOutput").is_none(), "{out}");
+    assert!(out["reason"].as_str().unwrap().contains(&format!("`kb comment {task} \"")), "{out}");
+    assert_eq!(hook(HookEvent::Stop, &input(&root, true), central.path()), None, "the loop guard");
+    let stop = json!({ "hook_event_name": "Stop", "cwd": root, "stop_hook_active": false });
+    let out: Value = serde_json::from_str(&codex(HookEvent::Stop, &stop, central.path()).unwrap()).unwrap();
+    assert_eq!(out["decision"], "block");
+    let again = json!({ "hook_event_name": "Stop", "cwd": root, "stop_hook_active": true });
+    assert_eq!(codex(HookEvent::Stop, &again, central.path()), None);
+    // Only the description missing stays a reminder that never blocks Claude Code.
+    let mut brain = crate::brain::Brain::open(Store::at(root.join(".brain")).unwrap()).unwrap();
+    brain.author = Author::Agent;
+    brain.add_comment(task, "cached").unwrap();
+    assert_eq!(hook(HookEvent::Stop, &input(&root, false), central.path()), None);
 }

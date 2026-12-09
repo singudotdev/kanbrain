@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The section `kb init` writes is shorter (3312 bytes, 36 lines, from 3761 and 41): the core cycle comes first, the
+  pull request rule is said once, and a proposed decision is said not to be in force until the user accepts it.
+- `kb context` lists first the tasks in doing, then those waiting for the user, a pull request or a CI run, then the
+  rest; says the hooks' rules in one line; says under the decisions that a proposed one is not in force until the
+  user accepts it; and, while a task awaits a pull request, lists the notes tagged `ci` before the others. The
+  `waiting` topic says to read them before treating a failed CI run as real.
+- The hooks enforce the board: `PreToolUse` denies an edit of a project's file (`Edit`, `Write`, `MultiEdit`,
+  `NotebookEdit`, Codex's `apply_patch`) and a Bash `git commit|push|merge|rebase|cherry-pick|am|revert`, every time,
+  while no task is in Doing, saying the `kb` command to run (`kb` commands are never denied). A task an agent started
+  and never commented on holds Claude Code's `Stop` once, as Codex's already did, with the exact `kb comment`.
+
 ## [0.9.17] - 2026-12-07
 
 ### Changed

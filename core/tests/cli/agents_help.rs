@@ -89,3 +89,13 @@ fn the_rules_moved_out_of_the_section_are_in_their_topics() {
         }
     }
 }
+
+#[test]
+fn the_waiting_topic_sends_a_failed_ci_run_to_the_ci_notes_and_decisions_say_proposed_is_not_in_force() {
+    let waiting = text_of("waiting");
+    assert!(
+        waiting.contains("notes tagged #ci") && waiting.contains("before treating the failure as real"),
+        "{waiting}"
+    );
+    assert!(text_of("decisions").contains("A proposed decision isn't in force until then."));
+}
