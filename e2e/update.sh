@@ -130,7 +130,7 @@ for tag in $tags; do
 done
 [ "$tested" -gt 0 ] || fail "no release to update from"
 if [ -z "${UPDATE_TAGS:-}" ]; then
-    read -ra all_tags <<<"$tags"
+    mapfile -t all_tags <<<"$tags"
     [ "$first_tested" = "${all_tags[0]}" ] || fail "the oldest release ${all_tags[0]} wasn't updated from (the first was $first_tested)"
     # The newest tag may be a release being built, with nothing to download yet: the one before it counts then.
     [ "$last_tested" = "${all_tags[-1]}" ] || [ "$last_tested" = "${all_tags[-2]}" ] ||
