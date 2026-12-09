@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The user-level setup (`kb init --user`) is offered where you decide. `kb init NAME` and `kb update`, only with a
+  terminal on stdin and stdout and run by a person (never an agent, pipe, CI, installer or hook), say what is written and
+  where and ask `[y/N]` once; a no (or Enter) is remembered in the state folder, shared with the app, and never asked
+  again; `kb init --user` still works any time. The app's Add project dialog has an unchecked "Also set up kanbrain for
+  all my agents (user level)" box (`ctrl+u`), its Update asks once in a small dialog, and the Commands palette (`G`,
+  `X`) has "Set up agents at user level" and "Remove user-level setup".
+- Once it is set up, `kb init --all` (so `kb update`, the installers and the app's Update) refreshes the user-level block
+  and hooks, leaving the rest of those files as it is; not set up, it writes nothing there. `kb deinit --user` stops
+  the refresh and the offers.
+
 ## [0.9.19] - 2026-12-09
 
 ### Added

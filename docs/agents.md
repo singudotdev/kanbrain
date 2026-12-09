@@ -177,7 +177,7 @@ and an agent that runs `kb` outside its hooks; hooks only run where they are ins
 
 ### kanbrain for every repository
 
-`kb init --user` is opt-in, for you to run (agents are refused it) and never part of `kb update` or `kb init --all`.
+`kb init --user` is opt-in, for you to run (agents are refused it); `kb update` and `kb init --all` never set it up, only keep it current once you have (below).
 It writes, in Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`: [settings](https://code.claude.com/docs/en/settings))
 and in Codex's if it has one (`~/.codex`, or `$CODEX_HOME`: [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md)):
 
@@ -189,6 +189,26 @@ and in Codex's if it has one (`~/.codex`, or `$CODEX_HOME`: [AGENTS.md](https://
 
 Run again it changes nothing, and everything else in those files stays. `kb deinit --user` takes out exactly what it
 wrote.
+
+It is offered where you decide, never forced:
+
+- `kb init NAME` and `kb update`, only when stdin and stdout are a terminal and you (not an agent) run them, once it
+  isn't set up and you haven't said no, print what is written and where, and ask `[y/N]`. `y` or `yes` does what
+  `kb init --user` does; anything else, Enter included, is a no, remembered in the app's state folder (the file
+  `user-level-declined` in `kanbrain-app` there, shared with the app, never in a brain), so it is never asked again.
+  `kb init --user` still sets it up any time. Pipes, CI, the installers, hooks and agents are never asked, and nothing
+  is written for them: `install.sh` and `install.ps1` run `kb init --all`, which asks nothing.
+- the app's Add project dialog has an unchecked box, "Also set up kanbrain for all my agents (user level)" (`ctrl+u`
+  checks it), and its Update (`U`) asks once, in a small dialog with No and Set up, before it asks to update; both only
+  while it isn't set up and you haven't said no (a No there is remembered the same way). The Commands palette (`?`)
+  has "Set up agents at user level" and "Remove user-level setup" any time.
+- once it is set up, `kb init --all`, so `kb update` and the app's Update, refresh the block and the hooks like each
+  project's section (the same text and hooks, everything else in those files kept), and say nothing when they were
+  current. Not set up, they touch nothing there. `kb deinit --user` (or the palette's removal) takes it out, remembers
+  you don't want it, and nothing refreshes it afterwards.
+- an agent never reaches any of it: `kb init --user` and `kb deinit --user` are refused to it, `kb update` is refused
+  while an agent has a task in Doing, and none of the questions is asked of a command that an agent's variables
+  (`KANBRAIN_AUTHOR`, `CLAUDECODE`, ...) say an agent runs, or without a terminal.
 
 ### What goes where
 

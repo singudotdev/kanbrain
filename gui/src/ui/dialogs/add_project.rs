@@ -1,7 +1,7 @@
 //! Adding a project: the folder picked in the system's dialog, the project it joins or starts, found with a search
 //! or named as typed, and what adding it does.
 
-use super::{DIALOG_WIDTH, dialog, labeled, list_box};
+use super::{DIALOG_WIDTH, check, dialog, labeled, list_box};
 use crate::state::{AddProject, Board, ProjectOption};
 use crate::text::event::KeyCode;
 use crate::ui::dropdown::{list, row};
@@ -59,6 +59,7 @@ pub(super) fn draw(
         .gap_3()
         .child(labeled("Folder", dim(add.dir.display().to_string()).truncate()))
         .child(labeled("Project", project))
+        .children(add.user_level.map(|checked| user_level_box(checked, cx)))
         .child(labeled(
             "Adding it",
             div()
@@ -78,4 +79,25 @@ pub(super) fn draw(
         None => "Add a project".to_string(),
     };
     dialog(title, content, buttons).w(px(DIALOG_WIDTH))
+}
+
+/// The box that also sets kanbrain up for all the person's agents (`kb init --user`), unchecked to begin with: what it
+/// writes in a line, and `ctrl+u` checks it from the keyboard.
+fn user_level_box(checked: bool, cx: &mut Context<BrainView>) -> Div {
+    let toggle = div()
+        .id("add-project-user-level")
+        .debug_selector(|| "add project user level".to_string())
+        .flex()
+        .items_center()
+        .gap_2()
+        .cursor_pointer()
+        .child(check(checked))
+        .child("Also set up kanbrain for all my agents (user level)")
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.act(cx, |b| b.key_add_project_user_level());
+        }));
+    div().flex().flex_col().gap_0p5().child(toggle).child(dim_small(
+        "A 3-line block in your agents' own CLAUDE.md / AGENTS.md and the workflow hooks, for every repository with a \
+         .brain/; nothing elsewhere. ctrl+u checks it; `kb deinit --user` undoes it.",
+    ))
 }

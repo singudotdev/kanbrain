@@ -4,7 +4,8 @@
 
 use super::nav::Step;
 use super::{
-    Board, COLUMNS, CommentPicker, Edit, Field, Form, Mode, Picker, PickerKey, Tab, Target, Telling, Users, WherePicker,
+    Board, COLUMNS, CommentPicker, Confirm, Edit, Field, Form, Mode, Picker, PickerKey, Tab, Target, Telling, Users,
+    WherePicker,
 };
 use crate::text::editor::{LineInput, Outcome, Pointer, TextEditor};
 use crate::text::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -39,6 +40,11 @@ impl Board {
         {
             return self.take_theirs_title();
         }
+        // `ctrl+u` checks the add-project dialog's user-level box, where it's offered.
+        if ctrl && key.code == KeyCode::Char('u') && matches!(&self.mode, Mode::AddProject(a) if a.user_level.is_some())
+        {
+            return self.key_add_project_user_level();
+        }
         let chorded = matches!(self.mode, Mode::Edit(_) | Mode::Users(Users::List { .. }));
         if ctrl && matches!(key.code, KeyCode::Char(_)) && !chorded {
             return;
@@ -72,6 +78,7 @@ impl Board {
                 }
                 self.back_to_manage(back);
             }
+            Mode::Confirm(Confirm::UserLevel) => self.key_user_level_question(key),
             Mode::Confirm(confirm) => match key.code {
                 KeyCode::Char('y') | KeyCode::Enter => self.confirm(confirm),
                 KeyCode::Esc | KeyCode::Char('n') => {}

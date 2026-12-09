@@ -22,6 +22,9 @@ exclude_re = [
     # from it. The tests drive the commands through `Console` with a fake, and the binary's with piped stdin, which
     # is never a terminal; no test has a person to type.
     'core/src/cli/user\.rs:.*replace <impl Console for Terminal>::(is_terminal|ask) ',
+    # The offer `kb init` and `kb update` make at a terminal: whether stdin and stdout are one, and who runs it, read from
+    # the process; a test has only pipes. What it asks (`offer`) and when (`interactive`) are tested through fakes.
+    'core/src/cli/mod\.rs:.*replace offer_user_level with \(\)',
     # Starts the installer and the app's processes: run by the installers' end-to-end checks, not by tests.
     'gui/src/update\.rs:.*replace (install|install_after_exit|install_now) -> Result',
     # Starts that install in the background, and closes the app once it's done: no test runs the installer.
