@@ -60,12 +60,15 @@ pub fn record(state: &Path, session: &str, dir: &Path, claim: Claim, now: i64) {
 fn prune(folder: &Path) {
     let Ok(entries) = fs::read_dir(folder) else { return };
     for entry in entries.flatten() {
-        let old =
-            entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok());
-        if old.is_some_and(|age| age > KEEP) {
+        if entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| expired(t, SystemTime::now())) {
             let _ = fs::remove_file(entry.path());
         }
     }
+}
+
+/// Whether a file last written at `written` is past [`KEEP`] at `now` (exactly [`KEEP`] old is not).
+fn expired(written: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(written).is_ok_and(|age| age > KEEP)
 }
 
 /// Whether `session` has a task of the brain `dir` in Doing: one it started, by `kb start ID` or `add --start`.

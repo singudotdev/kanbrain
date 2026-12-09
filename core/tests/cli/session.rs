@@ -148,3 +148,12 @@ fn the_tasks_come_by_id_whatever_order_the_files_were_read_in() {
     }
     assert_eq!(ids(doing(Some(state.path()), Some("s"), &dir, &tasks)), [1, 2, 3]);
 }
+
+#[test]
+fn a_file_is_expired_only_after_the_keep_time() {
+    let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
+    assert!(!expired(written, written + KEEP), "exactly the limit");
+    assert!(expired(written, written + KEEP + Duration::from_secs(1)));
+    assert!(!expired(written, written), "just written");
+    assert!(!expired(written + KEEP, written), "written in the future");
+}
