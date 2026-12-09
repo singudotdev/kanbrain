@@ -47,7 +47,11 @@ pub fn commands(line: &str) -> Vec<Command> {
     let mut cur = Command::default();
     let mut heredocs: Vec<String> = Vec::new();
     let mut i = 0;
-    while i < chars.len() {
+    // Every step moves on by at least a character, so there are no more steps than characters.
+    for _ in 0..chars.len() {
+        if i >= chars.len() {
+            break;
+        }
         match chars[i] {
             ' ' | '\t' | '\r' => i += 1,
             '\\' if chars.get(i + 1) == Some(&'\n') => i += 2,

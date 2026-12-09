@@ -278,3 +278,10 @@ fn a_heredoc_body_ends_at_its_delimiter_line_and_takes_the_rest_when_there_is_no
     assert_eq!(heredoc_len(&['a', 'b'], "E"), 2);
     assert_eq!(heredoc_len(&[], "E"), 0);
 }
+
+#[test]
+fn a_backslash_ending_an_unclosed_double_quote_is_kept_and_does_not_end_the_reader() {
+    assert_eq!(words("echo \"a\\"), [["echo", "a\\"]]);
+    assert_eq!(words("echo \"a\\\"b"), [["echo", "a\"b"]]);
+    assert_eq!(words("echo 'a"), [["echo", "a"]]);
+}

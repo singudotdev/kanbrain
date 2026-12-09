@@ -99,14 +99,11 @@ exclude_re = [
     # The build-time check of MIGRATIONS (a `const`, in no function): a mutant of it either fails the build or, with
     # no step whose format to check, checks nothing either way.
     'core/src/migrate\.rs:[0-9]+:[0-9]+: replace [^ ]+ with [^ ]+$',
-    # The shell reader's cursor, stepped by `*=` instead of `+=`: a step of one that never moves it, so the loop around
-    # it never ends (the tests are killed at the timeout, which the run counts as a failure). A step the other way (`-=`),
-    # goes below zero and fails the tests but for the one below, and the rest of the reader's arithmetic is not excluded.
-    'core/src/cli/shell\.rs:.*replace \+= with \*= in (commands|redirect|read_word)$',
-    # The same, taken backwards (`-=`), for the step past a here-document's body (the only one of `commands`' steps
-    # the tests don't catch by going below zero): the reader goes back to the newline it came from and reads the body
-    # again for ever.
-    'core/src/cli/shell\.rs:[0-9]+:[0-9]+: replace \+= with -= in commands$',
+    # The shell reader's cursor, stepped by `*=` or `-=` instead of `+=`: a step that doesn't move it on, so the loop
+    # around it (in `read_word`, over the characters of a word it keeps pushing to) never ends, and its tests are killed
+    # at the timeout, which the run counts as a failure. The rest of the reader's arithmetic is not excluded, and the
+    # main loop of `commands` ends by itself, whatever its steps do.
+    'core/src/cli/shell\.rs:.*replace \+= with (\*=|-=) in (redirect|read_word)$',
     # The app's entry, and opening its real window (on the user's own board, from a test on a desktop): what goes to the
     # window is tested by `start`, telling a failed connection from a bug by `connecting`, the startup error's view by
     # `StartupError` in a test window, the checks `open` makes first by themselves (`ensure_display_on`, the core's
