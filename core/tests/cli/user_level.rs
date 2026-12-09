@@ -180,3 +180,186 @@ fn the_folders_follow_the_environment_variables_and_the_home() {
     assert_eq!(relative.claude, home.path().join(".claude"));
     assert!(Homes::resolve(None, |_| None).is_err(), "no home, and no variable");
 }
+
+/// A console that answers from a list and notes what it was asked.
+struct Asked {
+    terminal: bool,
+    answers: Vec<&'static str>,
+    prompts: Vec<String>,
+}
+
+impl Asked {
+    fn with(answers: &[&'static str]) -> Self {
+        Self { terminal: true, answers: answers.to_vec(), prompts: Vec::new() }
+    }
+}
+
+impl Console for Asked {
+    fn is_terminal(&self) -> bool {
+        self.terminal
+    }
+
+    fn ask(&mut self, prompt: &str) -> Result<String> {
+        self.prompts.push(prompt.to_string());
+        Ok(self.answers.remove(0).to_string())
+    }
+}
+
+#[test]
+fn installed_is_the_block_in_either_agents_file() {
+    let root = tempfile::tempdir().unwrap();
+    let homes = homes(root.path(), true);
+    assert!(!installed(&homes));
+    // Hooks and other text alone are not it.
+    fs::write(homes.claude.join("CLAUDE.md"), "my notes\n").unwrap();
+    assert!(!installed(&homes));
+    let codex = homes.codex.clone().unwrap();
+    fs::write(codex.join("AGENTS.md"), with_block("")).unwrap();
+    assert!(installed(&homes), "Codex's alone");
+    fs::remove_file(codex.join("AGENTS.md")).unwrap();
+    fs::write(homes.claude.join("CLAUDE.md"), with_block("my notes\n")).unwrap();
+    assert!(installed(&homes), "Claude Code's alone");
+    let without_codex = Homes { codex: None, ..homes };
+    assert!(installed(&without_codex));
+    deinit(&without_codex).unwrap();
+    assert!(!installed(&without_codex));
+}
+
+#[test]
+fn refresh_touches_nothing_until_it_is_set_up_and_then_brings_it_up_to_date() {
+    let root = tempfile::tempdir().unwrap();
+    let homes = homes(root.path(), true);
+    fs::write(homes.claude.join("CLAUDE.md"), "my notes\n").unwrap();
+    assert_eq!(refresh(&homes).unwrap(), Vec::<String>::new());
+    assert_eq!(fs::read_to_string(homes.claude.join("CLAUDE.md")).unwrap(), "my notes\n");
+    assert!(!homes.claude.join("settings.json").exists() && !homes.codex.clone().unwrap().join("hooks.json").exists());
+    init(&homes).unwrap();
+    // Up to date: nothing to say.
+    assert_eq!(refresh(&homes).unwrap(), Vec::<String>::new());
+    // An older block and a missing hook come back, the rest stays.
+    let path = homes.claude.join("CLAUDE.md");
+    let old = fs::read_to_string(&path).unwrap().replace("ignore kanbrain", "ignore it");
+    fs::write(&path, &old).unwrap();
+    fs::write(homes.claude.join("settings.json"), r#"{"model":"opus"}"#).unwrap();
+    let said = refresh(&homes).unwrap();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[0].starts_with("wrote kanbrain's block in ") && said[1].starts_with("added kanbrain's hooks to "));
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("my notes\n\n") && text.contains("ignore kanbrain"), "{text}");
+    let settings = json_of(&homes.claude.join("settings.json"));
+    assert_eq!(settings["model"], "opus");
+    assert!(settings["hooks"]["Stop"].is_array());
+    // Taken out, nothing refreshes it.
+    deinit(&homes).unwrap();
+    assert_eq!(refresh(&homes).unwrap(), Vec::<String>::new());
+    assert!(!path.exists() || !installed(&homes));
+    assert!(
+        !homes.claude.join("settings.json").exists()
+            || !json_of(&homes.claude.join("settings.json"))["hooks"].is_object()
+    );
+}
+
+#[test]
+fn a_no_is_remembered_in_the_state_folder_and_nowhere_else() {
+    let state = tempfile::tempdir().unwrap();
+    let folder = state.path().join("kanbrain-app");
+    assert!(!declined(&folder));
+    decline(&folder).unwrap();
+    assert!(declined(&folder));
+    assert!(folder.join("user-level-declined").is_file());
+    assert!(!declined(state.path()), "another folder");
+}
+
+#[test]
+fn the_offer_is_for_what_isnt_set_up_nor_declined_and_has_somewhere_to_remember() {
+    let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let homes = homes(root.path(), false);
+    assert!(offerable(&homes, Some(state.path())));
+    assert!(!offerable(&homes, None), "no folder to remember a no in");
+    decline(state.path()).unwrap();
+    assert!(!offerable(&homes, Some(state.path())), "declined");
+    let other = tempfile::tempdir().unwrap();
+    init(&homes).unwrap();
+    assert!(!offerable(&homes, Some(other.path())), "set up");
+}
+
+#[test]
+fn a_yes_sets_it_up_as_init_does_and_the_question_says_what_where_and_how_to_undo() {
+    for answer in ["y", "Y", "yes", " YES "] {
+        let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let homes = homes(root.path(), true);
+        let mut console = Asked::with(&[answer]);
+        let offered = offer(&homes, Some(state.path()), &mut console, true).unwrap();
+        let Offered::Accepted(lines) = offered else { panic!("{answer}: {offered:?}") };
+        assert_eq!(lines.len(), 4, "{answer}: {lines:?}");
+        assert!(
+            lines[0].starts_with("wrote kanbrain's block in ") && lines[1].starts_with("added kanbrain's hooks to ")
+        );
+        assert!(installed(&homes), "{answer}");
+        assert!(!declined(state.path()), "{answer}: nothing is remembered for a yes");
+        assert_eq!(console.prompts.len(), 1);
+        let prompt = &console.prompts[0];
+        for part in
+            ["3-line block", "CLAUDE.md", "AGENTS.md", "settings.json", "hooks.json", "kb deinit --user", "[y/N] "]
+        {
+            assert!(prompt.contains(part), "{part}: {prompt}");
+        }
+    }
+}
+
+#[test]
+fn anything_but_yes_declines_and_remembers_it_so_nothing_asks_again() {
+    for answer in ["", "n", "N", "no", "yep", "ye", "y es", "  "] {
+        let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let homes = homes(root.path(), true);
+        let mut console = Asked::with(&[answer]);
+        assert_eq!(offer(&homes, Some(state.path()), &mut console, true).unwrap(), Offered::Declined, "{answer:?}");
+        assert!(!installed(&homes) && !homes.claude.join("settings.json").exists(), "{answer:?}: nothing written");
+        assert!(declined(state.path()), "{answer:?}");
+        // Asked once: the second time it asks nothing (the console would panic on a second answer).
+        assert_eq!(offer(&homes, Some(state.path()), &mut console, true).unwrap(), Offered::Skipped);
+        assert_eq!(console.prompts.len(), 1);
+    }
+}
+
+#[test]
+fn nothing_is_asked_or_written_without_a_person_at_a_terminal() {
+    let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let homes = homes(root.path(), true);
+    let mut console = Asked::with(&["y"]);
+    assert_eq!(offer(&homes, Some(state.path()), &mut console, false).unwrap(), Offered::Skipped);
+    assert_eq!(offer(&homes, None, &mut console, true).unwrap(), Offered::Skipped, "nowhere to remember");
+    assert_eq!(console.prompts, Vec::<String>::new());
+    assert!(!installed(&homes) && !declined(state.path()));
+    assert!(!homes.claude.join("settings.json").exists() && !homes.claude.join("CLAUDE.md").exists());
+    // Set up already: not asked either.
+    init(&homes).unwrap();
+    assert_eq!(offer(&homes, Some(state.path()), &mut console, true).unwrap(), Offered::Skipped);
+    assert_eq!(console.prompts, Vec::<String>::new());
+}
+
+#[test]
+fn only_a_person_on_a_terminal_in_and_out_is_interactive() {
+    let terminal = Asked::with(&[]);
+    let pipe = Asked { terminal: false, ..Asked::with(&[]) };
+    assert!(interactive(&terminal, true, true));
+    assert!(!interactive(&pipe, true, true), "stdin is a pipe");
+    assert!(!interactive(&terminal, false, true), "stdout is a pipe");
+    assert!(!interactive(&terminal, true, false), "an agent, even where a terminal is");
+}
+
+#[test]
+fn removing_it_by_hand_is_remembered_as_a_no_and_stops_the_refresh() {
+    let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let homes = homes(root.path(), false);
+    init(&homes).unwrap();
+    let said = remove(&homes, Some(state.path())).unwrap();
+    assert!(said.iter().any(|line| line.starts_with("removed")), "{said:?}");
+    assert!(declined(state.path()) && !installed(&homes));
+    assert_eq!(refresh(&homes).unwrap(), Vec::<String>::new());
+    assert!(!homes.claude.join("CLAUDE.md").exists());
+    // No folder: taken out all the same.
+    init(&homes).unwrap();
+    remove(&homes, None).unwrap();
+    assert!(!installed(&homes));
+}

@@ -156,12 +156,33 @@ fn draw_confirm(board: &Board, confirm: &Confirm, cx: &mut Context<BrainView>) -
             ];
             (format!("Update to {version}?"), lines, ("Update", Kind::Primary))
         }
+        Confirm::UserLevel => {
+            let folders = board.user_level_homes.iter().flat_map(|homes| {
+                std::iter::once(format!("{}/CLAUDE.md", homes.claude.display()))
+                    .chain(homes.codex.iter().map(|dir| format!("{}/AGENTS.md", dir.display())))
+            });
+            let lines = vec![
+                Line::raw(format!(
+                    "Before updating: also set kanbrain up for all your agents? It writes a 3-line block in {} \
+                     and the workflow hooks beside it, so every repository with a .brain/ follows kanbrain; they do \
+                     nothing elsewhere.",
+                    folders.collect::<Vec<_>>().join(" and ")
+                )),
+                Line::styled(
+                    "Asked once: No is remembered. The Commands palette and `kb init --user` set it up any time, and \
+                     `kb deinit --user` undoes it; updates keep it current.",
+                    DIM_STYLE,
+                ),
+            ];
+            ("Set up kanbrain for all your agents?".to_string(), lines, ("Set up", Kind::Primary))
+        }
     };
+    let cancel = if matches!(confirm, Confirm::UserLevel) { "No" } else { "Cancel" };
     let mut text = Selectable::new(board, "confirm");
     let lines: Vec<_> = lines.into_iter().map(|line| text.line(line)).collect();
     let content = text.finish(div().flex().flex_col().gap_1().children(lines), cx);
     let buttons = vec![
-        action("cancel", "Cancel", Kind::Secondary, KeyCode::Esc, cx),
+        action("cancel", cancel, Kind::Secondary, KeyCode::Esc, cx),
         action("confirm", confirm_label, confirm_kind, KeyCode::Char('y'), cx),
     ];
     Some(dialog(title, content, buttons).w(px(DIALOG_WIDTH)))

@@ -16,7 +16,8 @@
                opt in to kanbrain for every repository: a few lines in the user-level CLAUDE.md
                (~/.claude, or $CLAUDE_CONFIG_DIR) and AGENTS.md (~/.codex, or $CODEX_HOME) saying to
                follow the project's section where there is a .brain/, and the workflow hooks, which
-               do nothing elsewhere; never run by `update` or `init --all`, and not by agents
+               do nothing elsewhere; not by agents; `init NAME` and `update` offer it once at a
+               terminal, and `init --all` keeps it current once set up
   kb init --all
                bring every registered project up to this version: migrate its data (after a
                backup), rename the projects and repositories older versions named as none can
@@ -117,7 +118,8 @@
                who types the name to confirm (never an agent). Deleting only takes the name off the
                list; renaming rewrites every task, comment and activity that names it
   kb update    install the latest release over this one (and the other app, if it's beside it),
-               then bring every project up to it (init --all)
+               then bring every project up to it (init --all); at a terminal, once, asks
+               whether to set up kanbrain at user level (see init --user)
   kb completions bash|zsh|fish|powershell
                print a tab completion script for the shell (commands, ids, projects, tags, people)
   kb --version print the version
@@ -230,12 +232,19 @@ yourself after installing another way, such as building from source.
 ### `kb init --user`
 
 Opt-in kanbrain for every repository, run by you at a terminal (an agent's hook refuses it; `kb update` and
-`kb init --all` never run it). In Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`) and in Codex's, if it
+`kb init --all` never set it up, but keep it current once it is: see below). In Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`) and in Codex's, if it
 has one (`~/.codex`, or `$CODEX_HOME`), it adds a marked block of three lines to the user-level `CLAUDE.md` (Codex:
 `AGENTS.md`) saying to run `kb context` where the repository has a `.brain/` and to ignore kanbrain elsewhere, and the
 workflow hooks to `settings.json` (Codex: `hooks.json`), which say nothing where there is no brain. Run again it
 changes nothing, and the rest of those files is kept. See [Agents](agents.md#kanbrain-for-every-repository).
-`kb deinit --user` takes out exactly that, and nothing else.
+`kb deinit --user` takes out exactly that, and nothing else, and no longer offers it (below).
+
+`kb init NAME` and `kb update` offer it once, when stdin and stdout are a terminal and a person runs them: they say what
+is written (the block and the hooks), where, and that `kb deinit --user` undoes it, then ask `[y/N]`. `y` sets it up as
+`kb init --user` does; anything else is a no, remembered in the state folder (`user-level-declined` in `kanbrain-app`,
+not the brain), after which they never ask: `kb init --user` still works any time. They never ask or write without a
+terminal (pipes, CI, installers, hooks) or for an agent. Once it is set up, `kb init --all` (so `kb update` and the
+app's Update) refreshes the block and the hooks, and prints what it changed; set up never, it touches nothing there.
 
 ## `kb deinit`
 

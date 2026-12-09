@@ -50,14 +50,15 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `P` | filter by projects: a dropdown of All, Central, each project and, under it, each of its repositories (`shop/api`, also when it has one); type to filter, `↑` `↓` move, `enter` shows the highlighted one too or no longer (All, every one), staying open for more; `esc` closes it |
 | `u` | **undo** the last change the board made (a delete, a move, an edit…); pressed again, redo it. Refused if another program changed those files since |
 | `R` | reload the files (the board also reloads by itself when they change) |
-| `U` | **update** to the newer release the status bar offers (it asks first); not while an agent has a task in doing |
+| `U` | **update** to the newer release the status bar offers (it asks first, and once about setting kanbrain up for all your agents at user level); not while an agent has a task in doing |
+| `G` / `X` | **set up agents at user level** (`kb init --user`) / **remove the user-level setup** (`kb deinit --user`), whichever applies; also in the command palette |
 | `Q` | **park** your running tasks and **quit**; agents' keep running |
 | `?` | the **command palette**: what can be done now, with its key; type to filter, `↑` `↓` move, `enter` runs it, `esc` closes |
 | `q` | quit; running tasks keep their clocks running |
 
 ## Report tab
 
-`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `u`, `R`, `U`, `Q`, `?` and `q` work as above.
+`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `G`, `X`, `u`, `R`, `U`, `Q`, `?` and `q` work as above.
 
 | key | action |
 | --- | --- |
@@ -71,7 +72,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 
 ## Calendar tab
 
-`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `u`, `R`, `U`, `Q`, `?` and `q` work as above.
+`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `G`, `X`, `u`, `R`, `U`, `Q`, `?` and `q` work as above.
 
 | key | action |
 | --- | --- |
@@ -99,10 +100,11 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | comments (`C`) | `↑` `↓` move; `enter` edits the highlighted comment; `x` deletes it, after asking; `esc` closes |
 | "which project?" (quick add, or move) | type to filter; `↑` `↓` move; `enter` opens the quick-add field there, or moves the entry; `esc` closes it |
 | Manage project (`I`) | `↑` `↓` highlight a repository; `r` renames it, `M` moves it to another project, `x` removes it, `N` edits its role; `R` renames the project, `E` edits its description, `A` adds a repository, `X` removes the project; `esc`, `enter`, `I` or `q` close it |
-| add a project (`A`), once its folder is picked | type a new project's name, or to search the projects; `↑` `↓` move; `enter` adds the folder to the highlighted project (a new one: the name typed); `esc` cancels, back to Manage project if it was opened from there |
+| add a project (`A`), once its folder is picked | type a new project's name, or to search the projects; `↑` `↓` move; `enter` adds the folder to the highlighted project (a new one: the name typed); `ctrl+u` checks or unchecks "Also set up kanbrain for all my agents (user level)", shown only while that isn't set up or declined, unchecked to begin with; `esc` cancels, back to Manage project if it was opened from there |
 | rename and move (from Manage project) | type the name, or to search projects; `↑` `↓` move; `enter` applies; `esc` goes back |
 | remove (from Manage project) | `y` or `enter` unlinks, keeping the tasks; `d` unlinks and deletes them; `n` or `esc` goes back |
 | confirmation (delete, update) | `y` or `enter` goes ahead; `n` or `esc` cancels |
+| the question before the first update (set up kanbrain for all your agents, user level) | `y` or `enter` sets it up; `n` or `esc` is a no, remembered, so it's not asked again; either goes on to the update's confirmation |
 | right-click menu | `↑` `↓` move; `enter` or an item's own key chooses it; `esc` or a click outside closes it |
 | command palette | type to filter by what it does or its key; `↑` `↓` move; `enter` runs it; `esc` closes |
 

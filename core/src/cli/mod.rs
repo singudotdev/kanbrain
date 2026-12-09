@@ -24,7 +24,7 @@ mod session;
 mod shell;
 pub mod update;
 pub mod user;
-mod user_level;
+pub mod user_level;
 
 pub use entries::{AddArgs, ArchiveRule, EntryArgs, EntryCommand, ProjectChange, ProjectPart, TagChange, Text};
 #[expect(deprecated, reason = "kept for code built on kanbrain-core: the `_steps` functions replace them")]
@@ -172,7 +172,8 @@ usage:
   {pad}           opt in to kanbrain for every repository: a few lines in the user-level CLAUDE.md
   {pad}           (~/.claude, or $CLAUDE_CONFIG_DIR) and AGENTS.md (~/.codex, or $CODEX_HOME) saying to
   {pad}           follow the project's section where there is a .brain/, and the workflow hooks, which
-  {pad}           do nothing elsewhere; never run by `update` or `init --all`, and not by agents
+  {pad}           do nothing elsewhere; not by agents; `init NAME` and `update` offer it once at a
+  {pad}           terminal, and `init --all` keeps it current once set up
   {name} init --all
   {pad}           bring every registered project up to this version: migrate its data (after a
   {pad}           backup), rename the projects and repositories older versions named as none can
@@ -208,7 +209,8 @@ usage:
   {pad}           who types the name to confirm (never an agent). Deleting only takes the name off the
   {pad}           list; renaming rewrites every task, comment and activity that names it
   {name} update    install the latest release over this one (and the other app, if it's beside it),
-  {pad}           then bring every project up to it (init --all)
+  {pad}           then bring every project up to it (init --all); at a terminal, once, asks
+  {pad}           whether to set up kanbrain at user level (see init --user)
   {name} completions bash|zsh|fish|powershell
   {pad}           print a tab completion script for the shell (commands, ids, projects, tags, people)
   {name} --version print the version
@@ -443,27 +445,16 @@ impl Command {
             }
             Command::Update => {
                 platform::ensure_not_root()?;
+                // Before the offer: an agent's task in Doing refuses the update, and so never reaches the question.
+                update::check_no_agent_working(&projects::central_dir()?)?;
+                offer_user_level();
                 return update::update_program(&projects::central_dir()?, program);
             }
-            Command::Init(name, repo, codex) => {
-                platform::ensure_not_root()?;
-                if project.is_some() {
-                    bail!("init works on the current directory; leave out --project");
-                }
-                let root = std::env::current_dir().context("reading the current directory")?;
-                let mut steps = init::init_steps(&root, name.as_deref(), repo.as_deref(), &projects::central_dir()?)?;
-                if codex {
-                    steps.extend(init::codex_lines(&root).into_iter().map(|(_, line)| manage::Step::other(line)));
-                }
-                for line in &steps {
-                    println!("{line}");
-                }
-                return Ok(());
-            }
+            Command::Init(name, repo, codex) => return run_init(name.as_deref(), repo.as_deref(), codex, project),
             Command::InitAll => {
                 platform::ensure_not_root()?;
                 init::init_all(&projects::central_dir()?)?.iter().for_each(|line| println!("{line}"));
-                return Ok(());
+                return refresh_user_level();
             }
             Command::InitUser | Command::DeinitUser => return run_user_level(self == Command::InitUser, project),
             Command::Hook(event, agent) => return run_hook(agent, event),
@@ -584,11 +575,60 @@ fn run_user_level(init: bool, project: Option<&str>) -> Result<()> {
         bail!("--user is not for one project: leave out --project");
     }
     let homes = user_level::Homes::from_env()?;
-    let lines = if init { user_level::init(&homes)? } else { user_level::deinit(&homes)? };
+    let lines = if init {
+        user_level::init(&homes)?
+    } else {
+        user_level::remove(&homes, crate::profile::app_folder().as_deref())?
+    };
     for line in lines {
         println!("{line}");
     }
     Ok(())
+}
+
+/// Runs `kb init [NAME]` here, then offers the user-level setup.
+fn run_init(name: Option<&str>, repo: Option<&str>, codex: bool, project: Option<&str>) -> Result<()> {
+    platform::ensure_not_root()?;
+    if project.is_some() {
+        bail!("init works on the current directory; leave out --project");
+    }
+    let root = std::env::current_dir().context("reading the current directory")?;
+    let mut steps = init::init_steps(&root, name, repo, &projects::central_dir()?)?;
+    if codex {
+        steps.extend(init::codex_lines(&root).into_iter().map(|(_, line)| manage::Step::other(line)));
+    }
+    for line in &steps {
+        println!("{line}");
+    }
+    offer_user_level();
+    Ok(())
+}
+
+/// Where `kb init --user` was run (or accepted), brings it up to this version as `kb init --all` does for each
+/// project's section, and prints what changed; a machine with no home folder, or without it set up, has nothing to do.
+fn refresh_user_level() -> Result<()> {
+    if let Ok(homes) = user_level::Homes::from_env() {
+        user_level::refresh(&homes)?.iter().for_each(|line| println!("{line}"));
+    }
+    Ok(())
+}
+
+/// The offer of the user-level setup that `kb init` and `kb update` make (see [`user_level::offer`]): only to a person
+/// at a terminal, on stdin and stdout, and never to an agent. A failure is said, not raised: the command it comes with
+/// has done its work.
+fn offer_user_level() {
+    let person = author(|name| std::env::var_os(name)).is_ok_and(|who| who == Author::Human);
+    let mut console = user::Terminal;
+    let interactive = user_level::interactive(&console, std::io::stdout().is_terminal(), person);
+    let offered = user_level::Homes::from_env().and_then(|homes| {
+        user_level::offer(&homes, crate::profile::app_folder().as_deref(), &mut console, interactive)
+    });
+    match offered {
+        Ok(user_level::Offered::Accepted(lines)) => lines.iter().for_each(|line| println!("{line}")),
+        Ok(user_level::Offered::Declined) => println!("ok, not set up: `kb init --user` does it any time"),
+        Ok(user_level::Offered::Skipped) => {}
+        Err(e) => eprintln!("kb: user-level setup: {e:#}"),
+    }
 }
 
 /// Runs `kb hook EVENT`: answers the agent's hook call on stdout.
