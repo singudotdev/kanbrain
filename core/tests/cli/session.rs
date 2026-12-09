@@ -103,9 +103,10 @@ fn old_session_files_are_taken_out_when_a_new_claim_is_recorded() {
     let age = |file: &Path, by: SystemTime| {
         fs::File::options().write(true).open(file).unwrap().set_modified(by).unwrap();
     };
-    age(&old, SystemTime::now() - KEEP - Duration::from_secs(3600));
-    age(&recent, SystemTime::now() - KEEP + Duration::from_secs(3600));
+    age(&old, SystemTime::now() - Duration::from_hours(31 * 24));
+    age(&recent, SystemTime::now() - Duration::from_hours(29 * 24));
     record(state.path(), "new", &dir, Claim::Id(1), 1);
+    assert_eq!(KEEP, Duration::from_hours(30 * 24), "thirty days");
     assert!(!old.exists(), "older than the limit");
     assert!(recent.is_file(), "just inside it");
     assert!(state.path().join(FOLDER).join("new").is_file());

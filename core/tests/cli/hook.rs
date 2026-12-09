@@ -951,7 +951,14 @@ fn every_prompt_says_where_the_board_stands_in_one_short_line() {
         add_task(&root, title, true);
     }
     let long = add_task(&root, &"L".repeat(90), true);
-    for id in first + 1..=long {
+    for id in first + 1..=first + 2 {
+        tool("s1", &format!("kb start {id}"));
+    }
+    // Three are all listed, with nothing more to say.
+    let three = prompt("s1").unwrap();
+    assert!(three.starts_with(&format!("kanbrain: in Doing: #{first} First; ")) && !three.contains("more"), "{three}");
+    assert!(three.contains(&format!("#{} Third. ", first + 2)), "{three}");
+    for id in first + 3..=long {
         tool("s1", &format!("kb start {id}"));
     }
     let many = prompt("s1").unwrap();

@@ -24,6 +24,10 @@ fn commands() {
     ] {
         assert!(parse(bad).is_err(), "{bad:?}");
     }
+    assert_eq!(parse(&["init", "api"]).unwrap(), Command::Init(Some("api".into()), None, false));
+    for bad in [&["deinit", "nope"][..], &["deinit", "--purges"]] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
     assert_eq!(parse(&["deinit"]).unwrap(), Command::Deinit(false));
     assert_eq!(parse(&["deinit", "--purge"]).unwrap(), Command::Deinit(true));
     assert_eq!(

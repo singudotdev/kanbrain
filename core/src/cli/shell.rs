@@ -292,7 +292,7 @@ fn changes_history(args: &[String]) -> bool {
 
 /// The letters of a short-option word (`-ni`: `ni`), up to its first non-letter, which starts an option's attached value.
 fn short_flags(arg: &str) -> Option<String> {
-    let rest = arg.strip_prefix('-').filter(|r| !r.is_empty() && !r.starts_with('-'))?;
+    let rest = arg.strip_prefix('-')?;
     Some(rest.chars().take_while(char::is_ascii_alphabetic).collect())
 }
 
@@ -313,7 +313,6 @@ fn sed_targets(args: &[String]) -> Vec<String> {
                 true
             }
             a if a.starts_with("--expression=") || a.starts_with("--file=") => true,
-            a if a.starts_with("--") => false,
             a => {
                 // `-e SCRIPT` and `-f FILE`, alone or after other letters (`-ne`), name the next word; with the script
                 // attached (`-es/a/b/`) they've taken it already.
