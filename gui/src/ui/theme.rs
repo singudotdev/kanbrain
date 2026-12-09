@@ -36,6 +36,8 @@ pub const RED: u32 = 0xe0_6c75;
 pub const CYAN: u32 = 0x56_b6c2;
 /// Decisions.
 pub const PURPLE: u32 = 0xc6_78dd;
+/// People: the `@name` chip, and a running task an agent works on that is assigned to a person.
+pub const PERSON: u32 = PURPLE;
 /// A hovered delete button.
 pub const RED_HOVER: u32 = 0xe8_8890;
 /// Borders and dividers.
@@ -122,12 +124,14 @@ pub fn status_color(status: Status) -> u32 {
     }
 }
 
-/// The color a running task is marked with (its card's border, its clock): green if an agent started it,
-/// cyan if you did, so your own work stands out among agents' running in parallel.
+/// The color a running task is marked with (its card's border, its clock): cyan if you started it, so your own work
+/// stands out among agents' running in parallel; green if an agent did and nobody is assigned to it; the people's color (purple, as their `@name` chips) if an
+/// agent did but it is assigned to a person, who owns it (the agent is not carrying it alone).
 pub fn running_color(task: &Task) -> u32 {
     match task.started_by() {
-        Author::Agent => GREEN,
         Author::Human => CYAN,
+        Author::Agent if task.assigned.is_empty() => GREEN,
+        Author::Agent => PERSON,
     }
 }
 
@@ -229,5 +233,36 @@ impl Line {
             text.push(' ');
         }
         StyledText::new(SharedString::from(text)).with_highlights(highlights)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::Timestamp;
+
+    fn running(by: Author, assigned: &[&str]) -> Task {
+        let now = Timestamp::now();
+        let mut task = Task::new(1, "t".to_string(), now);
+        task.set_status(Status::Doing, now, by);
+        task.assigned = assigned.iter().map(ToString::to_string).collect();
+        task
+    }
+
+    #[test]
+    fn a_running_task_is_green_orange_or_cyan_by_who_started_it_and_whether_a_person_owns_it() {
+        assert_eq!(running_color(&running(Author::Agent, &[])), GREEN, "an agent alone");
+        assert_eq!(running_color(&running(Author::Agent, &["ana"])), PERSON, "an agent on a person's task");
+        assert_eq!(running_color(&running(Author::Agent, &["ana", "bo"])), PERSON, "any number of people");
+        assert_eq!(running_color(&running(Author::Human, &[])), CYAN, "yours");
+        assert_eq!(running_color(&running(Author::Human, &["ana"])), CYAN, "yours, whoever it is assigned to");
+    }
+
+    #[test]
+    fn the_agent_on_a_persons_task_color_differs_from_the_other_running_and_status_colors() {
+        for other in [GREEN, CYAN, YELLOW, RED, ACCENT, TEXT, DIM] {
+            assert_ne!(PERSON, other);
+        }
+        assert_eq!(PERSON, PURPLE, "one value: the chips' and the running task's");
     }
 }

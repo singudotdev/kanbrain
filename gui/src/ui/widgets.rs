@@ -272,7 +272,7 @@ pub fn tag_chips(board: &Board, tags: &[String]) -> Div {
 /// A person an entry is assigned to as a chip, `@ana`: round and in purple, apart from the tags' squarer chips in their
 /// own colors. `label` reads the name, e.g. as text the mouse selects.
 pub fn person_chip(label: impl IntoElement) -> Div {
-    tinted(theme::PURPLE).whitespace_nowrap().child(label)
+    tinted(theme::PERSON).whitespace_nowrap().child(label)
 }
 
 /// A project or repository picked in the project filter as a chip: round and in cyan, apart from the tags' and the

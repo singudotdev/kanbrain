@@ -28,6 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `kb help agents workflow`: the cycle in detail, what the hooks refuse and how comments and links are written.
 - `e2e/hooks.sh`: drives `kb hook` with recorded payloads for typical agent turns in a scratch repository and checks the
   answers (CI runs it); `e2e/hooks.sh live` also runs `claude -p` there, by hand.
+- A task an agent works on that is assigned to a person is marked in purple, the color of the person's `@name` chip, not green: green now means an agent carries
+  it alone. Your own running tasks stay cyan, whoever they are assigned to.
 
 ### Changed
 

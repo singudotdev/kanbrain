@@ -8,7 +8,7 @@ week or month. There's nothing to turn on, and nothing extra to do: moving cards
 - **Moving a task to Doing starts its clock**: a **session** opens. Every task in Doing has its own clock running.
 - **Doing isn't limited.** Starting a task while others are in Doing simply works, for you and for agents: nothing is
   refused or parked for you, in any project. An agent that splits its work between subagents runs one task per
-  subagent. Running tasks are marked in **cyan** when you started them and in **green** when an agent did (the
+  subagent. Running tasks are marked in **cyan** when you started them, in **green** when an agent did, and in **purple**, the color of a person's `@name` chip, when an agent did on a task assigned to a person (decisions are purple too, but never run) (the
   card's border, its clock). Each task keeps its own sessions, so two tasks in Doing at once both count their own
   time: add up the task rows and the result can exceed the wall clock. Totals count by the clock (see
   [Reports](#reports)).
