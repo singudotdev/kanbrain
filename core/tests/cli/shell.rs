@@ -203,3 +203,51 @@ fn a_cd_moves_the_relative_paths_after_it() {
     assert_eq!(items("cd && echo x > a.rs"), [write("a.rs")], "a bare cd goes home, which isn't tracked");
     assert_eq!(items("echo x > a.rs && cd src"), [write("a.rs")], "only what comes after");
 }
+
+/// The words and the written files of every command of `line`, so a redirection that misreads where it ends shows.
+fn shape(line: &str) -> Vec<(Vec<String>, Vec<String>)> {
+    commands(line).into_iter().map(|c| (c.words, c.writes)).collect()
+}
+
+#[test]
+fn a_redirection_takes_exactly_its_operator_and_target_out_of_the_words() {
+    let w = |words: &[&str], writes: &[&str]| {
+        (
+            words.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            writes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        )
+    };
+    let forms = [
+        ("echo a > o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >> o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >>o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >| o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >|o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a &> o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a &>o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a &>> o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a &>>o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >&o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a >& o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a 2>&1 b", w(&["echo", "a", "b"], &[])),
+        ("echo a >&2 b", w(&["echo", "a", "b"], &[])),
+        ("echo a >&- b", w(&["echo", "a", "b"], &[])),
+        ("echo a <> o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a <>o b", w(&["echo", "a", "b"], &["o"])),
+        ("echo a < i b", w(&["echo", "a", "b"], &[])),
+        ("echo a <i b", w(&["echo", "a", "b"], &[])),
+        ("echo a <&3 b", w(&["echo", "a", "b"], &[])),
+        ("echo a <& 3 b", w(&["echo", "a", "b"], &[])),
+        ("echo a <<< s b", w(&["echo", "a", "b"], &[])),
+        ("echo a <<<s b", w(&["echo", "a", "b"], &[])),
+    ];
+    for (line, expected) in forms {
+        assert_eq!(shape(line), [expected.clone()], "{line}");
+        assert_eq!(shape(&format!("{line} && ls > z")), [expected, w(&["ls"], &["z"])], "{line} then more");
+    }
+    // Here-documents: the delimiter is no word, and the body is skipped.
+    assert_eq!(shape("cat <<E b\nx > 1\nE\nls"), [w(&["cat", "b"], &[]), w(&["ls"], &[])]);
+    assert_eq!(shape("cat <<-E b\n\tx > 1\n\tE\nls"), [w(&["cat", "b"], &[]), w(&["ls"], &[])]);
+    assert_eq!(shape("cat <<E\nx\nE\nls"), [w(&["cat"], &[]), w(&["ls"], &[])]);
+}
