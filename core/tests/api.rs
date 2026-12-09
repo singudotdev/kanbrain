@@ -523,7 +523,7 @@ fn agents_ask_propose_and_people_answer() {
 
     let context = brain.context_markdown();
     let answered = context.find("## Answered: pick these up first").expect(&context);
-    assert!(answered < context.find("## Tasks: parked").unwrap(), "{context}");
+    assert!(answered < context.find("## Tasks: waiting for the user, a PR or CI").unwrap(), "{context}");
     assert!(context.contains(&format!("- #{other} Other · waiting for an answer\n  question (")), "{context}");
     assert!(context.contains("  answer ("), "{context}");
 }
@@ -1031,4 +1031,82 @@ fn context_names_the_boards_users_when_it_has_a_list() {
     assert!(context.contains("Users of this board: ana, Bo (use these spellings"), "{context}");
     assert!(!context.contains("Zoe") || !context.contains("People on this board"), "{context}");
     assert!(!brain.context_markdown_with(Some(&[])).contains("of this board"), "an empty list says nothing");
+}
+
+#[test]
+fn context_puts_what_waits_on_someone_before_the_backlog_and_says_the_hooks_in_a_line() {
+    let (mut brain, _dir) = brain();
+    brain.author = Author::Agent;
+    let todo = brain.add(new(Kind::Task, "Backlog item")).unwrap();
+    let asked = brain.add(new(Kind::Task, "Pick a region")).unwrap();
+    brain.ask(asked, "Which region?").unwrap();
+    let parked = brain.add(NewEntry { start: true, ..new(Kind::Task, "Half done") }).unwrap();
+    brain.set_status(parked, Status::Parked).unwrap();
+    let pr = brain.add(NewEntry { start: true, ..new(Kind::Task, "Ship it") }).unwrap();
+    brain.set_status(pr, Status::Parked).unwrap();
+    brain.set_waits_on(pr, Some("https://github.com/o/r/pull/12")).unwrap();
+    let doing = brain.add(NewEntry { start: true, ..new(Kind::Task, "Working now") }).unwrap();
+    let done = brain.add(new(Kind::Task, "Finished")).unwrap();
+    brain.set_status(done, Status::Done).unwrap();
+    let context = brain.context_markdown();
+    let at = |title: &str| context.find(title).unwrap_or_else(|| panic!("{title}: {context}"));
+    let (doing_at, wait_at, parked_at, todo_at, done_at) = (
+        at("## Tasks: doing"),
+        at("## Tasks: waiting for the user, a PR or CI"),
+        at("## Tasks: parked"),
+        at("## Tasks: todo"),
+        at("## Tasks: done lately"),
+    );
+    assert!(doing_at < wait_at && wait_at < parked_at && parked_at < todo_at && todo_at < done_at, "{context}");
+    assert!(
+        context[wait_at..parked_at].contains("Pick a region") && context[wait_at..parked_at].contains("Ship it"),
+        "{context}"
+    );
+    assert!(
+        context[parked_at..todo_at].contains("Half done") && !context[parked_at..todo_at].contains("Pick a region"),
+        "{context}"
+    );
+    assert!(context[doing_at..wait_at].contains(&format!("#{doing} Working now")), "{context}");
+    assert!(context[todo_at..done_at].contains(&format!("#{todo} Backlog item")), "{context}");
+    let first = context.lines().nth(2).unwrap();
+    assert!(first.starts_with("Hooks refuse file edits and git commit/push while no task is in Doing"), "{first}");
+    assert!(first.contains("`kb add --start TITLE`") && first.contains("`kb` is never refused"), "{first}");
+}
+
+#[test]
+fn context_says_a_proposed_decision_is_not_in_force_only_where_one_is_listed() {
+    let (mut brain, _dir) = brain();
+    let hint = "- A proposed decision is not in force until the user accepts it.\n";
+    brain.add(new(Kind::Decision, "Accepted one")).unwrap();
+    assert!(!brain.context_markdown().contains("not in force"), "no proposal, no hint");
+    let task = brain.add(new(Kind::Task, "Fix login")).unwrap();
+    brain.propose(task, new(Kind::Decision, "Use Redis")).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains(hint), "{context}");
+    assert!(context.contains("Use Redis · proposed\n"), "{context}");
+    assert!(context.find("Use Redis").unwrap() < context.find(hint).unwrap(), "after the list: {context}");
+}
+
+#[test]
+fn context_lists_the_ci_notes_first_while_a_task_awaits_a_pull_request() {
+    let (mut brain, _dir) = brain();
+    let ci = brain.add(NewEntry { tags: vec!["ci".into()], ..new(Kind::Note, "macOS fails at 15m2s") }).unwrap();
+    brain.add(new(Kind::Note, "Other note")).unwrap();
+    let context = brain.context_markdown();
+    assert!(!context.contains("Notes: #ci") && !context.contains("#ci before"), "nothing awaits: {context}");
+    assert!(context.contains("## Notes\n\n- #2 Other note") && context.contains("macOS fails"), "{context}");
+    let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Ship it") }).unwrap();
+    brain.set_waits_on(task, Some("https://github.com/o/r/pull/12")).unwrap();
+    let context = brain.context_markdown();
+    assert!(context.contains(&format!("## Notes: #ci\n\n- #{ci} macOS fails at 15m2s")), "{context}");
+    assert!(
+        context.contains("## Notes\n\n- #2 Other note") && context.matches("macOS fails").count() == 1,
+        "{context}"
+    );
+    assert!(context.find("Notes: #ci").unwrap() < context.find("## Notes\n").unwrap(), "{context}");
+    assert!(
+        context
+            .contains("More: `kb help agents TOPIC`: waiting (a task awaiting a PR or CI: check the notes tagged #ci"),
+        "{context}"
+    );
 }

@@ -50,7 +50,7 @@ then `add --decision --link ID --body - TITLE` with Context / Decision / Consequ
 
 A choice you shouldn't make alone and weren't asked to (architecture, a dependency, storage, a public interface):
 `propose ID --body - TITLE`, Context / Options / Recommendation on stdin; it parks the task until the user
-accepts or rejects it (see `kb help agents waiting`). `accept` / `reject` a decision only when the user tells
+accepts or rejects it (see `kb help agents waiting`). A proposed decision isn't in force until then. `accept` / `reject` a decision only when the user tells
 you to.
 
 Before an `add`, `search WORDS --since 30d` (or `--status todo`, or `#tag`) finds recent or related work,
@@ -107,7 +107,11 @@ there's none yet (then stop, don't wait again). Otherwise go on with other work 
 task (that ends the wait).
 
 Waiting on a CI run, a release or a pull request: `comment` what you wait for and `await ID URL` the page. The
-next session's `context` reminds you to check it; once it's done, `done ID`. `await ID --clear` forgets it.",
+next session's `context` reminds you to check it; once it's done, `done ID`. `await ID --clear` forgets it.
+
+A CI run that fails isn't always the change's fault (a runner shortage or a flaky job is common): read the board's
+notes tagged #ci (`context` lists them first while a task awaits) before treating the failure as real, and rerun
+the run when they say that failure is known.",
     },
     Topic {
         name: "dependencies",
