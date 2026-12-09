@@ -134,3 +134,16 @@ fn a_prompt_is_the_first_once_and_the_earlier_ones_markers_go() {
     assert!(folder.join("s.p-p2").is_file() && folder.join("t.p-p1").is_file());
     assert!(!first_for_prompt(Some(state.path()), "s", "p2"));
 }
+
+#[test]
+fn the_tasks_come_by_id_whatever_order_the_files_were_read_in() {
+    let state = tempfile::tempdir().unwrap();
+    let dir = state.path().join("proj/.brain");
+    fs::create_dir_all(&dir).unwrap();
+    let tasks = [doing_task(3, 1, Author::Agent), doing_task(1, 1, Author::Agent), doing_task(2, 1, Author::Agent)];
+    assert_eq!(ids(doing(None, None, &dir, &tasks)), [1, 2, 3]);
+    for id in [3, 1, 2] {
+        record(state.path(), "s", &dir, Claim::Id(id), 1);
+    }
+    assert_eq!(ids(doing(Some(state.path()), Some("s"), &dir, &tasks)), [1, 2, 3]);
+}

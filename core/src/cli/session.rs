@@ -74,19 +74,26 @@ pub fn has_doing(state: Option<&Path>, session: Option<&str>, dir: &Path, tasks:
     !doing(state, session, dir, tasks).is_empty()
 }
 
-/// The tasks in Doing that count for `session` (see [`has_doing`]), in the board's order.
+/// The tasks in Doing that count for `session` (see [`has_doing`]), by id.
 pub fn doing<'a>(state: Option<&Path>, session: Option<&str>, dir: &Path, tasks: &'a [Task]) -> Vec<&'a Task> {
     let in_doing = tasks.iter().filter(|t| t.is_task() && t.status == Status::Doing);
-    let (Some(state), Some(session)) = (state, session) else { return in_doing.collect() };
-    let claimed = lines(state, session, dir);
-    in_doing
-        .filter(|task| {
-            claimed.iter().any(|&(claim, at)| match claim {
-                Claim::Id(id) => task.id == id,
-                Claim::New => pending(task, at),
-            })
-        })
-        .collect()
+    let mut found: Vec<&Task> = match (state, session) {
+        (Some(state), Some(session)) => {
+            let claimed = lines(state, session, dir);
+            in_doing
+                .filter(|task| {
+                    claimed.iter().any(|&(claim, at)| match claim {
+                        Claim::Id(id) => task.id == id,
+                        Claim::New => pending(task, at),
+                    })
+                })
+                .collect()
+        }
+        _ => in_doing.collect(),
+    };
+    // The files are read in the order the file system lists them.
+    found.sort_by_key(|task| task.id);
+    found
 }
 
 /// Whether `task` was started by an agent at or after `since`, the time of a pending `add --start`.
