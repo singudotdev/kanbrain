@@ -854,6 +854,36 @@ fn an_empty_doing_says_where_tasks_running_elsewhere_show() {
 }
 
 #[gpui::test]
+fn running_tasks_are_marked_by_who_started_them_and_whether_a_person_owns_them(cx: &mut gpui::TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path()).unwrap();
+    for (id, by, assigned) in [
+        (1, Author::Agent, vec![]),
+        (2, Author::Agent, vec!["ana".to_string()]),
+        (3, Author::Human, vec!["ana".to_string()]),
+    ] {
+        let mut task = Task::new(id, format!("task {id}"), now());
+        task.set_status(Status::Doing, now(), by);
+        task.start_session(now());
+        task.assigned = assigned;
+        store.save(&mut task).unwrap();
+    }
+    let board = Board::open(dir.path(), None).unwrap();
+    let (view, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    cx.run_until_parked();
+    let colors: Vec<u32> =
+        view.read_with(cx, |view, _| view.board.brain(0).running().map(theme::running_color).collect());
+    let mut colors = colors;
+    colors.sort_unstable();
+    let mut want = vec![theme::GREEN, theme::PERSON, theme::CYAN];
+    want.sort_unstable();
+    assert_eq!(colors, want, "one task of each color runs");
+    for card in ["card 0/1", "card 0/2", "card 0/3"] {
+        assert!(cx.debug_bounds(card).is_some(), "{card} is drawn");
+    }
+}
+
+#[gpui::test]
 fn park_and_quit_shows_only_while_a_task_of_yours_runs(cx: &mut gpui::TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::at(dir.path()).unwrap();
