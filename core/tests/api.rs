@@ -523,7 +523,10 @@ fn agents_ask_propose_and_people_answer() {
 
     let context = brain.context_markdown();
     let answered = context.find("## Answered: pick these up first").expect(&context);
-    assert!(answered < context.find("## Tasks: waiting for the user, a PR or CI").unwrap(), "{context}");
+    assert!(
+        answered < context.find("## Tasks: waiting for the user or something outside the board").unwrap(),
+        "{context}"
+    );
     assert!(context.contains(&format!("- #{other} Other · waiting for an answer\n  question (")), "{context}");
     assert!(context.contains("  answer ("), "{context}");
 }
@@ -751,7 +754,7 @@ fn a_task_waiting_on_a_pull_request_is_named_in_context_show_and_json() {
     let link = format!("[PR #12]({url})");
     let context = brain.context_markdown();
     let reminder = format!(
-        "  waiting on {link}: check it with whatever you have (`gh`, the forge's page); once it's merged, \
+        "  waiting on {link}: check it with whatever you have; once it's over, \
          `kb done {task}`\n"
     );
     assert!(context.contains(&reminder), "{context}");
@@ -1052,7 +1055,7 @@ fn context_puts_what_waits_on_someone_before_the_backlog_and_says_the_hooks_in_a
     let at = |title: &str| context.find(title).unwrap_or_else(|| panic!("{title}: {context}"));
     let (doing_at, wait_at, parked_at, todo_at, done_at) = (
         at("## Tasks: doing"),
-        at("## Tasks: waiting for the user, a PR or CI"),
+        at("## Tasks: waiting for the user or something outside the board"),
         at("## Tasks: parked"),
         at("## Tasks: todo"),
         at("## Tasks: done lately"),
@@ -1088,25 +1091,14 @@ fn context_says_a_proposed_decision_is_not_in_force_only_where_one_is_listed() {
 }
 
 #[test]
-fn context_lists_the_ci_notes_first_while_a_task_awaits_a_pull_request() {
+fn context_has_no_special_notes_section_while_a_task_awaits() {
     let (mut brain, _dir) = brain();
-    let ci = brain.add(NewEntry { tags: vec!["ci".into()], ..new(Kind::Note, "macOS fails at 15m2s") }).unwrap();
+    brain.add(NewEntry { tags: vec!["ci".into()], ..new(Kind::Note, "macOS fails at 15m2s") }).unwrap();
     brain.add(new(Kind::Note, "Other note")).unwrap();
-    let context = brain.context_markdown();
-    assert!(!context.contains("Notes: #ci") && !context.contains("#ci before"), "nothing awaits: {context}");
-    assert!(context.contains("## Notes\n\n- #2 Other note") && context.contains("macOS fails"), "{context}");
     let task = brain.add(NewEntry { start: true, ..new(Kind::Task, "Ship it") }).unwrap();
     brain.set_waits_on(task, Some("https://github.com/o/r/pull/12")).unwrap();
     let context = brain.context_markdown();
-    assert!(context.contains(&format!("## Notes: #ci\n\n- #{ci} macOS fails at 15m2s")), "{context}");
-    assert!(
-        context.contains("## Notes\n\n- #2 Other note") && context.matches("macOS fails").count() == 1,
-        "{context}"
-    );
-    assert!(context.find("Notes: #ci").unwrap() < context.find("## Notes\n").unwrap(), "{context}");
-    assert!(
-        context
-            .contains("More: `kb help agents TOPIC`: waiting (a task awaiting a PR or CI: check the notes tagged #ci"),
-        "{context}"
-    );
+    assert!(!context.contains("Notes: #ci"), "{context}");
+    assert!(context.contains("## Notes\n\n- #2 Other note\n- #1 macOS fails"), "{context}");
+    assert!(context.contains("More: `kb help agents TOPIC`: waiting (a task awaiting something outside the board)"));
 }

@@ -114,7 +114,7 @@ fn the_section_keeps_what_applies_every_turn() {
         "`propose ID --body - TITLE`",
         "`kb wait ID`",
         "`await ID URL`",
-        "[PR #39](URL)",
+        "`[title](URL)`",
         "never joined by `/`",
         "Never park, finish or move a task you didn't start",
         "`assign` only when asked",
@@ -124,7 +124,7 @@ fn the_section_keeps_what_applies_every_turn() {
         "`kb` refuses to write",
         "`kb help agents` lists the rarer rules",
         "`kb help agents tags`",
-        "finished when every check passed and it's merged",
+        "Waiting on something outside the board: `await ID URL`",
         "a proposed decision isn't in force until the user accepts it",
         "--no-evidence",
         "`kb deinit` and `kb project rename|move|remove` only when asked",
@@ -132,7 +132,7 @@ fn the_section_keeps_what_applies_every_turn() {
     ] {
         assert!(section.contains(needle), "the section says {needle}");
     }
-    assert!(SECTION.lines().count() <= 37 && SECTION.len() < 3400, "short: it's read in every session");
+    assert!(SECTION.lines().count() <= 35 && SECTION.len() < 3200, "short: it's read in every session");
     assert!(!section.contains("official documentation"), "that one is the user's to turn on");
 }
 
@@ -925,17 +925,29 @@ fn the_codex_text_is_the_claude_one_without_what_only_claude_code_has() {
     };
     assert_eq!(same(&claude), same(&codex));
     // Both keep the size, and the docs-links bullet goes on either.
-    assert!(section_text(Agent::Codex, false).len() < 3400 && codex.len() <= claude.len());
+    assert!(section_text(Agent::Codex, false).len() < 3200 && codex.len() <= claude.len());
     assert!(section_text(Agent::Codex, true).ends_with(DOCS_LINKS_BULLET));
+}
+
+#[test]
+fn the_section_names_no_development_workflow() {
+    // kanbrain is generic: pull requests, CI and merging are a project's own rules, in its own agent file.
+    for text in [section_text(Agent::Claude, false), section_text(Agent::Codex, false)] {
+        let lower = text.to_lowercase();
+        assert!(!lower.contains("pull request"), "{text}");
+        for word in lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+            assert!(!["pr", "ci", "merged", "checks"].contains(&word), "{word}: {text}");
+        }
+    }
 }
 
 #[test]
 fn the_section_has_the_subagent_and_comment_template_lines() {
     let section = words(SECTION);
     for needle in [
-        "Subagents only do the work and report once it's finished (pushed, PR open, checks run)",
+        "Subagents only do the work and report once it's finished",
         "you run the board",
-        "comment `Done:` what changed, `Checked:` the tests or checks run and their result",
+        "comment `Done:` what changed, `Checked:` what you ran and its result",
         "`Not checked:` what's left",
     ] {
         assert!(section.contains(needle), "the section says {needle}");
