@@ -19,12 +19,17 @@
 //! the agent's next step rather than at the end of its turn.
 //!
 //! `edit` (`PreToolUse`, on the tools that write files) refuses instead: an agent about to write a brain's file is
-//! sent to `kb`; one about to change any other file of the project with no task in doing is denied, with the `kb`
-//! command that ends it, and so is a Bash `git commit` or `git push` (`tool`). A task started and never commented on
-//! holds a `Stop` once (`stop_hook_active`, see [Claude Code hooks](https://code.claude.com/docs/en/hooks)). The
+//! sent to `kb`; one about to change any other file of the project with no task of its session in doing is denied,
+//! with the `kb` command that ends it. `tool` denies the same for a Bash `git commit` or `git push` and the like, and
+//! for a shell write (`sed -i`, `>`, `>>`, `tee`), reading the line in order ([`shell`]): one that starts a task first
+//! (`kb start 7 && git commit`) goes through. Which tasks are the session's is [`session`]'s. `prompt` carries one line
+//! with the session's tasks in doing on each prompt. A task started and never commented on holds a `Stop` once
+//! (`stop_hook_active`, see [Claude Code hooks](https://code.claude.com/docs/en/hooks)). The
 //! section tells it so, yet an agent seeing markdown files may edit them: that skips the brain's
 //! lock (the board and other agents write there too), the numbering of new entries and the format `kb` keeps.
 
+use super::session;
+use super::shell::{self, Item};
 use crate::enums::named_enum;
 use crate::model::{Author, Status, Task};
 use crate::projects::{self, ProjectInfo};
@@ -64,8 +69,24 @@ pub enum Agent {
 /// hook never breaks a session: `prompt`, `stop` and `tool` fall back to the folder it runs in, `here`, and let the
 /// turn or the tool call go on; `edit`, with no path, refuses nothing.
 pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, here: &Path) -> Option<String> {
+    respond_with(agent, event, input, central, here, crate::profile::app_folder().as_deref())
+}
+
+/// [`respond_to`] with the state folder (see [`session`]) given: where the sessions' claims on tasks are kept, none
+/// when there is no folder to keep them in.
+pub fn respond_with(
+    agent: Agent,
+    event: HookEvent,
+    input: &str,
+    central: &Path,
+    here: &Path,
+    state: Option<&Path>,
+) -> Option<String> {
     let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
     let cwd = input["cwd"].as_str().map_or_else(|| here.to_path_buf(), PathBuf::from);
+    // A subagent's hooks carry its parent's: the task the parent started is the subagent's too.
+    let session = input["session_id"].as_str().filter(|id| !id.is_empty());
+    let who = Who { state, session };
     // Before the copy check: a person's commands are refused wherever the agent runs them.
     if event == HookEvent::Tool
         && let Some(refused) = refuse_manual_command(&input)
@@ -83,16 +104,16 @@ pub fn respond_to(agent: Agent, event: HookEvent, input: &str, central: &Path, h
             let path =
                 input["tool_input"]["file_path"].as_str().or_else(|| input["tool_input"]["notebook_path"].as_str())?;
             let file = written(path, &cwd);
-            refuse_brain_write(&file, central).or_else(|| deny_without_task(&[file], &cwd, in_copy()))
+            refuse_brain_write(&file, central).or_else(|| deny_without_task(&[file], &cwd, in_copy(), &who))
         }
         (HookEvent::Edit, Agent::Codex) => {
             let files: Vec<PathBuf> =
                 patched_files(input["tool_input"]["command"].as_str()?).map(|file| written(file, &cwd)).collect();
             let refused = files.iter().find_map(|file| refuse_brain_write(file, central));
-            refused.or_else(|| deny_without_task(&files, &cwd, in_copy()))
+            refused.or_else(|| deny_without_task(&files, &cwd, in_copy(), &who))
         }
-        (HookEvent::Tool, _) => deny_git_without_task(&input, &cwd).or_else(|| tell_of_comments(&cwd)),
-        (HookEvent::Prompt | HookEvent::Stop, _) => remind(event, agent, &input, &cwd, central),
+        (HookEvent::Tool, _) => gate_bash(&input, &cwd, &who).or_else(|| tell_of_comments(&cwd)),
+        (HookEvent::Prompt | HookEvent::Stop, _) => remind(event, agent, &input, &cwd, central, &who),
     }
 }
 
@@ -104,58 +125,50 @@ fn refuse_manual_command(input: &Value) -> Option<String> {
         return None;
     }
     let manual = manual_command(input["tool_input"]["command"].as_str()?)?;
-    Some(
-        json!({
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": format!(
-                    "kanbrain: `kb {manual}` changes who the board's users are or which projects exist, and is for \
-                     the user to run, at a terminal. Never run it; ask the user to run it themselves."
-                ),
-            },
-        })
-        .to_string(),
-    )
+    Some(deny(&if manual == "done --no-evidence" {
+        "kanbrain: `kb done --no-evidence` is for the user: an agent comments its `Done:`, `Checked:` and `Not \
+         checked:` on the task, then runs `kb done ID`. What it couldn't check isn't done: `kb ask ID TEXT` the \
+         user to check it."
+            .to_string()
+    } else {
+        format!(
+            "kanbrain: `kb {manual}` changes who the board's users are, which projects exist or how agents are \
+             set up, and is for the user to run, at a terminal. Never run it; ask the user to run it themselves."
+        )
+    }))
 }
 
 /// The `kb` command in `shell`, a Bash command line, that only a person runs, as `user delete`, `user rename`,
-/// `profile NAME`, `deinit` or `project rename|move|remove`; `None` for any other line. Looks at each command of the line (split at `;`, `|`, `&`, line breaks
-/// and parentheses) that starts with `kb` (or `kanbrain`), after environment assignments and `sudo`-like wrappers,
-/// and in what a shell is told to run with `-c`. `--project NAME` and `--json` may stand anywhere.
+/// `profile NAME`, `deinit`, `init --user`, `done ... --no-evidence` or `project rename|move|remove`; `None` for any
+/// other line. Looks at each command of the line ([`shell::commands`]: split at the operators, a here-document's body
+/// left out) that starts with `kb` (or `kanbrain`), after environment assignments and `sudo`-like wrappers, and in what
+/// a shell is told to run with `-c`. `--project NAME` and `--json` may stand anywhere.
 fn manual_command(shell: &str) -> Option<&'static str> {
-    const WRAPPERS: [&str; 7] = ["sudo", "env", "command", "exec", "time", "nohup", "nice"];
-    const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "fish", "ksh"];
-    let program = |word: &str| {
-        let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
-        matches!(name, "kb" | "kb.exe" | "kanbrain" | "kanbrain.exe")
-    };
-    for command in shell.split([';', '|', '&', '\n', '(', ')']) {
-        let words: Vec<&str> =
-            command.split_whitespace().map(|w| w.trim_matches(['"', '\'', '`'])).filter(|w| !w.is_empty()).collect();
-        let at = words.iter().position(|w| !(w.contains('=') || WRAPPERS.contains(w) || w.starts_with('-')));
-        let Some(at) = at else { continue };
-        let name = words[at].rsplit(['/', '\\']).next().unwrap_or(words[at]);
-        if SHELLS.contains(&name) {
+    for command in shell::commands(shell) {
+        let Some((name, args)) = command.program() else { continue };
+        if shell::SHELLS.contains(&name) {
             // What follows the shell's name is read as a command line of its own: its flags (`-c`) are skipped there.
-            if let Some(found) = manual_command(&words[at + 1..].join(" ")) {
+            let inner: Vec<&str> = args.iter().map(String::as_str).filter(|a| !a.starts_with('-')).collect();
+            if let Some(found) = manual_command(&inner.join(" ")) {
                 return Some(found);
             }
-        } else if program(words[at]) {
-            let mut args = Vec::new();
-            let mut rest = words[at + 1..].iter();
-            while let Some(&word) = rest.next() {
-                match word {
+        } else if shell::is_kb(name) {
+            let mut kept = Vec::new();
+            let mut rest = args.iter();
+            while let Some(word) = rest.next() {
+                match word.as_str() {
                     "--project" => drop(rest.next()),
                     "--json" => {}
-                    other => args.push(other),
+                    other => kept.push(other),
                 }
             }
-            return match args.as_slice() {
+            return match kept.as_slice() {
                 ["user", "delete", ..] => Some("user delete"),
                 ["user", "rename", ..] => Some("user rename"),
                 ["profile", _, ..] => Some("profile NAME"),
                 ["deinit", ..] => Some("deinit"),
+                ["init", rest @ ..] if rest.contains(&"--user") => Some("init --user"),
+                ["done", rest @ ..] if rest.contains(&"--no-evidence") => Some("done --no-evidence"),
                 ["project", "rename", ..] => Some("project rename"),
                 ["project", "move", ..] => Some("project move"),
                 ["project", "remove", ..] => Some("project remove"),
@@ -178,73 +191,85 @@ fn deny(reason: &str) -> String {
     .to_string()
 }
 
-/// What an agent is told when it changes the repository with no task in doing: one `kb` command ends the refusal.
-const NO_TASK: &str = "kanbrain: no task is in Doing, so the board shows nothing of this work. Run `kb add --start \
-    TITLE` (or `kb start ID` for an existing task), then repeat this; `kb` commands are never refused. If a \
-    subagent does the work, the parent holds the task.";
-
-/// Whether the project at `dir` has a task in doing: any, as a subagent's work is the parent's task. A brain that
-/// can't be read counts as having one, so it only loses the refusal, never the tool call.
-fn has_task_in_doing(dir: &Path) -> bool {
-    Store::at(dir)
-        .and_then(|s| s.load_entries())
-        .map_or(true, |(tasks, _)| tasks.iter().any(|t| t.is_task() && t.status == Status::Doing))
+/// Who asks: the session (`session_id` of the hook's input) and where the sessions' claims are kept.
+struct Who<'a> {
+    /// The state folder, if there is one.
+    state: Option<&'a Path>,
+    /// The session's id, if the input has one.
+    session: Option<&'a str>,
 }
 
-/// `edit`'s refusal of an agent about to change one of `files` in the project it works in while no task is in doing
-/// (always, not once: the board has to show the work). A file outside the project is the agent's own business, and
-/// there's no refusal in an unregistered copy of a brain (`in_copy`: `kb` writes nothing there) or outside a project.
-fn deny_without_task(files: &[PathBuf], cwd: &Path, in_copy: bool) -> Option<String> {
+/// What an agent is told when it changes the repository with no task of its session in doing: one `kb` command ends
+/// the refusal.
+const NO_TASK: &str = "kanbrain: no task of this session is in Doing, so the board shows nothing of this work. Run \
+    `kb add --start TITLE` (or `kb start ID` for an existing task, also one already in Doing that you continue), \
+    then repeat this; `kb` commands are never refused.";
+
+/// Whether the project at `dir` has a task in doing for the session: one it started (see [`session`]), or, without a
+/// session to tell by, any. A brain that can't be read counts as having one, so it only loses the refusal, never the
+/// tool call.
+fn has_task_in_doing(dir: &Path, who: &Who) -> bool {
+    Store::at(dir)
+        .and_then(|s| s.load_entries())
+        .map_or(true, |(tasks, _)| session::has_doing(who.state, who.session, dir, &tasks))
+}
+
+/// `edit`'s refusal of an agent about to change one of `files` in the project it works in while no task of its session
+/// is in doing (always, not once: the board has to show the work). A file outside the project is the agent's own
+/// business, and there's no refusal in an unregistered copy of a brain (`in_copy`: `kb` writes nothing there) or
+/// outside a project.
+fn deny_without_task(files: &[PathBuf], cwd: &Path, in_copy: bool, who: &Who) -> Option<String> {
     if in_copy || files.is_empty() {
         return None;
     }
     let dir = store::find_project(cwd)?;
     let root = dir.parent()?;
-    if !files.iter().any(|f| f.starts_with(root)) || has_task_in_doing(&dir) {
+    if !files.iter().any(|f| f.starts_with(root)) || has_task_in_doing(&dir, who) {
         return None;
     }
     Some(deny(NO_TASK))
 }
 
-/// `tool`'s refusal of a Bash command that commits, pushes or otherwise rewrites the repository's history while no
-/// task is in doing. Other commands, `kb` ones included, are never refused, so the agent can always recover.
-fn deny_git_without_task(input: &Value, cwd: &Path) -> Option<String> {
-    if input["tool_name"].as_str() != Some("Bash") || !changes_repository(input["tool_input"]["command"].as_str()?) {
+/// `tool`'s answer to the Bash tool about to run a command line: records the tasks it starts for the session, and
+/// refuses it, with no task of the session in doing, when it commits, pushes or otherwise rewrites history, or writes
+/// a file of the project through the shell (`sed -i`, `>`, `>>`, `tee`), unless a `kb start` or `kb add --start`
+/// comes before that in the line itself (`kb start 7 && git commit`: the hook reads the line before any of it runs).
+/// Other commands, `kb` ones included, are never refused, so the agent can always recover.
+fn gate_bash(input: &Value, cwd: &Path, who: &Who) -> Option<String> {
+    if input["tool_name"].as_str() != Some("Bash") {
         return None;
     }
+    let items = shell::items(input["tool_input"]["command"].as_str()?);
     let dir = store::find_project(cwd)?;
-    (!has_task_in_doing(&dir)).then(|| deny(NO_TASK))
-}
-
-/// Whether `shell`, a Bash command line, runs `git` with a subcommand that changes the repository's history: each
-/// command of the line is looked at as [`manual_command`] does, and in what a shell is told to run with `-c`.
-fn changes_repository(shell: &str) -> bool {
-    const SUBCOMMANDS: [&str; 7] = ["commit", "push", "merge", "rebase", "cherry-pick", "am", "revert"];
-    shell.split([';', '|', '&', '\n', '(', ')']).any(|command| {
-        let words: Vec<&str> =
-            command.split_whitespace().map(|w| w.trim_matches(['"', '\'', '`'])).filter(|w| !w.is_empty()).collect();
-        let mut words =
-            words.into_iter().skip_while(|w| w.contains('=') || *w == "sudo" || *w == "env" || *w == "command");
-        match words.next() {
-            Some(program) if program.rsplit('/').next() == Some("git") => {
-                // `git -C DIR -c k=v commit`: options before the subcommand are skipped, with their values.
-                let mut rest = words;
-                while let Some(word) = rest.next() {
-                    match word {
-                        "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" => drop(rest.next()),
-                        w if w.starts_with('-') => {}
-                        w => return SUBCOMMANDS.contains(&w),
-                    }
+    let root = dir.parent()?;
+    let mut started = false;
+    let mut task = None;
+    for item in &items {
+        let changes = match item {
+            Item::Start(claim) => {
+                if let (Some(state), Some(session)) = (who.state, who.session) {
+                    session::record(state, session, &dir, *claim, jiff::Timestamp::now().as_second());
                 }
+                started = true;
                 false
             }
-            Some(shell)
-                if matches!(shell.rsplit('/').next(), Some("sh" | "bash" | "zsh" | "dash" | "fish" | "ksh")) =>
-            {
-                changes_repository(&words.filter(|w| !w.starts_with('-')).collect::<Vec<_>>().join(" "))
-            }
-            _ => false,
+            Item::Git => true,
+            Item::Write(path) => writes_project_file(&written(path, cwd), root),
+        };
+        if changes && !started && !*task.get_or_insert_with(|| has_task_in_doing(&dir, who)) {
+            return Some(deny(NO_TASK));
         }
+    }
+    None
+}
+
+/// Whether writing `file` changes the project at `root`: it's inside it, and not what a build or Git keeps there.
+fn writes_project_file(file: &Path, root: &Path) -> bool {
+    file.strip_prefix(root).is_ok_and(|rel| {
+        !rel.starts_with("target")
+            && !rel.starts_with("node_modules")
+            && !rel.starts_with(".git")
+            && !rel.as_os_str().is_empty()
     })
 }
 
@@ -354,17 +379,26 @@ fn real_path(file: &Path) -> Option<PathBuf> {
 }
 
 /// `prompt`'s and `stop`'s reminders, for the project the session runs in (`cwd`).
-fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &Path) -> Option<String> {
+fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &Path, who: &Who) -> Option<String> {
     let dir = store::find_project(cwd)?;
     let project = projects::info(&dir, Some(central))?;
     let missing = missing(&project).join("; and ");
     if event == HookEvent::Prompt {
-        return (!missing.is_empty()).then(|| {
-            format!(
+        let mut lines = Vec::new();
+        if !missing.is_empty() {
+            lines.push(format!(
                 "kanbrain: this project isn't described yet. Before anything else in this turn, read the README \
                  and manifests and write {missing}. Then go on with the request."
-            )
-        });
+            ));
+        }
+        lines.extend(state_line(&dir, who));
+        // The project's hooks and the user's both run for a prompt: the second says nothing.
+        let prompt = input["prompt_id"].as_str().or_else(|| input["turn_id"].as_str()).filter(|id| !id.is_empty());
+        let repeated = match (who.session, prompt) {
+            (Some(session), Some(prompt)) => !session::first_for_prompt(who.state, session, prompt),
+            _ => false,
+        };
+        return (!lines.is_empty() && !repeated).then(|| lines.join("\n"));
     }
     if input["stop_hook_active"].as_bool() == Some(true) {
         return None;
@@ -409,6 +443,27 @@ fn remind(event: HookEvent, agent: Agent, input: &Value, cwd: &Path, central: &P
         }
         .to_string()
     })
+}
+
+/// The one line each prompt carries about the board: the session's tasks in Doing (three at most), or that there is
+/// none and how to start one, and what to run next. `None` if the brain can't be read.
+fn state_line(dir: &Path, who: &Who) -> Option<String> {
+    let (tasks, _) = Store::at(dir).and_then(|s| s.load_entries()).ok()?;
+    let mine = session::doing(who.state, who.session, dir, &tasks);
+    if mine.is_empty() {
+        return Some(
+            "kanbrain: no task in Doing: `kb add --start TITLE` (or `kb start ID`) before changing anything."
+                .to_string(),
+        );
+    }
+    let shown: Vec<String> =
+        mine.iter().take(3).map(|t| format!("#{} {}", t.id, t.title.chars().take(60).collect::<String>())).collect();
+    let more = if mine.len() > 3 { format!(" (+{} more)", mine.len() - 3) } else { String::new() };
+    Some(format!(
+        "kanbrain: in Doing: {}{more}. `kb comment ID TEXT` as you go; finished: comment Done:/Checked:/Not \
+         checked:, then `kb done ID`.",
+        shown.join("; ")
+    ))
 }
 
 /// `tool`'s word to an agent about to use a tool: the user commented on a task an agent is working on since the agent

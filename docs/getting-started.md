@@ -45,7 +45,7 @@ curl -fsSL https://github.com/singudotdev/kanbrain/releases/latest/download/inst
 A specific release:
 
 ```sh
-curl -fsSL https://github.com/singudotdev/kanbrain/releases/latest/download/install.sh | sh -s -- --version v0.9.18
+curl -fsSL https://github.com/singudotdev/kanbrain/releases/latest/download/install.sh | sh -s -- --version v0.9.19
 ```
 
 Another folder in your home (the default is `~/.local/bin`):
@@ -83,7 +83,7 @@ $env:KANBRAIN_APP = "both"; irm https://github.com/singudotdev/kanbrain/releases
 A specific release:
 
 ```powershell
-$env:KANBRAIN_VERSION = "v0.9.18"; irm https://github.com/singudotdev/kanbrain/releases/latest/download/install.ps1 | iex
+$env:KANBRAIN_VERSION = "v0.9.19"; irm https://github.com/singudotdev/kanbrain/releases/latest/download/install.ps1 | iex
 ```
 
 Another folder in your profile:
@@ -369,6 +369,11 @@ central brain.
 
 A project can span **several repositories**, e.g. a shop's `shop-api` and `shop-web`: run `kb init shop`
 in each. Each keeps its own tasks in its own `.brain/`, and they share the project's card, the application's shared context.
+
+To have every repository's agents follow its `.brain/` without running `kb init` first, `kb init --user` (opt-in, yours
+to run at a terminal) adds a three-line block and the workflow hooks to your agents' user-level files
+(`~/.claude`, `~/.codex`), which do nothing where there is no brain; `kb deinit --user` takes out exactly that (see
+[kanbrain for every repository](agents.md#kanbrain-for-every-repository)).
 
 Commit `.brain/` to keep a repository's tasks, notes and decisions next to its code (and available to coding agents
 working in it), or add it to `.gitignore` to keep them local.

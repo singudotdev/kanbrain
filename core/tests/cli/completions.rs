@@ -56,7 +56,23 @@ fn every_word_project_takes_is_offered() {
         assert!(matches!(parsed.command, crate::cli::EntryCommand::Project(Some(_))), "{word}");
     }
     let script = script(Shell::Bash, "kb");
-    assert!(script.contains(PROJECT) && script.contains("deinit) reply=\"--purge\""), "{script}");
+    assert!(script.contains(PROJECT) && script.contains("deinit) reply=\"--purge --user\""), "{script}");
+}
+
+#[test]
+fn init_and_deinit_offer_user_in_every_shell() {
+    let bash = script(Shell::Bash, "kb");
+    assert!(
+        bash.contains("init) reply=\"--all --user --repo --agent\"")
+            && script(Shell::Zsh, "kb").contains("--all --user")
+    );
+    let fish = script(Shell::Fish, "kb");
+    assert!(fish.contains("using init' -l user") && fish.contains("using deinit' -l user"), "{fish}");
+    let pwsh = script(Shell::Powershell, "kb");
+    assert!(
+        pwsh.contains("'--all --user --repo --agent' -split") && pwsh.contains("'--purge --user' -split"),
+        "{pwsh}"
+    );
 }
 
 #[test]

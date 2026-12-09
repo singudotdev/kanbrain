@@ -760,6 +760,18 @@ impl Task {
         self.is_task() && self.status != Status::Done && !self.comments.iter().any(|c| c.created >= since)
     }
 
+    /// Whether the task still lacks the comment that finishes it: none since it was started (as [`Self::lacks_evidence`])
+    /// says `Done:`, `Checked:` and `Not checked:`, the three an agent comments before `done`. A task already done
+    /// lacks nothing.
+    pub fn lacks_done_comment(&self) -> bool {
+        let since = self.history.iter().rev().find(|c| c.to == Status::Doing).map_or(self.created, |c| c.at);
+        self.is_task()
+            && self.status != Status::Done
+            && !self.comments.iter().any(|c| {
+                c.created >= since && ["Done:", "Checked:", "Not checked:"].iter().all(|marker| c.body.contains(marker))
+            })
+    }
+
     /// The warning for moving the task to `status` (`doing`, `parked` or `done`; any other, or no change, has none)
     /// while it's assigned to people: the command line acts as an agent, whose name isn't any of theirs, so it names
     /// them all.

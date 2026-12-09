@@ -760,3 +760,60 @@ fn context_ends_with_the_old_instructions_line_only_where_there_is_one() {
     assert!(said.ends_with(&line), "{said}");
     assert_eq!(said.matches("kb update").count(), 1);
 }
+
+/// Runs `args` as `author` on the brain in `dir`.
+fn run_as(dir: &std::path::Path, author: Author, args: &[&str]) -> Result<()> {
+    let brain = Brain::open(crate::store::Store::at(dir).unwrap()).unwrap();
+    parse(args).unwrap().run(Brain { author, ..brain })
+}
+
+#[test]
+fn an_agent_cant_finish_a_task_without_the_comment_with_done_checked_and_not_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let id = brain.add(NewEntry { title: "Ship it".into(), start: true, ..NewEntry::default() }).unwrap();
+    let status = || Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap().entry(id).unwrap().status;
+    let (id_text, done) = (id.to_string(), ["done", &id.to_string()]);
+    // No comment, then one that doesn't say it all: refused, with the command that fixes it.
+    let refused = run_as(dir.path(), Author::Agent, &done).unwrap_err().to_string();
+    assert!(refused.starts_with(&format!("#{id} can't be done yet: no comment since it was started has")), "{refused}");
+    assert!(refused.contains("`Done:`, `Checked:` and `Not checked:`"), "{refused}");
+    assert!(
+        refused.contains(&format!("`kb comment {id} \"Done:")) && refused.contains(&format!("then `kb done {id}`"))
+    );
+    assert!(refused.contains(&format!("`kb ask {id} TEXT`")), "{refused}");
+    run_as(dir.path(), Author::Agent, &["comment", &id_text, "Done: it. Checked: tests."]).unwrap();
+    assert!(run_as(dir.path(), Author::Agent, &done).is_err());
+    assert_eq!(status(), Status::Doing);
+    // `--no-evidence` is the user's.
+    let flag = run_as(dir.path(), Author::Agent, &["done", &id_text, "--no-evidence"]).unwrap_err().to_string();
+    assert_eq!(flag, format!("--no-evidence is for the user: an agent comments what it did, then runs `kb done {id}`"));
+    assert_eq!(status(), Status::Doing);
+    run_as(dir.path(), Author::Agent, &["comment", &id_text, "Done: it. Checked: tests. Not checked: the app."])
+        .unwrap();
+    run_as(dir.path(), Author::Agent, &done).unwrap();
+    assert_eq!(status(), Status::Done);
+}
+
+#[test]
+fn a_person_keeps_the_warning_and_the_flag_and_other_moves_are_free_for_agents() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let id = brain.add(NewEntry { title: "Ship it".into(), start: true, ..NewEntry::default() }).unwrap();
+    let note = brain.add(NewEntry { title: "A note".into(), kind: Kind::Note, ..NewEntry::default() }).unwrap();
+    let status = |id: u32| Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap().entry(id).unwrap().status;
+    let id_text = id.to_string();
+    // Parking and starting again need no evidence, for an agent either.
+    run_as(dir.path(), Author::Agent, &["park", &id_text]).unwrap();
+    run_as(dir.path(), Author::Agent, &["start", &id_text]).unwrap();
+    // A person finishes with or without it (it only warns on stderr).
+    run_as(dir.path(), Author::Human, &["done", &id_text, "--no-evidence"]).unwrap();
+    assert_eq!(status(id), Status::Done);
+    run_as(dir.path(), Author::Agent, &["done", &id_text]).unwrap();
+    assert_eq!(status(id), Status::Done, "already done: nothing to ask for");
+    run_as(dir.path(), Author::Human, &["start", &id_text]).unwrap();
+    run_as(dir.path(), Author::Human, &["done", &id_text]).unwrap();
+    // An entry that isn't a task is no business of the check.
+    let said = run_as(dir.path(), Author::Agent, &["done", &note.to_string()]).err().map(|e| e.to_string());
+    assert!(said.as_deref().is_none_or(|e| !e.contains("can't be done yet")), "{said:?}");
+}

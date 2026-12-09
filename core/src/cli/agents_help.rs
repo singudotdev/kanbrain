@@ -16,7 +16,35 @@ struct Topic {
 }
 
 /// The topics, in the order they are listed.
-const TOPICS: [Topic; 10] = [
+const TOPICS: [Topic; 11] = [
+    Topic {
+        name: "workflow",
+        about: "the cycle in detail, what the hooks refuse, how to write comments",
+        text: "\
+The cycle: `add --start TITLE` (or `start ID`) before changing anything, `comment ID TEXT` as you go, then `Done:`,
+`Checked:` and `Not checked:` in one comment and `done ID`. `search WORDS` first, so you don't add what exists. Real
+work gets `--body -`: **Goal** (what and why, a line or two) and **Done when** (what the user will check). Tag it
+(`--tag`) like the board's other tasks (`kb help agents tags`). \"Todos\", a plan or what's pending, in any language, are
+tasks, one `add` each; your own to-do list isn't on the board, so keep it for steps within the task. Several of your
+tasks can run at once. A turn that changed the repository ends with that change on a task you started, commented, and
+`done` if finished.
+
+What the hooks do: a change to a file of the project, a `git` command that rewrites history, or a shell write (`sed -i`,
+`>`, `>>`, `tee`) is refused while no task started by this session (`add --start`, or `start ID`, which also takes
+one already in Doing that you continue) is in Doing; a line that starts one first (`kb start 7 && git commit`) is
+fine. `kb` commands are never refused. `kb done`, run by an agent, is refused until a comment since the task was
+started has `Done:`, `Checked:` and `Not checked:`; `--no-evidence` is the user's. Each prompt carries one line with
+your tasks in Doing.
+
+Stopping before a task is finished: `comment`, then `park ID`. Never park, finish or move a task you didn't start (the
+user's, another session's, one assigned to a person). `comment ID --as NAME TEXT` relays what a named person said.
+Anything you name in a comment or body that has a URL goes with its markdown link, `[title](URL)`, not the bare URL.
+An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart (`#1, #2 and web#3`),
+never joined by `/`: the board makes each a link.
+
+In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
+`--project NAME`, anywhere on a command, runs it on another repository of the project (or `central`).",
+    },
     Topic {
         name: "subagents",
         about: "splitting work between subagents",
@@ -25,8 +53,8 @@ Splitting work between subagents: give each part that changes the repository its
 yourself: `add --start` it before launching the subagent, then `comment` its result and `done` it. Subagents
 only do the work; lookups and research get no task. `kb` commands can run in parallel.
 
-A subagent reports only when it has finished: its branch pushed, the pull request open, the checks run, with their
-result. Until then it hasn't finished, and neither has the task: don't `done` it on a promise. Comment the result as
+A subagent reports only when it has finished: its work delivered as the project's own rules say, and what it
+checked, with the result. Until then it hasn't finished, and neither has the task: don't `done` it on a promise. Comment the result as
 `Done:` what changed, `Checked:` what ran and what it showed, `Not checked:` what's left, and only then `done`.",
     },
     Topic {
@@ -98,7 +126,7 @@ there or as a note, not only in the chat.
     },
     Topic {
         name: "waiting",
-        about: "waiting for the user's answer, a CI run or a release",
+        about: "waiting for the user's answer or for something outside the board",
         text: "\
 After `ask` or `propose`, unless the user said they're away: if your tool can run a command in the background and
 wake you when it exits, run `kb wait ID` (the task) that way and end your turn. It prints the answer, or that
@@ -106,12 +134,10 @@ there's none yet (then stop, don't wait again). Otherwise go on with other work 
 `context`, under Answered: `show ID`, then pick the task up. If the user answers in the chat instead, `start` the
 task (that ends the wait).
 
-Waiting on a CI run, a release or a pull request: `comment` what you wait for and `await ID URL` the page. The
+Waiting on something outside the board (a build, a release, a review): `comment` what you wait for and `await ID URL` the page. The
 next session's `context` reminds you to check it; once it's done, `done ID`. `await ID --clear` forgets it.
 
-A CI run that fails isn't always the change's fault (a runner shortage or a flaky job is common): read the board's
-notes tagged #ci (`context` lists them first while a task awaits) before treating the failure as real, and rerun
-the run when they say that failure is known.",
+How a failure there is handled is the project's own rule: read the board's notes and the project's agent file.",
     },
     Topic {
         name: "dependencies",

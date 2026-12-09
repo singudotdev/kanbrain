@@ -36,10 +36,10 @@ kb init        # creates .brain/ and tells the project's agents about it
    | hook | runs | does |
    | --- | --- | --- |
    | `SessionStart` | `kb context` | when a session starts or resumes, after `/clear` and after compaction, the agent gets the brain's state without spending a tool call, and keeps it deep into a long session |
-   | `UserPromptSubmit` | `kb hook prompt` | while the project isn't described (or, with several repositories, this one's role isn't), every prompt arrives with the request to write it before anything else |
+   | `UserPromptSubmit` | `kb hook prompt` | every prompt arrives with one line: the session's tasks in Doing (three at most), or that there is none and `kb add --start TITLE` comes before changing anything, and the next command (`comment`, then `done`); while the project isn't described (or, with several repositories, this one's role isn't), also the request to write it before anything else. Silent where there is no brain, and said once per prompt when the project's hooks and the [user's](#kanbrain-for-every-repository) both run ([plain stdout is added as context](https://code.claude.com/docs/en/hooks#userpromptsubmit)) |
    | `Stop` | `kb hook stop` | an agent ending its turn with it still missing is reminded to write it, once a turn (a reminder, not a block: the turn ends all the same). A task an agent started and hasn't commented on since (a comment of yours doesn't count: it doesn't say where the agent stands) holds the turn once instead: `decision: "block"` with the exact `kb comment ID "..."` to run, and `stop_hook_active` ends the loop ([Claude Code: hooks](https://code.claude.com/docs/en/hooks)). Nothing is read from git, so a repository change with no task is caught by `PreToolUse`, not here |
-   | `PreToolUse` (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, and what is in `projects/` (cards, users lists) and `reports/`, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. An agent about to change any other file of the project with no task in doing (any task: a subagent's work is the parent's) is denied, every time, with the command that ends it (`kb add --start TITLE` or `kb start ID`); files outside the project, an unregistered copy and outside a project are left alone. A shell command's writes aren't seen, except as `tool` sees `git commit|push|merge|rebase|cherry-pick|am|revert` |
-   | `PreToolUse` (every tool) | `kb hook tool` | with each step (next to a tool's result) of an agent working on a task you commented on since its last comment there (from the app's **Save and tell**, or any comment), it's told to `kb show` the task and `kb comment` what it'll do about it, until it does. Context, never a block, except for a Bash command only you run (`kb user delete|rename`, `kb profile NAME`, `kb deinit`, `kb project rename|move|remove`), which it denies, telling the agent to ask you to run it at a terminal, and a Bash `git commit|push|merge|rebase|cherry-pick|am|revert` with no task in doing, which it denies with `kb add --start TITLE` (every other command, `kb` ones always, goes through, so an agent can always recover); a few milliseconds, as it only reads the brain. A hook of these you take out comes back with the next session (`kb context` brings them up to date): `kb deinit` takes them all out |
+   | `PreToolUse` (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) | `kb hook edit` | an agent about to write a brain's file (anything in a project's `.brain/`; in the central brain, its entries, `tags.md`, `projects.md`, `last-id`, `format`, and what is in `projects/` (cards, users lists) and `reports/`, not a notes vault's other notes nor a repository kept there) is refused and told to make the change with `kb`, which takes the brain's lock, numbers new entries and keeps the format; or, if no command makes it, to tell you what to change: a merge conflict in a committed `.brain/` is yours to resolve. An agent about to change any other file of the project with no task of **its session** in doing (see [Tasks belong to a session](#tasks-belong-to-a-session)) is denied, every time, with the command that ends it (`kb add --start TITLE` or `kb start ID`); files outside the project, an unregistered copy and outside a project are left alone. A shell command's writes are `tool`'s |
+   | `PreToolUse` (every tool) | `kb hook tool` | with each step (next to a tool's result) of an agent working on a task you commented on since its last comment there (from the app's **Save and tell**, or any comment), it's told to `kb show` the task and `kb comment` what it'll do about it, until it does. Context, never a block, except for a Bash command only you run (`kb user delete|rename`, `kb profile NAME`, `kb deinit`, `kb project rename|move|remove`), which it denies, telling the agent to ask you to run it at a terminal, `kb done --no-evidence` and `kb init --user`, which are yours too, and a Bash `git commit|push|merge|rebase|cherry-pick|am|revert`, or a write to a file of the project (`sed -i`, `>`, `>>`, `tee`: not `/dev/null`, not `2>&1`, nothing outside the project, `target/`, `node_modules/` or `.git/`), with no task of the session in doing, which it denies with `kb add --start TITLE` (every other command, `kb` ones always, goes through, so an agent can always recover; a line that starts the task before the change, `kb start 7 && git commit`, is allowed, as the hook reads the line in order); it also records which tasks the session starts; a few milliseconds, as it only reads the brain. A hook of these you take out comes back with the next session (`kb context` brings them up to date): `kb deinit` takes them all out |
 
    **Codex** gets the same hooks in `.codex/hooks.json` ([Codex: hooks](https://developers.openai.com/codex/hooks)),
    written only where the repository has a `.codex/` folder or `kb init --agent codex` asks for them, so repositories
@@ -88,58 +88,43 @@ kb init        # creates .brain/ and tells the project's agents about it
 
 `kb deinit` undoes all three, except that `.brain/` is kept: see [Command line](cli.md#kb-deinit).
 
-The section reads:
+The section is the cycle and the limits, about 20 lines read in every session; what it leaves out (how to write a
+task, how comments and links are written, the hooks' rules, copies of a brain, `--project`) is `kb help agents
+workflow`, and the rarer rules are the other topics. It reads:
 
 ```markdown
 ## Project memory: kanbrain
 
 Tasks, to-dos, decisions and notes live in `.brain/`, managed only with `kb`, kanbrain's CLI; never edit its files by
-hand. The user follows the board live: keep it showing what you're doing as you go, not at the end.
+hand. The user follows the board live, and hooks refuse changes made with no task of yours in Doing.
+Start of session: `kb context`, unless its output is already above (a session hook adds it).
 
-- Start of session: `kb context`, unless its output is already above (a session hook adds it).
-- Work that changes the repository, or that the user should see, gets a task (questions and lookups don't): `search
-  WORDS` for it or `add --start TITLE`. Real work gets `--body -`: **Goal** (what and why) and **Done when** (what the
-  user will check); `--tag` like the board's other tasks (`kb help agents tags`). "Todos", a plan or what's pending,
-  in any language, are tasks, one `add` each; your built-in to-do list isn't on the board, so keep it for steps within
-  the task.
-- While working: `comment ID TEXT` when a step is done, a cause found, and before you stop (what changed, what's
-  next). Stopping before it's finished: `comment`, then `park ID`. Several of your tasks can run at once.
-- Finishing: comment `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's link, the
-  output), `Not checked:` what's left; then `done ID`, never `--no-evidence`. What you couldn't check isn't done:
-  `ask ID TEXT` the user to check it, saying how. A turn that changed the repository ends with it on a task you
-  started, commented, and `done` if finished. Work through a pull request is finished when every check passed and
-  it's merged; until then it stays in Doing with `await ID URL` naming the PR.
-- Subagents only do the work and report once it's finished (pushed, PR open, checks run); you run the board:
-  `add --start` each part before launching it, then `comment` its result and `done` it.
-- Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
-  commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said. Never
-  `kb user delete|rename` or `kb profile NAME`: the user's own. `kb deinit` and `kb project rename|move|remove` only
-  when asked.
-- A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
-  `[PR #39](URL)`, not the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another repository of the
-  project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
-- Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT` parks the task with the
-  question; don't guess. A choice you shouldn't make alone (architecture, a dependency, storage, a public
-  interface): `propose ID --body - TITLE`; a proposed decision isn't in force until the user accepts it. Then, if
-  your tool can run a command in the background and wake you when it exits, `kb wait ID` that way
-  (`kb help agents waiting`).
-- In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
-- `kb help agents` lists the rarer rules (subagents, notes, decisions, tags, documentation, project, waiting,
-  dependencies, archive, people); `context` points to the one that applies. `--project NAME`, anywhere on a command,
-  runs it on another repository of the project (or `central`).
+Every piece of work that changes the repository, or that the user should see (questions and lookups need no task):
+1. `add --start TITLE` (or `start ID`) before changing anything; "todos" or a plan are tasks, one `add` each. Your
+   built-in to-do list isn't on the board: keep it for steps within the task.
+2. `comment ID TEXT` when a step is done, a cause found, and before you stop; stopping early: `comment`, `park ID`.
+3. `comment ID` with `Done:` what changed, `Checked:` what you ran and its result, `Not checked:` what's left; then
+   `done ID`. What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying how.
+
+Limits:
+- Never park, finish or move a task you didn't start (the user's, another session's, or assigned to a person:
+  commenting is fine); `assign` only when asked. Never `kb user delete|rename`, `kb profile NAME`, `kb init --user`,
+  `kb deinit`, `kb project rename|move|remove` or `done --no-evidence`: the user's own.
+- A choice you shouldn't make alone (architecture, a dependency, storage, a public interface): `propose ID --body -
+  TITLE`. Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT`; don't guess.
+- Subagents only do the work and report once it's finished; you run the board and hold the task.
+
+`kb help agents` has the rest (workflow, subagents, notes, decisions, tags, documentation, project, waiting,
+dependencies, archive, people); `context` points to the one that applies.
 ```
 
 Each agent gets the text its tool can follow: that of `CLAUDE.md` is the one above, which mentions Claude Code's
-built-in to-do list and running a command in the background to be woken when it exits; the one in `AGENTS.md`, which
-Codex reads, is the same except for these two places, which name nothing only Claude Code has:
+built-in to-do list; the one in `AGENTS.md`, which Codex reads, is the same except for that place, which names nothing
+only Claude Code has:
 
 ```markdown
-a to-do list of your own isn't on the board, so keep it for steps within
-  the task.
-```
-
-```markdown
-Then stop: the answer comes first in `context` (`kb help agents waiting`).
+A to-do
+   list of your own isn't on the board: keep it for steps within the task.
 ```
 
 The first replaces "your built-in to-do list isn't on the board, so keep it for steps within the task." and the second
@@ -169,6 +154,42 @@ to the pages. It isn't kanbrain's, so it isn't in every repository's section. `k
   from. With no official documentation for it, say so.
 ```
 
+### Tasks belong to a session
+
+The hooks' input carries the agent's `session_id` ([Claude Code: hooks](https://code.claude.com/docs/en/hooks), common
+input fields; [Codex: hooks](https://learn.chatgpt.com/docs/hooks) says a subagent's hooks report the parent's
+`session_id`, and Claude Code's `SubagentStop` says its `transcript_path` is the main session's, so a subagent works
+on the parent's task). `kb hook tool` sees the Bash command `kb start ID` or `kb add --start TITLE` before it runs
+and records, in the state folder (`$KANBRAIN_STATE_DIR`, else `$XDG_STATE_HOME/kanbrain-app/sessions/`) and never in
+the brain, that the session started it; a task started with `add --start` is matched afterwards with the task an agent
+started in Doing at or after that moment. The refusals ask for a task in Doing that **this session** started, not
+yours, not another session's: `kb start ID` on a task already in Doing takes it for the session. With no session id
+in the input, or no state folder, any task in Doing counts, as before. The records are deleted after 30 days.
+
+### What the hooks enforce, and what they can't
+
+Enforced: a file of the project written with the agent's file tools, a history-changing `git` command and a
+shell write (`sed -i`, `>`, `>>`, `tee`) with no task of the session in Doing; `kb done` by an agent without a comment
+that has `Done:`, `Checked:` and `Not checked:` (`kb` itself refuses it, whenever it detects an agent: `KANBRAIN_AUTHOR`
+or the variables agents set), and `--no-evidence` by an agent; the commands only you run. Not enforced: what a shell
+does beyond those lines (a script that writes files, `cp`, `mv`, `python -c`, a variable or substitution in a path),
+and an agent that runs `kb` outside its hooks; hooks only run where they are installed (and, for Codex, trusted).
+
+### kanbrain for every repository
+
+`kb init --user` is opt-in, for you to run (agents are refused it) and never part of `kb update` or `kb init --all`.
+It writes, in Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`: [settings](https://code.claude.com/docs/en/settings))
+and in Codex's if it has one (`~/.codex`, or `$CODEX_HOME`: [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md)):
+
+- a block of three lines between `<!-- kanbrain-user:start -->` and `<!-- kanbrain-user:end -->` in `CLAUDE.md` (Codex:
+  `AGENTS.md`): where the repository has a `.brain/`, run `kb context` and follow its section; elsewhere, ignore kanbrain;
+- the workflow hooks (`UserPromptSubmit`, `Stop`, and the two `PreToolUse`) in `settings.json` (Codex: `hooks.json`,
+  [Codex: hooks](https://learn.chatgpt.com/docs/hooks)), without `SessionStart`: they print and refuse nothing in a
+  folder with no brain, and where the project has its own hooks too, both run and the prompt's line is said once.
+
+Run again it changes nothing, and everything else in those files stays. `kb deinit --user` takes out exactly what it
+wrote.
+
 ### What goes where
 
 Each thing an agent should know lives in one place, the one it already reads, so nothing is paid for twice in a
@@ -192,7 +213,7 @@ hand the choice to you and leave it visible on the board:
 - `kb ask ID TEXT` adds the question to the task as a comment marked as one, and parks the task. Until a person
   comments on it, the board shows it as **Waiting for you** with the question, `kb status` counts it
   (`· 1 waiting`), and `context` marks it `· waiting for an answer`, so another session doesn't pick it up. Work
-  the agent couldn't check comes to you the same way: no task is done without its evidence (tests run, a CI run, the
+  the agent couldn't check comes to you the same way: no task is done without its evidence (what ran and its
   output), so it asks you to check what's left, and how.
 - `kb propose ID --body - TITLE` creates a **proposed** decision linked to the task, with Context / Options /
   Recommendation, and asks about it on the task. You **accept** it, or **reject** it saying why, from its details
@@ -222,7 +243,7 @@ a verdict on the decision it names (`#ID`), whoever gives it; the app always wri
 An agent that splits its work between subagents (Claude Code's, for one) gives each part that changes the repository
 its own task and runs the board itself: it starts the task before launching the subagent, then comments the result
 and finishes it. Subagents only do the work, so they need to know nothing about kanbrain. Doing isn't limited, so
-the board shows every part running at once, in green; your own task, if one runs, stays in cyan, and
+the board shows every part running at once, in green (purple, like the person's `@name` chip, when the task is assigned to a person, who owns it); your own task, if one runs, stays in cyan, and
 the agent never parks, finishes or moves it. Its `kb` commands can run at the same time: each takes the brain's
 write lock, as the kanban app does while it acts, so none overwrites another's change.
 

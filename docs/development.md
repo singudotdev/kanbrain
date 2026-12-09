@@ -223,6 +223,7 @@ e2e/install.sh       install.sh end to end, from a local copy of a release (CI; 
 e2e/upgrade.sh       brains written by every released kb, opened by this build (CI)
 e2e/update.sh        every released kb update installing this build (CI)
 e2e/smoke-app.sh     the release app starts, stays up and idles; a screenshot (CI; smoke-app.ps1 for Windows)
+e2e/hooks.sh         the workflow hooks fed the JSON of typical agent turns in a scratch repository with its own HOME and `KANBRAIN_*` folders, each answer checked; `e2e/hooks.sh live` also runs `claude -p` there and prints the board (CI runs the first; the live one is by hand, with your own login)
 e2e/agent.sh         a real agent working with kanbrain, scenario by scenario (run by hand)
 e2e/lib.sh           what the shell scripts share, sourced by them: `fail`, the agent variables `kb` reads, cleared to run it as a person
 docs/decisions/      why things are as they are, one decision a file (NNNN-title.md)

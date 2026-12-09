@@ -69,9 +69,7 @@ fn the_docs_show_the_section_as_written() {
 #[test]
 fn the_docs_show_what_the_codex_text_says_instead() {
     let docs = include_str!("../../../docs/agents.md").replace("\r\n", "\n");
-    for instead in [CODEX_TODO, CODEX_WAIT] {
-        assert!(docs.contains(&format!("```markdown\n{instead}\n```")), "docs/agents.md quotes {instead}");
-    }
+    assert!(docs.contains(&format!("```markdown\n{CODEX_TODO}\n```")), "docs/agents.md quotes {CODEX_TODO}");
 }
 
 #[test]
@@ -102,44 +100,56 @@ fn the_notes_topic_says_when_to_write_one_and_the_section_leaves_it_to_it() {
 }
 
 #[test]
-fn the_section_keeps_what_applies_every_turn() {
+fn the_section_keeps_the_cycle_and_the_limits() {
     let section = words(SECTION);
     for needle in [
         "`kb context`",
-        "`add --start TITLE`",
+        "`add --start TITLE` (or `start ID`) before changing anything",
         "`comment ID TEXT`",
+        "`Done:` what changed, `Checked:` what you ran and its result, `Not checked:` what's left",
         "`done ID`",
         "`park ID`",
         "`ask ID TEXT`",
         "`propose ID --body - TITLE`",
-        "`kb wait ID`",
-        "`await ID URL`",
-        "[PR #39](URL)",
-        "never joined by `/`",
         "Never park, finish or move a task you didn't start",
         "`assign` only when asked",
-        "`comment ID --as NAME TEXT`",
-        "Never `kb user delete|rename` or `kb profile NAME`",
+        "Never `kb user delete|rename`, `kb profile NAME`, `kb init --user`, `kb deinit`, `kb project rename|move|remove` or `done --no-evidence`",
         "never edit its files by hand",
-        "`kb` refuses to write",
-        "`kb help agents` lists the rarer rules",
-        "`kb help agents tags`",
-        "finished when every check passed and it's merged",
-        "a proposed decision isn't in force until the user accepts it",
-        "--no-evidence",
-        "`kb deinit` and `kb project rename|move|remove` only when asked",
-        "`--project NAME`",
+        "hooks refuse changes made with no task of yours in Doing",
+        "Subagents only do the work and report once it's finished; you run the board",
+        "`kb help agents` has the rest",
     ] {
         assert!(section.contains(needle), "the section says {needle}");
     }
-    assert!(SECTION.lines().count() <= 37 && SECTION.len() < 3400, "short: it's read in every session");
+    for topic in super::super::agents_help::names() {
+        assert!(section.contains(topic), "the section lists the topic {topic}");
+    }
+    // What it no longer says is in `kb help agents workflow`, so nothing is lost.
+    let workflow = words(super::super::agents_help::text_of("workflow"));
+    for moved in [
+        "**Goal** (what and why, a line or two) and **Done when**",
+        "`--tag`",
+        "`comment ID --as NAME TEXT`",
+        "never joined by `/`",
+        "`[title](URL)`",
+        "`kb` refuses to write",
+        "`--project NAME`",
+        "`--no-evidence` is the user's",
+        "`kb start 7 && git commit`",
+    ] {
+        assert!(workflow.contains(moved), "the workflow topic says {moved}");
+    }
+    assert!(SECTION.lines().count() <= 24 && SECTION.len() < 2000, "short: it's read in every session");
     assert!(!section.contains("official documentation"), "that one is the user's to turn on");
 }
 
 #[test]
 fn the_docs_links_bullet_is_in_the_section_only_where_the_brain_turns_it_on() {
     assert_eq!(section_text(Agent::Claude, false), SECTION);
-    assert_eq!(section_text(Agent::Claude, true), format!("{SECTION}\n{DOCS_LINKS_BULLET}"));
+    let with = section_text(Agent::Claude, true);
+    assert_eq!(with.lines().count(), SECTION.lines().count() + DOCS_LINKS_BULLET.lines().count() + 1);
+    assert!(with.contains(&format!("{DOCS_LINKS_BULLET}\n\n{POINTER}")), "ends the limits, before the pointer");
+    assert!(!with.ends_with(DOCS_LINKS_BULLET));
     assert!(with_section("", Agent::Claude, true).contains("official documentation"));
     assert!(!with_section("", Agent::Claude, false).contains("official documentation"));
     // The same bullet is the `documentation` topic's rule.
@@ -159,7 +169,7 @@ fn init_follows_the_brains_docs_links_setting_and_init_all_refreshes_it() {
     settings.docs_links = true;
     store.save_settings(&settings).unwrap();
     let done = init_all(central.path()).unwrap();
-    assert!(read().ends_with(&format!("{DOCS_LINKS_BULLET}\n{END}\n")), "{}", read());
+    assert!(read().contains(DOCS_LINKS_BULLET) && read().ends_with(&format!("{END}\n")), "{}", read());
     assert!(done.iter().any(|l| l.contains("updated CLAUDE.md")), "{done:?}");
 
     settings.docs_links = false;
@@ -911,31 +921,37 @@ fn each_agent_file_gets_the_text_of_its_agent() {
 fn the_codex_text_is_the_claude_one_without_what_only_claude_code_has() {
     let (claude, codex) = (words(&section_text(Agent::Claude, false)), words(&section_text(Agent::Codex, false)));
     assert_ne!(claude, codex);
-    // Claude Code's own to-do list, and a command run in the background that wakes the agent when it exits.
-    for only_claude in ["built-in", "in the background", "wake you", "`kb wait ID`"] {
-        assert!(claude.contains(only_claude), "Claude Code's text says {only_claude}");
-        assert!(!codex.contains(only_claude), "Codex's doesn't say {only_claude}");
-    }
-    assert!(codex.contains("a to-do list of your own isn't on the board"), "{codex}");
-    assert!(codex.contains("Then stop: the answer comes first in `context` (`kb help agents waiting`)."), "{codex}");
+    // Claude Code's own to-do list.
+    assert!(claude.contains("built-in"), "Claude Code's text says built-in");
+    assert!(!codex.contains("built-in"), "Codex's doesn't");
+    assert!(codex.contains("A to-do list of your own isn't on the board"), "{codex}");
     // The rest is the same, word for word: what differs is the two replacements.
-    let same = |text: &str| {
-        let text = text.replace(&words(CLAUDE_TODO), "").replace(&words(CODEX_TODO), "");
-        text.replace(&words(CLAUDE_WAIT), "").replace(&words(CODEX_WAIT), "")
-    };
+    let same = |text: &str| text.replace(&words(CLAUDE_TODO), "").replace(&words(CODEX_TODO), "");
     assert_eq!(same(&claude), same(&codex));
     // Both keep the size, and the docs-links bullet goes on either.
-    assert!(section_text(Agent::Codex, false).len() < 3400 && codex.len() <= claude.len());
-    assert!(section_text(Agent::Codex, true).ends_with(DOCS_LINKS_BULLET));
+    assert!(section_text(Agent::Codex, false).len() < 2000 && codex.len() <= claude.len());
+    assert!(section_text(Agent::Codex, true).contains(DOCS_LINKS_BULLET));
+}
+
+#[test]
+fn the_section_names_no_development_workflow() {
+    // kanbrain is generic: pull requests, CI and merging are a project's own rules, in its own agent file.
+    for text in [section_text(Agent::Claude, false), section_text(Agent::Codex, false)] {
+        let lower = text.to_lowercase();
+        assert!(!lower.contains("pull request"), "{text}");
+        for word in lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+            assert!(!["pr", "ci", "merged", "checks"].contains(&word), "{word}: {text}");
+        }
+    }
 }
 
 #[test]
 fn the_section_has_the_subagent_and_comment_template_lines() {
     let section = words(SECTION);
     for needle in [
-        "Subagents only do the work and report once it's finished (pushed, PR open, checks run)",
+        "Subagents only do the work and report once it's finished",
         "you run the board",
-        "comment `Done:` what changed, `Checked:` the tests or checks run and their result",
+        "`Done:` what changed, `Checked:` what you ran and its result",
         "`Not checked:` what's left",
     ] {
         assert!(section.contains(needle), "the section says {needle}");

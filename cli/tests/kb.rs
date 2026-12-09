@@ -10,6 +10,12 @@ use std::process::{Command, Output, Stdio};
 fn kb_command(dir: &Path, central: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_kb"));
     command.current_dir(dir).env("KANBRAIN_DIR", central);
+    // A person at a terminal, whatever runs the tests (an agent's variables would make `done` ask for evidence): a
+    // test that wants an agent says so with `KANBRAIN_AUTHOR`.
+    for name in ["AGENT", "AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID", "GEMINI_CLI"] {
+        command.env_remove(name);
+    }
+    command.env_remove("KANBRAIN_AUTHOR");
     fallback_inside(&mut command, central);
     command
 }
@@ -578,7 +584,9 @@ fn the_hooks_hold_an_agent_to_describing_the_project() {
     let asked = ok(&kb(repo.path(), central.path(), &["hook", "prompt"], &input));
     assert!(asked.contains("isn't described yet"), "{asked}");
     ok(&kb(repo.path(), central.path(), &["project", "describe", "-"], "A demo app."));
-    assert_eq!(ok(&kb(repo.path(), central.path(), &["hook", "prompt"], &input)), "", "silent once described");
+    // Once described, only the line every prompt carries about the board is left.
+    let said = ok(&kb(repo.path(), central.path(), &["hook", "prompt"], &input));
+    assert!(said.starts_with("kanbrain: no task in Doing") && !said.contains("described"), "{said}");
 }
 
 #[test]
@@ -1065,4 +1073,34 @@ fn kb_user_lists_and_adds_for_agents_and_refuses_delete_and_rename_without_a_ter
     assert!(!run(&["user", "wipe"]).status.success());
     let seeded = ok(&run(&["init", "--all"]));
     assert!(!seeded.contains("listed its users"), "the list was made already: {seeded}");
+}
+
+#[test]
+fn init_user_and_deinit_user_write_and_take_out_the_agents_user_level_files() {
+    let (central, repo, home) = (tempdir(), tempdir(), tempdir());
+    let (claude, codex) = (home.path().join("claude"), home.path().join("codex"));
+    std::fs::create_dir_all(&codex).unwrap();
+    let run = |args: &[&str]| {
+        let mut command = kb_command(repo.path(), central.path());
+        command.env("CLAUDE_CONFIG_DIR", &claude).env("CODEX_HOME", &codex).args(args);
+        command.stdout(Stdio::piped()).stderr(Stdio::piped()).output().unwrap()
+    };
+    let said = ok(&run(&["init", "--user"]));
+    assert!(said.contains("wrote kanbrain's block in") && said.contains("added kanbrain's hooks to"), "{said}");
+    let block = std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap();
+    assert!(block.contains("<!-- kanbrain-user:start -->") && block.contains("run `kb context`"), "{block}");
+    assert!(std::fs::read_to_string(claude.join("settings.json")).unwrap().contains("kb hook tool"));
+    assert!(std::fs::read_to_string(codex.join("hooks.json")).unwrap().contains("kb hook tool --codex"));
+    assert!(codex.join("AGENTS.md").is_file());
+    // Nothing is written in the project, and again changes nothing.
+    assert!(!repo.path().join(".brain").exists() && !repo.path().join("CLAUDE.md").exists());
+    assert!(ok(&run(&["init", "--user"])).contains("already has kanbrain's block"));
+    // Not for one project.
+    let refused = run(&["init", "--user", "--project", "demo"]);
+    assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("leave out --project"));
+    let said = ok(&run(&["deinit", "--user"]));
+    assert!(said.contains("removed"), "{said}");
+    assert!(!claude.join("CLAUDE.md").exists() && !claude.join("settings.json").exists());
+    assert!(!codex.join("AGENTS.md").exists() && !codex.join("hooks.json").exists());
+    assert!(ok(&run(&["deinit", "--user"])).contains("nothing to remove"));
 }
