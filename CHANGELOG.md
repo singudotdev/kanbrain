@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.19] - 2026-12-09
+
 ### Added
 
 - Tasks belong to a session: the hooks' `session_id` and the Bash `kb start ID` / `kb add --start` they see are kept in
@@ -37,14 +39,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `comment`, `Done:`/`Checked:`/`Not checked:` then `done`; never touch another's task, the user-only commands, `propose`
   and `ask`; and one pointer to `kb help agents`. What it no longer says (how to write a task, links, copies of a brain,
   `--project`, `await`, the background wait) is in `kb help agents workflow` and `waiting`. The docs-links bullet, where
-  the brain turns it on, ends the limits.
+  the brain turns it on, ends the limits. It is generic: it no longer names pull requests, CI, checks or merging, which
+  are each project's own rules to put in its agent file outside the section.
 - A Bash command that starts a task before the change in the same line (`kb start 178 && git merge main`) is no longer
   denied as a whole: the hook reads the line in order. The commands only a person runs are found by the same reader, so
   a here-document that names them is no longer taken for one.
 
-- The section `kb init` writes is generic (3169 bytes, 35 lines, from 3312 and 36): it no longer names pull requests, CI, checks or
-  merging, which are each project's own rules to put in its agent file outside the section. Waiting on something
-  outside the board stays as `await ID URL`.
 - `kb context` and `kb help agents` no longer assume pull requests or CI: the section is "waiting for the user or
   something outside the board", and the notes tagged `ci` are no longer listed first while a task awaits.
 
@@ -1194,7 +1194,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...HEAD
+[0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...v0.9.17
 [0.9.16]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...v0.9.16
