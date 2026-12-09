@@ -104,20 +104,19 @@ hand. The user follows the board live: keep it showing what you're doing as you 
   the task.
 - While working: `comment ID TEXT` when a step is done, a cause found, and before you stop (what changed, what's
   next). Stopping before it's finished: `comment`, then `park ID`. Several of your tasks can run at once.
-- Finishing: comment `Done:` what changed, `Checked:` the tests or checks run and their result (a CI run's link, the
-  output), `Not checked:` what's left; then `done ID`, never `--no-evidence`. What you couldn't check isn't done:
-  `ask ID TEXT` the user to check it, saying how. A turn that changed the repository ends with it on a task you
-  started, commented, and `done` if finished. Work through a pull request is finished when every check passed and
-  it's merged; until then it stays in Doing with `await ID URL` naming the PR.
-- Subagents only do the work and report once it's finished (pushed, PR open, checks run); you run the board:
-  `add --start` each part before launching it, then `comment` its result and `done` it.
+- Finishing: comment `Done:` what changed, `Checked:` what you ran and its result, `Not checked:` what's left; then
+  `done ID`, never `--no-evidence`. What you couldn't check isn't done: `ask ID TEXT` the user to check it, saying how.
+  A turn that changed the repository ends with it on a task you started, commented, and `done` if finished. Waiting on
+  something outside the board: `await ID URL`; the task stays in Doing until it's over.
+- Subagents only do the work and report once it's finished; you run the board: `add --start` each part before launching
+  it, then `comment` its result and `done` it.
 - Never park, finish or move a task you didn't start (the user's, another session's, or one assigned to a person:
   commenting is fine). `assign` only when asked; `comment ID --as NAME TEXT` relays what a named person said. Never
   `kb user delete|rename` or `kb profile NAME`: the user's own. `kb deinit` and `kb project rename|move|remove` only
   when asked.
-- A pull request, issue, CI run, commit or page named in a comment or body goes with its markdown link,
-  `[PR #39](URL)`, not the bare URL. An entry is named plainly, `#12`, or `REPO#12` in another repository of the
-  project, several apart (`#1, #2 and web#3`), never joined by `/`: the board makes each a link.
+- Anything you name in a comment or body that has a URL goes with its markdown link, `[title](URL)`, not the bare URL.
+  An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart (`#1, #2 and
+  web#3`), never joined by `/`: the board makes each a link.
 - Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT` parks the task with the
   question; don't guess. A choice you shouldn't make alone (architecture, a dependency, storage, a public
   interface): `propose ID --body - TITLE`; a proposed decision isn't in force until the user accepts it. Then, if
@@ -192,7 +191,7 @@ hand the choice to you and leave it visible on the board:
 - `kb ask ID TEXT` adds the question to the task as a comment marked as one, and parks the task. Until a person
   comments on it, the board shows it as **Waiting for you** with the question, `kb status` counts it
   (`· 1 waiting`), and `context` marks it `· waiting for an answer`, so another session doesn't pick it up. Work
-  the agent couldn't check comes to you the same way: no task is done without its evidence (tests run, a CI run, the
+  the agent couldn't check comes to you the same way: no task is done without its evidence (what ran and its
   output), so it asks you to check what's left, and how.
 - `kb propose ID --body - TITLE` creates a **proposed** decision linked to the task, with Context / Options /
   Recommendation, and asks about it on the task. You **accept** it, or **reject** it saying why, from its details

@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The section `kb init` writes is generic (3169 bytes, 35 lines, from 3312 and 36): it no longer names pull requests, CI, checks or
+  merging, which are each project's own rules to put in its agent file outside the section. Waiting on something
+  outside the board stays as `await ID URL`.
+- `kb context` and `kb help agents` no longer assume pull requests or CI: the section is "waiting for the user or
+  something outside the board", and the notes tagged `ci` are no longer listed first while a task awaits.
+
 ## [0.9.18] - 2026-12-09
 
 ### Changed

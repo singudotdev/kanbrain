@@ -25,8 +25,8 @@ Splitting work between subagents: give each part that changes the repository its
 yourself: `add --start` it before launching the subagent, then `comment` its result and `done` it. Subagents
 only do the work; lookups and research get no task. `kb` commands can run in parallel.
 
-A subagent reports only when it has finished: its branch pushed, the pull request open, the checks run, with their
-result. Until then it hasn't finished, and neither has the task: don't `done` it on a promise. Comment the result as
+A subagent reports only when it has finished: its work delivered as the project's own rules say, and what it
+checked, with the result. Until then it hasn't finished, and neither has the task: don't `done` it on a promise. Comment the result as
 `Done:` what changed, `Checked:` what ran and what it showed, `Not checked:` what's left, and only then `done`.",
     },
     Topic {
@@ -98,7 +98,7 @@ there or as a note, not only in the chat.
     },
     Topic {
         name: "waiting",
-        about: "waiting for the user's answer, a CI run or a release",
+        about: "waiting for the user's answer or for something outside the board",
         text: "\
 After `ask` or `propose`, unless the user said they're away: if your tool can run a command in the background and
 wake you when it exits, run `kb wait ID` (the task) that way and end your turn. It prints the answer, or that
@@ -106,12 +106,10 @@ there's none yet (then stop, don't wait again). Otherwise go on with other work 
 `context`, under Answered: `show ID`, then pick the task up. If the user answers in the chat instead, `start` the
 task (that ends the wait).
 
-Waiting on a CI run, a release or a pull request: `comment` what you wait for and `await ID URL` the page. The
+Waiting on something outside the board (a build, a release, a review): `comment` what you wait for and `await ID URL` the page. The
 next session's `context` reminds you to check it; once it's done, `done ID`. `await ID --clear` forgets it.
 
-A CI run that fails isn't always the change's fault (a runner shortage or a flaky job is common): read the board's
-notes tagged #ci (`context` lists them first while a task awaits) before treating the failure as real, and rerun
-the run when they say that failure is known.",
+How a failure there is handled is the project's own rule: read the board's notes and the project's agent file.",
     },
     Topic {
         name: "dependencies",
