@@ -67,11 +67,7 @@ pub fn commands(line: &str) -> Vec<Command> {
                 out.push(std::mem::take(&mut cur));
                 i += 1;
             }
-            '#' => {
-                while i < chars.len() && chars[i] != '\n' {
-                    i += 1;
-                }
-            }
+            '#' => i += chars[i..].iter().take_while(|&&c| c != '\n').count(),
             '<' | '>' | '&' => redirect(&chars, &mut i, &mut cur, &mut heredocs),
             _ => {
                 let word = read_word(&chars, &mut i);
