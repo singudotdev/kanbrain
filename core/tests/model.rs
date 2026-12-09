@@ -476,3 +476,34 @@ fn a_task_in_doing_goes_quiet_after_four_hours_with_no_comment_or_move() {
     task.kind = Kind::Note;
     assert_eq!(task.quiet_for(t0 + hour * 7), None, "only tasks");
 }
+
+#[test]
+fn a_task_lacks_its_done_comment_until_one_since_the_start_has_all_three_marks() {
+    let t0 = parse_ts("2026-09-24 09:00").unwrap();
+    let hour = SignedDuration::from_hours(1);
+    let said = |at: Timestamp, body: &str| Comment { body: body.into(), ..comment_at(at) };
+    let mut task = Task::new(1, "x".into(), t0);
+    task.set_status(Status::Doing, t0 + hour, Author::Agent);
+    assert!(task.lacks_done_comment(), "no comment at all");
+    task.comments.push(said(t0 + hour, "Done: a. Checked: b."));
+    assert!(task.lacks_done_comment(), "not checked is missing");
+    task.comments.push(said(t0 + hour, "Done: a. Not checked: c."));
+    assert!(task.lacks_done_comment(), "checked is missing");
+    task.comments.push(said(t0 + hour, "Checked: b. Not checked: c."));
+    assert!(task.lacks_done_comment(), "done is missing");
+    task.comments.push(said(t0 + hour, "done: a. checked: b. not checked: c."));
+    assert!(task.lacks_done_comment(), "the marks are written as they are, in capitals");
+    task.comments.push(said(t0, "Done: a. Checked: b. Not checked: c."));
+    assert!(task.lacks_done_comment(), "from before it was started");
+    task.comments.push(said(t0 + hour, "Done: a.\nChecked: b.\nNot checked: c."));
+    assert!(!task.lacks_done_comment(), "all three, in the second of the start");
+    // The last start counts.
+    task.set_status(Status::Parked, t0 + hour * 2, Author::Agent);
+    task.set_status(Status::Doing, t0 + hour * 3, Author::Agent);
+    assert!(task.lacks_done_comment());
+    task.set_status(Status::Done, t0 + hour * 4, Author::Agent);
+    assert!(!task.lacks_done_comment(), "a done task lacks nothing");
+    let mut note = Task::new(3, "x".into(), t0);
+    note.kind = Kind::Note;
+    assert!(!note.lacks_done_comment(), "only tasks");
+}

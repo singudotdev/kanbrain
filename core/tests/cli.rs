@@ -14,6 +14,20 @@ fn commands() {
     assert_eq!(parse(&["init"]).unwrap(), Command::Init(None, None, false));
     assert_eq!(parse(&["init", "api"]).unwrap(), Command::Init(Some("api".into()), None, false));
     assert_eq!(parse(&["init", "--all"]).unwrap(), Command::InitAll);
+    assert_eq!(parse(&["init", "--user"]).unwrap(), Command::InitUser);
+    assert_eq!(parse(&["deinit", "--user"]).unwrap(), Command::DeinitUser);
+    for bad in [
+        &["init", "--user", "api"][..],
+        &["init", "api", "--user"],
+        &["deinit", "--user", "--purge"],
+        &["deinit", "--purge", "--user"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(parse(&["init", "api"]).unwrap(), Command::Init(Some("api".into()), None, false));
+    for bad in [&["deinit", "nope"][..], &["deinit", "--purges"]] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
     assert_eq!(parse(&["deinit"]).unwrap(), Command::Deinit(false));
     assert_eq!(parse(&["deinit", "--purge"]).unwrap(), Command::Deinit(true));
     assert_eq!(

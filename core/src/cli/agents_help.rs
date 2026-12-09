@@ -16,7 +16,35 @@ struct Topic {
 }
 
 /// The topics, in the order they are listed.
-const TOPICS: [Topic; 10] = [
+const TOPICS: [Topic; 11] = [
+    Topic {
+        name: "workflow",
+        about: "the cycle in detail, what the hooks refuse, how to write comments",
+        text: "\
+The cycle: `add --start TITLE` (or `start ID`) before changing anything, `comment ID TEXT` as you go, then `Done:`,
+`Checked:` and `Not checked:` in one comment and `done ID`. `search WORDS` first, so you don't add what exists. Real
+work gets `--body -`: **Goal** (what and why, a line or two) and **Done when** (what the user will check). Tag it
+(`--tag`) like the board's other tasks (`kb help agents tags`). \"Todos\", a plan or what's pending, in any language, are
+tasks, one `add` each; your own to-do list isn't on the board, so keep it for steps within the task. Several of your
+tasks can run at once. A turn that changed the repository ends with that change on a task you started, commented, and
+`done` if finished.
+
+What the hooks do: a change to a file of the project, a `git` command that rewrites history, or a shell write (`sed -i`,
+`>`, `>>`, `tee`) is refused while no task started by this session (`add --start`, or `start ID`, which also takes
+one already in Doing that you continue) is in Doing; a line that starts one first (`kb start 7 && git commit`) is
+fine. `kb` commands are never refused. `kb done`, run by an agent, is refused until a comment since the task was
+started has `Done:`, `Checked:` and `Not checked:`; `--no-evidence` is the user's. Each prompt carries one line with
+your tasks in Doing.
+
+Stopping before a task is finished: `comment`, then `park ID`. Never park, finish or move a task you didn't start (the
+user's, another session's, one assigned to a person). `comment ID --as NAME TEXT` relays what a named person said.
+Anything you name in a comment or body that has a URL goes with its markdown link, `[title](URL)`, not the bare URL.
+An entry is named plainly, `#12`, or `REPO#12` in another repository of the project, several apart (`#1, #2 and web#3`),
+never joined by `/`: the board makes each a link.
+
+In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run it from the registered folder.
+`--project NAME`, anywhere on a command, runs it on another repository of the project (or `central`).",
+    },
     Topic {
         name: "subagents",
         about: "splitting work between subagents",

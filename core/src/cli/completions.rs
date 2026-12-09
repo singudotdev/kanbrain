@@ -170,9 +170,11 @@ complete -c {program} -n '_{function}_using user; and test (count (_{function}_w
 complete -c {program} -n '_{function}_using user; and test (count (_{function}_words)) -eq 2; and contains -- (_{function}_words)[2] rename delete' -a '({program} complete names (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using profile' -a '({program} complete names (commandline -opc)[2..])'
 complete -c {program} -n '_{function}_using init' -l all -d 'in every registered project'
+complete -c {program} -n '_{function}_using init' -l user -d 'for every repository, in the agents user-level files'
 complete -c {program} -n '_{function}_using init' -l repo -x
 complete -c {program} -n '_{function}_using init' -l agent -x -a 'codex'
 complete -c {program} -n '_{function}_using deinit' -l purge
+complete -c {program} -n '_{function}_using deinit' -l user -d 'take out what init --user wrote'
 complete -c {program} -n '_{function}_using wait' -l timeout -x
 complete -c {program} -n '_{function}_using await' -l clear
 complete -c {program} -n '_{function}_using completions' -a '{shells}'
@@ -247,8 +249,8 @@ fn bash_script(program: &str) -> String {
                     esac
                     ;;
                 profile) reply=$({program} complete names "${{words[@]}}") ;;
-                init) reply="--all --repo --agent" ;;
-                deinit) reply="--purge" ;;
+                init) reply="--all --user --repo --agent" ;;
+                deinit) reply="--purge --user" ;;
                 completions) reply="{shells}" ;;
             esac
             ;;
@@ -317,8 +319,8 @@ fn powershell(program: &str, commands: &str, (statuses, units, groups, shells): 
         elseif ($prev -eq 'user') {{ '{user}' -split ' ' }}
     }}
     elseif ($cmd -eq 'profile') {{ & {program} complete names @words 2>$null }}
-    elseif ($cmd -eq 'init') {{ '--all --repo --agent' -split ' ' }}
-    elseif ($cmd -eq 'deinit') {{ '--purge' }}
+    elseif ($cmd -eq 'init') {{ '--all --user --repo --agent' -split ' ' }}
+    elseif ($cmd -eq 'deinit') {{ '--purge --user' -split ' ' }}
     elseif ($cmd -eq 'completions') {{ '{shells}' -split ' ' }}
     [Console]::OutputEncoding = $encoding
     # PowerShell reads the curly quotes, U+2018 to U+201B, as `'` and U+201C to U+201E as `"`. By their codes, so that

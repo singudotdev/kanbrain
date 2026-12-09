@@ -1072,7 +1072,7 @@ fn context_puts_what_waits_on_someone_before_the_backlog_and_says_the_hooks_in_a
     assert!(context[doing_at..wait_at].contains(&format!("#{doing} Working now")), "{context}");
     assert!(context[todo_at..done_at].contains(&format!("#{todo} Backlog item")), "{context}");
     let first = context.lines().nth(2).unwrap();
-    assert!(first.starts_with("Hooks refuse file edits and git commit/push while no task is in Doing"), "{first}");
+    assert!(first.starts_with("Hooks refuse file edits, history-changing git commands and shell writes"), "{first}");
     assert!(first.contains("`kb add --start TITLE`") && first.contains("`kb` is never refused"), "{first}");
 }
 

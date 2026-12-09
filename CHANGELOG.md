@@ -7,10 +7,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Tasks belong to a session: the hooks' `session_id` and the Bash `kb start ID` / `kb add --start` they see are kept in
+  the state folder (never the brain), and the refusal of an edit, a history-changing `git` command or a shell write
+  asks for a task in Doing that *this* session started (a subagent shares its parent's session id: [Codex
+  hooks](https://learn.chatgpt.com/docs/hooks); Claude Code's `SubagentStop` says its `transcript_path` is the main
+  session's). Without a session id or state folder, any task in Doing counts, as before.
+- The `PreToolUse` hook refuses a Bash `sed -i`, `>`, `>>`, `&>` and `tee` that write a file of the project while no
+  task of the session is in Doing (not `/dev/null`, `2>&1`, files outside the project, `target/`, `node_modules/` or
+  `.git/`; `kb` commands and read-only ones never).
+- Every prompt (`UserPromptSubmit`, Claude Code and Codex) carries one line: the session's tasks in Doing (three at
+  most) or that there is none and `kb add --start TITLE` comes first, and the next command; silent where there is no
+  brain, and said once when the project's hooks and the user's both run.
+- `kb done`, run by an agent, is refused unless a comment since the task was started has `Done:`, `Checked:` and
+  `Not checked:`, with the `kb comment` to run; `--no-evidence` is refused for agents (and its Bash command denied by
+  the hook). A person at a terminal is unchanged.
+- `kb init --user` (opt-in, never run by `kb update` or `kb init --all`, refused to agents) adds a marked block of three
+  lines to the user-level `CLAUDE.md` (`~/.claude`, or `$CLAUDE_CONFIG_DIR`) and `AGENTS.md` (`~/.codex`, or
+  `$CODEX_HOME`, where it exists) and the workflow hooks to `settings.json` and `hooks.json`, which do nothing where
+  there is no brain; `kb deinit --user` takes out exactly that. Completions, `kb --help` and the docs know both.
+- `kb help agents workflow`: the cycle in detail, what the hooks refuse and how comments and links are written.
+- `e2e/hooks.sh`: drives `kb hook` with recorded payloads for typical agent turns in a scratch repository and checks the
+  answers (CI runs it); `e2e/hooks.sh live` also runs `claude -p` there, by hand.
 - A task an agent works on that is assigned to a person is marked in purple, the color of the person's `@name` chip, not green: green now means an agent carries
   it alone. Your own running tasks stay cyan, whoever they are assigned to.
 
 ### Changed
+
+- The section `kb init` writes is the cycle and the limits, 23 lines and 1807 bytes (from 35 and 3169): `add --start`,
+  `comment`, `Done:`/`Checked:`/`Not checked:` then `done`; never touch another's task, the user-only commands, `propose`
+  and `ask`; and one pointer to `kb help agents`. What it no longer says (how to write a task, links, copies of a brain,
+  `--project`, `await`, the background wait) is in `kb help agents workflow` and `waiting`. The docs-links bullet, where
+  the brain turns it on, ends the limits.
+- A Bash command that starts a task before the change in the same line (`kb start 178 && git merge main`) is no longer
+  denied as a whole: the hook reads the line in order. The commands only a person runs are found by the same reader, so
+  a here-document that names them is no longer taken for one.
 
 - The section `kb init` writes is generic (3169 bytes, 35 lines, from 3312 and 36): it no longer names pull requests, CI, checks or
   merging, which are each project's own rules to put in its agent file outside the section. Waiting on something

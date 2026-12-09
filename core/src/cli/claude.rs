@@ -66,6 +66,32 @@ pub const CODEX: Target = Target {
     ],
 };
 
+/// Claude Code's hooks at user level (`kb init --user`), in the configuration folder (`~/.claude`, or
+/// `$CLAUDE_CONFIG_DIR`: see [Claude Code settings](https://code.claude.com/docs/en/settings)): the workflow ones, which
+/// say nothing where there is no brain. Not `kb context` at the session's start: outside a project it has none to
+/// print, and in one the project's own hook adds it.
+pub const USER_CLAUDE: Target = Target { settings: "settings.json", hooks: &USER_HOOKS };
+
+/// Codex's hooks at user level, in `$CODEX_HOME` (`~/.codex`): `hooks.json`, see
+/// [Codex hooks](https://developers.openai.com/codex/hooks).
+pub const USER_CODEX: Target = Target { settings: "hooks.json", hooks: &USER_CODEX_HOOKS };
+
+/// [`USER_CLAUDE`]'s hooks.
+const USER_HOOKS: [Hook; 4] = [
+    Hook { event: "UserPromptSubmit", matcher: None, command: "kb hook prompt" },
+    Hook { event: "Stop", matcher: None, command: "kb hook stop" },
+    Hook { event: "PreToolUse", matcher: Some("Edit|Write|MultiEdit|NotebookEdit"), command: "kb hook edit" },
+    Hook { event: "PreToolUse", matcher: None, command: "kb hook tool" },
+];
+
+/// [`USER_CODEX`]'s hooks.
+const USER_CODEX_HOOKS: [Hook; 4] = [
+    Hook { event: "UserPromptSubmit", matcher: None, command: "kb hook prompt --codex" },
+    Hook { event: "Stop", matcher: None, command: "kb hook stop --codex" },
+    Hook { event: "PreToolUse", matcher: Some("apply_patch"), command: "kb hook edit --codex" },
+    Hook { event: "PreToolUse", matcher: None, command: "kb hook tool --codex" },
+];
+
 /// One of the hooks `init` writes.
 struct Hook {
     /// The Claude Code event it runs on.
