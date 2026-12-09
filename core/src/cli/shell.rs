@@ -56,14 +56,7 @@ pub fn commands(line: &str) -> Vec<Command> {
                 i += 1;
                 // A here-document's body is text, not commands.
                 for delimiter in heredocs.drain(..) {
-                    while i < chars.len() {
-                        let end = chars[i..].iter().position(|&c| c == '\n').map_or(chars.len(), |n| i + n);
-                        let text: String = chars[i..end].iter().collect();
-                        i = (end + 1).min(chars.len());
-                        if text.trim() == delimiter {
-                            break;
-                        }
-                    }
+                    i += heredoc_len(&chars[i..], &delimiter);
                 }
             }
             ';' | '|' | '(' | ')' | '`' => {
@@ -96,6 +89,19 @@ pub fn commands(line: &str) -> Vec<Command> {
     out.push(cur);
     out.retain(|c| !c.words.is_empty() || !c.writes.is_empty());
     out
+}
+
+/// How many characters a here-document's body takes from `rest`: its lines up to and with the one that is `delimiter`
+/// (all of them if none is).
+fn heredoc_len(rest: &[char], delimiter: &str) -> usize {
+    let mut taken = 0;
+    for line in rest.split(|&c| c == '\n') {
+        taken += line.len() + 1;
+        if line.iter().collect::<String>().trim() == delimiter {
+            break;
+        }
+    }
+    taken.min(rest.len())
 }
 
 /// A word from `i`: up to whitespace or an operator, with its quotes and escapes taken out.

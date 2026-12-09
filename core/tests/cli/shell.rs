@@ -251,3 +251,30 @@ fn a_redirection_takes_exactly_its_operator_and_target_out_of_the_words() {
     assert_eq!(shape("cat <<-E b\n\tx > 1\n\tE\nls"), [w(&["cat", "b"], &[]), w(&["ls"], &[])]);
     assert_eq!(shape("cat <<E\nx\nE\nls"), [w(&["cat"], &[]), w(&["ls"], &[])]);
 }
+
+#[test]
+fn a_backslash_before_a_newline_continues_the_line_and_one_before_anything_else_does_not() {
+    assert_eq!(words("git \\\ncommit -m x"), [["git", "commit", "-m", "x"]]);
+    assert_eq!(words("git \\\n  commit"), [["git", "commit"]]);
+    assert_eq!(words("echo a\\\nb c"), [["echo", "ab", "c"]]);
+    assert_eq!(words("echo \\a \\\\ b"), [["echo", "\\a", "\\", "b"]]);
+    assert_eq!(words("echo \\ b"), [["echo", " b"]]);
+    assert_eq!(words("ls \\"), [["ls", "\\"]]);
+    assert_eq!(words("ls \\\n"), [["ls"]]);
+}
+
+#[test]
+fn a_heredoc_body_ends_at_its_delimiter_line_and_takes_the_rest_when_there_is_none() {
+    let line = |delimiter: &str, body: &str| words(&format!("cat <<{delimiter}\n{body}\nafter"));
+    assert_eq!(line("E", "x\nE"), [vec!["cat"], vec!["after"]]);
+    assert_eq!(line("E", "E"), [vec!["cat"], vec!["after"]]);
+    assert_eq!(line("E", "x\n  E  "), [vec!["cat"], vec!["after"]]);
+    assert_eq!(line("E", "x\ny\nE"), [vec!["cat"], vec!["after"]]);
+    assert_eq!(line("E", "x\ny"), [vec!["cat"]], "no delimiter: the rest is the body");
+    assert_eq!(words("cat <<E\n"), [vec!["cat"]]);
+    assert_eq!(words("cat <<E"), [vec!["cat"]]);
+    assert_eq!(heredoc_len(&['a', '\n', 'E', '\n', 'z'], "E"), 4);
+    assert_eq!(heredoc_len(&['a', '\n', 'E'], "E"), 3);
+    assert_eq!(heredoc_len(&['a', 'b'], "E"), 2);
+    assert_eq!(heredoc_len(&[], "E"), 0);
+}
