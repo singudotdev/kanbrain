@@ -213,8 +213,8 @@ fn shape(line: &str) -> Vec<(Vec<String>, Vec<String>)> {
 fn a_redirection_takes_exactly_its_operator_and_target_out_of_the_words() {
     let w = |words: &[&str], writes: &[&str]| {
         (
-            words.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
-            writes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            words.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            writes.iter().map(ToString::to_string).collect::<Vec<_>>(),
         )
     };
     let forms = [
@@ -243,7 +243,7 @@ fn a_redirection_takes_exactly_its_operator_and_target_out_of_the_words() {
         ("echo a <<<s b", w(&["echo", "a", "b"], &[])),
     ];
     for (line, expected) in forms {
-        assert_eq!(shape(line), [expected.clone()], "{line}");
+        assert_eq!(shape(line), std::slice::from_ref(&expected), "{line}");
         assert_eq!(shape(&format!("{line} && ls > z")), [expected, w(&["ls"], &["z"])], "{line} then more");
     }
     // Here-documents: the delimiter is no word, and the body is skipped.
