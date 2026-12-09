@@ -25,7 +25,7 @@ env:
 
 jobs:
   check-version:
-    name: tag matches Cargo.toml, CI passed
+    name: tag matches Cargo.toml, CI and the upgrade check passed
     runs-on: ubuntu-latest
     # As every job in ci.yml: a hung step would otherwise hold a runner for six hours.
     timeout-minutes: 30
@@ -54,6 +54,26 @@ jobs:
               exit 1
             fi
           done
+      # An upgrade must never break: the assets are only published for a commit whose CI ran the upgrade check (every
+      # release's `kb` and `kb update`, e2e/upgrade.sh and e2e/update.sh) and it passed. A push to `main` always runs
+      # it (.github/plan.sh), so a missing or skipped job means the run isn't the one of this commit.
+      - name: Upgrade check passed on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          job="upgrade from released versions"
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json databaseId \
+            --jq '.[].databaseId')
+          for run in $runs; do
+            passed=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json jobs \
+              --jq "[.jobs[] | select(.name == \"$job\" and .conclusion == \"success\")] | length")
+            if [ "$passed" != 0 ]; then
+              echo "the upgrade check passed in run $run"
+              exit 0
+            fi
+          done
+          echo "::error::no passing \"$job\" job in a ci.yml run on $GITHUB_SHA: it runs on every push to main; wait for it, or rerun the run"
+          exit 1
 
   # The licenses of everything compiled into each program, once for all its archives (see xtask/src/main.rs).
   notices:
