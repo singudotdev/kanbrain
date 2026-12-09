@@ -302,6 +302,7 @@ written through a temporary file renamed over the last:
 | `profile` | who you are in the app: your name, as one name, on the first line (blank lines and what follows the name are ignored). No file, no profile: the app asks for one when it opens. `kb profile` prints it, and `kb profile NAME` sets it |
 | `drawer-width` | the details' width, in pixels, as a number; one that isn't finite and positive is ignored |
 | `collapsed-columns` | the minimized columns, one status name (`todo`, `doing`, `parked`, `done`) a line |
+| `sessions/SESSION` | what the agent hooks know of one coding-agent session (`session_id` of the hooks' input, in a safe file name): a line `BRAIN-FOLDER TAB ID` for each `kb start ID`, `BRAIN-FOLDER TAB new TAB SECONDS` for each `kb add --start` the session ran (SECONDS since 1970; the task it made is the agent-started one in Doing from that second on), so the hooks ask for a task *this session* started. Written by `kb hook tool` as it sees those commands, never by the app and never in a brain; files nobody wrote in 30 days are deleted. `sessions/SESSION.p-PROMPT` is an empty marker that says the hook already answered that prompt (two hooks, the project's and the user's, run for one), kept for the latest prompt of the session. See [Tasks belong to a session](agents.md#tasks-belong-to-a-session) |
 
 ```
 ana

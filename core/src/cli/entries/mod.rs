@@ -13,7 +13,7 @@ pub(super) use args::name_option;
 use crate::api::SearchFilter;
 use crate::api::text::line;
 use crate::brain::{Brain, NewEntry};
-use crate::model::{DecisionState, Kind, RepoLink, Status, now, one_line, parse_names, parse_tags};
+use crate::model::{Author, DecisionState, Kind, RepoLink, Status, now, one_line, parse_names, parse_tags};
 use crate::{projects, store};
 use anyhow::{Context, Result, bail};
 use args::{
@@ -59,7 +59,9 @@ pub const USAGE: &str = "\
   start|park|done|todo ID [--no-evidence]
             change a task's status (start runs its clock; any number of tasks can be in doing);
             warns on stderr, and goes on, when the task is assigned to someone, and when `done` finds
-            no comment since the task was started (`--no-evidence`, on done, silences that)
+            no comment since the task was started (`--no-evidence`, on done, silences that); a coding agent's
+            `done` is refused until a comment since the start says Done:, Checked: and Not checked:,
+            and `--no-evidence` is the user's alone
   comment ID [--as NAME] TEXT…|-
             add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
             forge, say), as typed
@@ -482,7 +484,7 @@ impl EntryArgs {
             }
             EntryCommand::Search(query, filter) => return print_search(&brain, &query, &filter, json),
             EntryCommand::SetStatus(id, status, no_evidence) => {
-                warn_before_moving(&brain, id, status, no_evidence);
+                warn_before_moving(&brain, id, status, no_evidence)?;
                 unchanged(brain.set_status(id, status)?, &format!("#{id} was already {}", status.as_str()));
                 id
             }
@@ -691,22 +693,40 @@ fn assign(brain: &mut Brain, id: u32, names: &[String], add: bool) -> Result<u32
 /// What `done` takes to say there is no evidence to wait for.
 const NO_EVIDENCE: &str = "--no-evidence";
 
-/// Warns on stderr, never stopping the move, of what `start`, `park` or `done` on task `id` may be getting wrong: the
-/// task is someone else's, or (for `done`, unless `no_evidence`) nothing was said on it since it was started.
-fn warn_before_moving(brain: &Brain, id: u32, status: Status, no_evidence: bool) {
-    let Ok(task) = brain.entry(id) else { return };
+/// Warns on stderr of what `start`, `park` or `done` on task `id` may be getting wrong: the task is someone else's, or
+/// (for `done`, unless `no_evidence`) nothing was said on it since it was started. For an agent, `done` is refused
+/// unless a comment since the task was started says `Done:`, `Checked:` and `Not checked:`, and `--no-evidence` is:
+/// the flag is for the person who knows nothing needs saying.
+fn warn_before_moving(brain: &Brain, id: u32, status: Status, no_evidence: bool) -> Result<()> {
+    let Ok(task) = brain.entry(id) else { return Ok(()) };
     if !task.is_task() {
-        return;
+        return Ok(());
     }
     if let Some(warning) = task.assignee_warning(status) {
         eprintln!("{warning}");
     }
-    if status == Status::Done && !no_evidence && task.lacks_evidence() {
+    if status != Status::Done {
+        return Ok(());
+    }
+    if brain.author == Author::Agent {
+        if no_evidence {
+            bail!("{NO_EVIDENCE} is for the user: an agent comments what it did, then runs `kb done {id}`");
+        }
+        if task.lacks_done_comment() {
+            bail!(
+                "#{id} can't be done yet: no comment since it was started has `Done:`, `Checked:` and `Not checked:`. \
+                 Run `kb comment {id} \"Done: what changed. Checked: what you ran and its result. Not checked: what's \
+                 left\"`, then `kb done {id}`; what you couldn't check isn't done: `kb ask {id} TEXT` the user to check \
+                 it, saying how"
+            );
+        }
+    } else if !no_evidence && task.lacks_evidence() {
         eprintln!(
             "warning: #{id} has no comment since it was started: `kb comment {id}` what was checked (tests run, \
              output, a link) before `done`; `--no-evidence` silences this"
         );
     }
+    Ok(())
 }
 
 /// The context to print, after updating the hooks of the project it is in.

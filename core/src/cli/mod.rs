@@ -20,8 +20,11 @@ mod entries;
 mod hook;
 mod init;
 mod manage;
+mod session;
+mod shell;
 pub mod update;
 pub mod user;
+mod user_level;
 
 pub use entries::{AddArgs, ArchiveRule, EntryArgs, EntryCommand, ProjectChange, ProjectPart, TagChange, Text};
 #[expect(deprecated, reason = "kept for code built on kanbrain-core: the `_steps` functions replace them")]
@@ -165,6 +168,11 @@ usage:
   {pad}           about it in CLAUDE.md / AGENTS.md (run again to update them); in a project with
   {pad}           several, the repository is named REPO (default: the folder's, made unique);
   {pad}           with a .codex/ folder, or --agent codex, Codex's hooks too (.codex/hooks.json)
+  {name} init --user
+  {pad}           opt in to kanbrain for every repository: a few lines in the user-level CLAUDE.md
+  {pad}           (~/.claude, or $CLAUDE_CONFIG_DIR) and AGENTS.md (~/.codex, or $CODEX_HOME) saying to
+  {pad}           follow the project's section where there is a .brain/, and the workflow hooks, which
+  {pad}           do nothing elsewhere; never run by `update` or `init --all`, and not by agents
   {name} init --all
   {pad}           bring every registered project up to this version: migrate its data (after a
   {pad}           backup), rename the projects and repositories older versions named as none can
@@ -173,6 +181,8 @@ usage:
   {pad}           stop this folder (or --project NAME) being a project: unregister it, remove its
   {pad}           section from CLAUDE.md / AGENTS.md, the other repositories' links to it and, with
   {pad}           its last repository, the project's card; its .brain/ is kept unless --purge
+  {name} deinit --user
+  {pad}           take out what `init --user` wrote, and only that
   {name} hook prompt|stop|edit|tool [--codex]
   {pad}           what the Claude Code hooks `init` adds run (with --codex, Codex's): they hold an
   {pad}           agent to describing an undescribed project first, to commenting on the tasks it
@@ -185,7 +195,7 @@ usage:
   {pad}           (default: {unit}, grouped by {group}); --save also writes it to reports/
 {entries}
   {name} help agents [TOPIC]
-  {pad}           the rules for coding agents that apply now and then (subagents, notes, decisions, tags,
+  {pad}           the rules for coding agents that apply now and then (workflow, subagents, notes, decisions, tags,
   {pad}           documentation, project, waiting, dependencies, archive, people); no topic lists them
   {name} path      print the data directory in use (a project's .brain/ inside it)
   {name} profile [NAME]
@@ -249,6 +259,12 @@ pub enum Command {
     /// folder, and the repository `REPO` in it; the last field is whether Codex's hooks are asked for.
     #[non_exhaustive]
     Init(Option<String>, Option<String>, bool),
+    /// `init --user`: kanbrain at the user's level (see [`user_level`]).
+    #[non_exhaustive]
+    InitUser,
+    /// `deinit --user`: take out what `init --user` wrote.
+    #[non_exhaustive]
+    DeinitUser,
     /// `init --all`: bring every registered brain up to this version: its data migrated (after a backup), the
     /// projects and repositories older versions named as none can be now renamed, each repository's card fixed,
     /// then its agent instructions updated.
@@ -339,12 +355,19 @@ impl Command {
                 let words: Vec<String> = args.by_ref().collect();
                 match words.as_slice() {
                     [all] if all == "--all" => Command::InitAll,
+                    [user] if user == "--user" => Command::InitUser,
                     _ => init_args(words)?,
                 }
             }
             Some("deinit") => Command::Deinit(match args.next() {
                 None => false,
                 Some(purge) if purge == "--purge" => true,
+                Some(user) if user == "--user" => {
+                    if let Some(other) = args.next() {
+                        bail!("unexpected argument `{other}`");
+                    }
+                    return Ok(Command::DeinitUser);
+                }
                 Some(other) => bail!("unexpected argument `{other}`"),
             }),
             Some("hook") => {
@@ -442,6 +465,7 @@ impl Command {
                 init::init_all(&projects::central_dir()?)?.iter().for_each(|line| println!("{line}"));
                 return Ok(());
             }
+            Command::InitUser | Command::DeinitUser => return run_user_level(self == Command::InitUser, project),
             Command::Hook(event, agent) => return run_hook(agent, event),
             Command::Deinit(purge) => {
                 platform::ensure_not_root()?;
@@ -498,6 +522,8 @@ impl Command {
             | Command::Profile(_)
             | Command::Init(..)
             | Command::InitAll
+            | Command::InitUser
+            | Command::DeinitUser
             | Command::Deinit(_)
             | Command::Hook(..) => Ok(()),
         }
@@ -548,6 +574,20 @@ fn run_profile(name: Option<&str>, console: &mut dyn user::Console) -> Result<()
     let Some(name) = name else { return crate::profile::run(None) };
     let folder = crate::profile::app_folder().context("no state folder to keep the profile in")?;
     println!("{}", user::set_profile(&folder, name, console)?);
+    Ok(())
+}
+
+/// Runs `kb init --user` (`init`) or `kb deinit --user`: kanbrain at the user's level, in the agents' own folders.
+fn run_user_level(init: bool, project: Option<&str>) -> Result<()> {
+    platform::ensure_not_root()?;
+    if project.is_some() {
+        bail!("--user is not for one project: leave out --project");
+    }
+    let homes = user_level::Homes::from_env()?;
+    let lines = if init { user_level::init(&homes)? } else { user_level::deinit(&homes)? };
+    for line in lines {
+        println!("{line}");
+    }
     Ok(())
 }
 

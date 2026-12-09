@@ -17,6 +17,7 @@ fn the_topics_are_the_ones_the_section_and_context_name() {
     assert_eq!(
         names,
         [
+            "workflow",
             "subagents",
             "notes",
             "decisions",

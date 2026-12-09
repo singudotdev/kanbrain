@@ -12,6 +12,11 @@
                about it in CLAUDE.md / AGENTS.md (run again to update them); in a project with
                several, the repository is named REPO (default: the folder's, made unique);
                with a .codex/ folder, or --agent codex, Codex's hooks too (.codex/hooks.json)
+  kb init --user
+               opt in to kanbrain for every repository: a few lines in the user-level CLAUDE.md
+               (~/.claude, or $CLAUDE_CONFIG_DIR) and AGENTS.md (~/.codex, or $CODEX_HOME) saying to
+               follow the project's section where there is a .brain/, and the workflow hooks, which
+               do nothing elsewhere; never run by `update` or `init --all`, and not by agents
   kb init --all
                bring every registered project up to this version: migrate its data (after a
                backup), rename the projects and repositories older versions named as none can
@@ -20,6 +25,8 @@
                stop this folder (or --project NAME) being a project: unregister it, remove its
                section from CLAUDE.md / AGENTS.md, the other repositories' links to it and, with
                its last repository, the project's card; its .brain/ is kept unless --purge
+  kb deinit --user
+               take out what `init --user` wrote, and only that
   kb hook prompt|stop|edit|tool [--codex]
                what the Claude Code hooks `init` adds run (with --codex, Codex's): they hold an
                agent to describing an undescribed project first, to commenting on the tasks it
@@ -50,7 +57,9 @@
   kb start|park|done|todo ID [--no-evidence]
                change a task's status (start runs its clock; any number of tasks can be in doing);
                warns on stderr, and goes on, when the task is assigned to someone, and when `done` finds
-               no comment since the task was started (`--no-evidence`, on done, silences that)
+               no comment since the task was started (`--no-evidence`, on done, silences that); a coding agent's
+               `done` is refused until a comment since the start says Done:, Checked: and Not checked:,
+               and `--no-evidence` is the user's alone
   kb comment ID [--as NAME] TEXT…|-
                add a comment, e.g. progress notes; --as NAME says whom it speaks for (a user of your
                forge, say), as typed
@@ -95,7 +104,7 @@
                take every repository of the project out (--purge: and delete their tasks)
   kb context   what's going on: active tasks, decisions and notes, for an agent to read first
   kb help agents [TOPIC]
-               the rules for coding agents that apply now and then (subagents, notes, decisions, tags,
+               the rules for coding agents that apply now and then (workflow, subagents, notes, decisions, tags,
                documentation, project, waiting, dependencies, archive, people); no topic lists them
   kb path      print the data directory in use (a project's .brain/ inside it)
   kb profile [NAME]
@@ -217,6 +226,16 @@ file.
 
 The installer runs it after installing, and so does `kb update`, so upgrading updates every project. Run it
 yourself after installing another way, such as building from source.
+
+### `kb init --user`
+
+Opt-in kanbrain for every repository, run by you at a terminal (an agent's hook refuses it; `kb update` and
+`kb init --all` never run it). In Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`) and in Codex's, if it
+has one (`~/.codex`, or `$CODEX_HOME`), it adds a marked block of three lines to the user-level `CLAUDE.md` (Codex:
+`AGENTS.md`) saying to run `kb context` where the repository has a `.brain/` and to ignore kanbrain elsewhere, and the
+workflow hooks to `settings.json` (Codex: `hooks.json`), which say nothing where there is no brain. Run again it
+changes nothing, and the rest of those files is kept. See [Agents](agents.md#kanbrain-for-every-repository).
+`kb deinit --user` takes out exactly that, and nothing else.
 
 ## `kb deinit`
 

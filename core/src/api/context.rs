@@ -19,8 +19,10 @@ const DECISION_LIMIT: usize = 8;
 /// Said under the decisions where one is proposed: what a proposed decision is.
 const PROPOSED_HINT: &str = "- A proposed decision is not in force until the user accepts it.";
 /// Said first in every context: the hooks that stop work skipping the board, and how to get past them.
-const HOOKS_LINE: &str = "Hooks refuse file edits and git commit/push while no task is in Doing (`kb add --start TITLE` \
-    first), and hold a stop once while a task you started has no comment (`kb comment ID TEXT`); `kb` is never refused.";
+const HOOKS_LINE: &str = "Hooks refuse file edits, history-changing git commands and shell writes while no task of this \
+    session is in Doing (`kb add --start TITLE` first), refuse `kb done` without a comment with Done:/Checked:/Not \
+    checked:, and hold a stop once while a task you started has no comment; `kb` is never refused. `kb help agents \
+    workflow`.";
 /// Longest excerpt of a latest comment, in characters.
 const EXCERPT_CHARS: usize = 120;
 /// Notes and decisions in force listed under a task in progress; the rest are counted.

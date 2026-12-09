@@ -53,9 +53,10 @@ fn an_undescribed_project_is_asked_for_with_every_prompt_and_reminded_once_a_tur
 fn a_described_project_costs_nothing_and_outside_one_too() {
     let (central, _code, root) = project();
     projects::write_description(central.path(), "shop", "An online shop.").unwrap();
-    for event in [HookEvent::Prompt, HookEvent::Stop] {
-        assert_eq!(hook(event, &input(&root, false), central.path()), None);
-    }
+    assert_eq!(hook(HookEvent::Stop, &input(&root, false), central.path()), None);
+    // Each prompt says where the board stands, and nothing of the description.
+    let prompt = hook(HookEvent::Prompt, &input(&root, false), central.path()).unwrap();
+    assert!(prompt.starts_with("kanbrain: no task in Doing") && !prompt.contains("described"), "{prompt}");
     let elsewhere = tempfile::tempdir().unwrap();
     assert_eq!(hook(HookEvent::Stop, &input(elsewhere.path(), false), central.path()), None, "not a project");
     let bad = respond(HookEvent::Stop, "not json", central.path(), elsewhere.path());
@@ -76,7 +77,8 @@ fn with_several_repositories_this_ones_role_counts_too() {
         &projects::RepoCard { project: "shop".into(), repo: None, notes: "The API.".into() },
     )
     .unwrap();
-    assert_eq!(hook(HookEvent::Prompt, &input(&root, false), central.path()), None);
+    let prompt = hook(HookEvent::Prompt, &input(&root, false), central.path()).unwrap();
+    assert!(prompt.starts_with("kanbrain: no task in Doing") && !prompt.contains("role"), "{prompt}");
 }
 
 #[test]
@@ -406,9 +408,13 @@ fn an_agent_editing_with_no_task_in_doing_is_denied_every_time_with_the_command_
     let src = root.join("src/main.rs");
     for key in ["file_path", "notebook_path"] {
         let reason = denied(&edit_with(&root, key, &src, central.path()).expect("denied"));
-        assert!(reason.contains("no task is in Doing") && reason.contains("`kb add --start TITLE`"), "{reason}");
+        assert!(
+            reason.contains("no task of this session is in Doing") && reason.contains("`kb add --start TITLE`"),
+            "{reason}"
+        );
         assert!(reason.contains("`kb start ID`") && reason.contains("`kb` commands are never refused"), "{reason}");
-        assert!(reason.contains("the parent holds the task") && !reason.contains("  "), "{reason}");
+        assert!(!reason.contains("  "), "{reason}");
+        assert!(!reason.contains("parent"), "{reason}");
     }
     assert!(edit_with(&root, "file_path", &src, central.path()).is_some(), "every time, not once");
     // A parked or waiting task is not the board showing this work.
@@ -573,7 +579,7 @@ fn the_bash_hook_denies_the_commands_only_a_person_runs_for_claude_and_codex() {
             let why = specific["permissionDecisionReason"].as_str().unwrap();
             assert!(
                 why.starts_with(&format!(
-                    "kanbrain: `kb {shown}` changes who the board's users are or which projects exist"
+                    "kanbrain: `kb {shown}` changes who the board's users are, which projects exist or how agents"
                 )),
                 "{why}"
             );
@@ -702,4 +708,310 @@ fn the_stop_holds_the_turn_once_for_claude_and_codex_with_the_command_to_run() {
     brain.author = Author::Agent;
     brain.add_comment(task, "cached").unwrap();
     assert_eq!(hook(HookEvent::Stop, &input(&root, false), central.path()), None);
+}
+
+/// What the hook says for `input` with the sessions' claims kept in `state`, run in a folder outside any project.
+fn with_state(agent: Agent, event: HookEvent, input: &Value, central: &Path, state: &Path) -> Option<String> {
+    let outside = tempfile::tempdir().unwrap();
+    respond_with(agent, event, &input.to_string(), central, outside.path(), Some(state))
+}
+
+/// A Bash call of session `session`.
+fn bash_in(session: &str, command: &str, cwd: &Path) -> Value {
+    json!({ "session_id": session, "tool_name": "Bash", "tool_input": { "command": command }, "cwd": cwd })
+}
+
+/// An edit of `file` by session `session`.
+fn edit_in(session: &str, file: &Path, cwd: &Path) -> Value {
+    json!({ "session_id": session, "tool_name": "Edit", "tool_input": { "file_path": file }, "cwd": cwd })
+}
+
+/// A copy of the brain of `root` in `copy`, which is registered nowhere.
+fn unregistered_copy_of(root: &Path, copy: &Path) {
+    std::fs::create_dir_all(copy.join(".brain")).unwrap();
+    for file in std::fs::read_dir(root.join(".brain")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()) {
+        std::fs::copy(&file, copy.join(".brain").join(file.file_name().unwrap())).unwrap();
+    }
+}
+
+#[test]
+fn an_edit_needs_a_task_of_its_own_session_not_any_in_doing() {
+    let (central, _code, root) = project();
+    let state = tempfile::tempdir().unwrap();
+    let src = root.join("src/main.rs");
+    let edit = |session: &str| {
+        with_state(Agent::Claude, HookEvent::Edit, &edit_in(session, &src, &root), central.path(), state.path())
+    };
+    let tool = |session: &str, command: &str| {
+        with_state(Agent::Claude, HookEvent::Tool, &bash_in(session, command, &root), central.path(), state.path())
+    };
+    let mine = add_task(&root, "Mine", true);
+    // Another session started it: the board shows no work of this one.
+    let reason = denied(&edit("s1").expect("denied"));
+    assert!(reason.contains("no task of this session is in Doing") && reason.contains("`kb start ID`"), "{reason}");
+    // `kb start ID` in the session takes it, as the hook sees the command before it runs.
+    assert_eq!(tool("s1", &format!("kb start {mine}")), None);
+    assert_eq!(edit("s1"), None);
+    assert!(edit("s2").is_some(), "the other session still has none");
+    // Without a session id, any task in Doing counts.
+    let no_session = json!({ "tool_name": "Edit", "tool_input": { "file_path": &src }, "cwd": &root });
+    assert_eq!(with_state(Agent::Claude, HookEvent::Edit, &no_session, central.path(), state.path()), None);
+    let empty = json!({ "session_id": "", "tool_name": "Edit", "tool_input": { "file_path": &src }, "cwd": &root });
+    assert_eq!(with_state(Agent::Claude, HookEvent::Edit, &empty, central.path(), state.path()), None);
+    // So it does with no state folder.
+    let input = edit_in("s3", &src, &root).to_string();
+    assert_eq!(respond_with(Agent::Claude, HookEvent::Edit, &input, central.path(), &root, None), None);
+}
+
+#[test]
+fn a_task_added_with_start_by_the_session_is_the_sessions() {
+    let (central, _code, root) = project();
+    let state = tempfile::tempdir().unwrap();
+    let tool = |session: &str, command: &str| {
+        with_state(Agent::Claude, HookEvent::Tool, &bash_in(session, command, &root), central.path(), state.path())
+    };
+    assert!(tool("s1", "git commit -m x").is_some(), "no task yet");
+    assert_eq!(tool("s1", "kb add --start 'Fix login'"), None);
+    // The command ran: the task is in Doing, started by an agent after the claim.
+    add_task(&root, "Fix login", true);
+    assert_eq!(tool("s1", "git commit -m x"), None);
+    assert!(tool("s2", "git commit -m x").is_some(), "another session's");
+    // The claim is kept in the state folder, for this brain.
+    let text = std::fs::read_to_string(state.path().join("sessions/s1")).unwrap();
+    let brain = root.join(".brain").canonicalize().unwrap();
+    assert!(text.starts_with(&format!("{}\tnew\t", brain.display())), "{text}");
+}
+
+#[test]
+fn a_chain_that_starts_a_task_before_the_change_is_allowed_and_after_it_is_not() {
+    let (central, _code, root) = project();
+    let state = tempfile::tempdir().unwrap();
+    let tool = |command: &str| {
+        with_state(Agent::Claude, HookEvent::Tool, &bash_in("s1", command, &root), central.path(), state.path())
+    };
+    for allowed in [
+        "kb start 178 && git merge main",
+        "kb start 178; git commit -m x",
+        "kb add --start 'T' && git push",
+        "cd x && kb start 3 && git commit -m x && git push",
+        "kb start 3\ngit commit -m x",
+        "bash -c 'kb start 3 && git push'",
+        "kb start 3 && sed -i s/a/b/ src/a.rs",
+        "kb start 3 && echo x > src/a.rs",
+    ] {
+        assert_eq!(tool(allowed), None, "{allowed}");
+    }
+    for denied_line in [
+        "git merge main && kb start 178",
+        "git commit -m x; kb start 3",
+        "kb start 3 --project web && git commit -m x",
+        "kb comment 3 hi && git commit -m x",
+        "echo kb start 3 && git commit -m x",
+        "kb start && git push",
+    ] {
+        denied(&tool(denied_line).unwrap_or_else(|| panic!("denied: {denied_line}")));
+    }
+}
+
+#[test]
+fn a_shell_write_into_the_project_is_denied_with_no_task_and_the_usual_ones_are_not() {
+    let (central, _code, root) = project();
+    let run = |command: &str| hook(HookEvent::Tool, &bash(command, &root), central.path());
+    let absolute = format!("echo x > {}/src/a.rs", root.display());
+    for command in [
+        "sed -i 's/a/b/' src/main.rs",
+        "sed -i.bak -e 's/a/b/' src/main.rs",
+        "echo x > README.md",
+        "echo x >> src/lib.rs",
+        "echo x &> out.log",
+        "cat <<EOF > docs/new.md\nhi\nEOF",
+        "printf x | tee src/a.rs",
+        "tee -a notes.txt < in",
+        absolute.as_str(),
+        "echo x > ../api/src/a.rs",
+        "cd src && echo x > ../a.rs",
+        "bash -c 'echo x > a.rs'",
+    ] {
+        let reason = denied(&run(command).unwrap_or_else(|| panic!("denied: {command}")));
+        assert!(reason.contains("`kb add --start TITLE`"), "{reason}");
+    }
+    let outside = tempfile::tempdir().unwrap();
+    let elsewhere = format!("echo x > {}/out.txt", outside.path().display());
+    for command in [
+        "ls > /dev/null",
+        "cargo test 2>&1",
+        "cargo test > /dev/null 2>&1",
+        "cargo build >&2",
+        "echo x > /dev/stderr",
+        elsewhere.as_str(),
+        "echo x > /tmp/x",
+        "echo x > ../elsewhere.txt",
+        "echo x > ~/note.txt",
+        "cat <<< 'a > b'",
+        "grep x src/main.rs | head > /dev/null",
+        "cat src/main.rs",
+        "sed 's/a/b/' src/main.rs",
+        "sed -n -e p src/main.rs",
+        "sed -i 's/a/b/' /tmp/x",
+        "tee /tmp/x < in",
+        "cargo test > target/log.txt",
+        "cargo test > node_modules/log.txt",
+        "echo x > .git/info/exclude",
+        "kb context > notes.md",
+        "kb comment 3 - < notes.md > src/a.rs",
+        "echo x > ",
+        "echo 'a > b'",
+        "echo hi # > file",
+        "cat <<EOF\nkb a > b\nEOF",
+    ] {
+        assert_eq!(run(command), None, "{command}");
+    }
+    // With a task of the session in Doing, a write goes through.
+    add_task(&root, "Fix login", true);
+    assert_eq!(run("sed -i 's/a/b/' src/main.rs"), None);
+    assert_eq!(run("echo x > README.md"), None);
+}
+
+#[test]
+fn a_shell_write_in_an_unregistered_copy_or_outside_a_project_is_left_alone() {
+    let (central, code, root) = project();
+    let copy = code.path().join("copy");
+    unregistered_copy_of(&root, &copy);
+    assert_eq!(respond(HookEvent::Tool, &bash("echo x > a.rs", &copy), central.path(), &copy), None);
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert_eq!(hook(HookEvent::Tool, &bash("echo x > a.rs", elsewhere.path()), central.path()), None);
+}
+
+#[test]
+fn the_hook_denies_done_without_evidence_and_init_user_to_agents_and_not_the_text_that_names_them() {
+    let (central, _code, root) = project();
+    let run = |command: &str| hook(HookEvent::Tool, &bash(command, &root), central.path());
+    for (command, shown) in [
+        ("kb done 7 --no-evidence", "done --no-evidence"),
+        ("kb done --no-evidence 7", "done --no-evidence"),
+        ("kb --project web done 7 --no-evidence", "done --no-evidence"),
+        ("bash -c 'kb done 7 --no-evidence'", "done --no-evidence"),
+        ("kb init --user", "init --user"),
+        ("sudo kb init --user", "init --user"),
+        ("kb deinit --user", "deinit"),
+    ] {
+        let reason = denied(&run(command).unwrap_or_else(|| panic!("denied: {command}")));
+        if shown == "done --no-evidence" {
+            assert!(reason.contains("`kb done --no-evidence` is for the user"), "{reason}");
+            assert!(reason.contains("`kb ask ID TEXT`") && reason.contains("`Done:`, `Checked:` and `Not checked:`"));
+        } else {
+            assert!(reason.starts_with(&format!("kanbrain: `kb {shown}`")), "{reason}");
+            assert!(reason.contains("for the user to run"), "{reason}");
+        }
+    }
+    for command in [
+        "kb done 7",
+        "kb init",
+        "kb init --all",
+        "kb start 7 --no-evidence",
+        "kb comment 7 'done --no-evidence'",
+        "echo kb done 7 --no-evidence",
+        // A here-document that documents them is text.
+        "cat <<EOF > notes.md\nkb done 7 --no-evidence\nkb deinit\nEOF",
+        "git commit -m 'kb init --user'",
+    ] {
+        assert_eq!(manual_command(command), None, "{command}");
+    }
+}
+
+#[test]
+fn every_prompt_says_where_the_board_stands_in_one_short_line() {
+    let (central, _code, root) = project();
+    projects::write_description(central.path(), "shop", "An online shop.").unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let prompt = |session: &str| {
+        let input = json!({ "session_id": session, "hook_event_name": "UserPromptSubmit", "cwd": &root });
+        with_state(Agent::Claude, HookEvent::Prompt, &input, central.path(), state.path())
+    };
+    let tool = |session: &str, command: &str| {
+        with_state(Agent::Claude, HookEvent::Tool, &bash_in(session, command, &root), central.path(), state.path())
+    };
+    assert_eq!(
+        prompt("s1").unwrap(),
+        "kanbrain: no task in Doing: `kb add --start TITLE` (or `kb start ID`) before changing anything."
+    );
+    let first = add_task(&root, "First", true);
+    assert!(prompt("s1").unwrap().contains("no task in Doing"), "started by another session");
+    assert_eq!(tool("s1", &format!("kb start {first}")), None);
+    let one = prompt("s1").unwrap();
+    assert_eq!(
+        one,
+        format!(
+            "kanbrain: in Doing: #{first} First. `kb comment ID TEXT` as you go; finished: comment Done:/Checked:/Not \
+             checked:, then `kb done ID`."
+        )
+    );
+    assert!(!one.contains('\n') && one.len() < 200, "{one}");
+    for title in ["Second", "Third", "Fourth"] {
+        add_task(&root, title, true);
+    }
+    let long = add_task(&root, &"L".repeat(90), true);
+    for id in first + 1..=long {
+        tool("s1", &format!("kb start {id}"));
+    }
+    let many = prompt("s1").unwrap();
+    let (second, third) = (first + 1, first + 2);
+    let expected = format!("kanbrain: in Doing: #{first} First; #{second} Second; #{third} Third (+2 more).");
+    assert!(many.starts_with(&expected), "{many}");
+    // A title is cut at sixty characters.
+    tool("s2", &format!("kb start {long}"));
+    let cut = prompt("s2").unwrap();
+    assert!(cut.contains(&format!("#{long} {}.", "L".repeat(60))), "{cut}");
+}
+
+#[test]
+fn the_prompt_line_is_said_once_when_two_hooks_run_for_the_same_prompt() {
+    let (central, _code, root) = project();
+    projects::write_description(central.path(), "shop", "An online shop.").unwrap();
+    let state = tempfile::tempdir().unwrap();
+    for (key, agent) in [("prompt_id", Agent::Claude), ("turn_id", Agent::Codex)] {
+        let said = |id: &str| {
+            let input = json!({ "session_id": "s1", key: id, "cwd": &root });
+            with_state(agent, HookEvent::Prompt, &input, central.path(), state.path())
+        };
+        assert!(said(&format!("{key}-1")).is_some());
+        assert_eq!(said(&format!("{key}-1")), None, "the user's hooks and the project's both run");
+        assert!(said(&format!("{key}-2")).is_some(), "the next prompt");
+    }
+    // Without an id to tell prompts apart, each is said.
+    for input in
+        [json!({ "session_id": "s1", "cwd": &root }), json!({ "session_id": "s1", "prompt_id": "", "cwd": &root })]
+    {
+        assert!(with_state(Agent::Claude, HookEvent::Prompt, &input, central.path(), state.path()).is_some());
+        assert!(with_state(Agent::Claude, HookEvent::Prompt, &input, central.path(), state.path()).is_some());
+    }
+}
+
+#[test]
+fn the_prompt_line_asks_for_the_description_first_and_is_silent_outside_a_brain_or_in_a_copy() {
+    let (central, code, root) = project();
+    let input = json!({ "session_id": "s1", "cwd": &root });
+    let said = hook(HookEvent::Prompt, &input.to_string(), central.path()).unwrap();
+    let (first, second) = said.split_once('\n').expect("two lines");
+    assert!(first.contains("isn't described yet") && second.starts_with("kanbrain: no task in Doing"), "{said}");
+    let elsewhere = tempfile::tempdir().unwrap();
+    let outside = json!({ "session_id": "s1", "cwd": elsewhere.path() });
+    assert_eq!(hook(HookEvent::Prompt, &outside.to_string(), central.path()), None);
+    let copy = code.path().join("copy");
+    unregistered_copy_of(&root, &copy);
+    let in_copy = json!({ "session_id": "s1", "cwd": &copy });
+    assert_eq!(hook(HookEvent::Prompt, &in_copy.to_string(), central.path()), None);
+}
+
+#[test]
+fn codex_patching_needs_a_task_of_its_session_too() {
+    let (central, _code, root) = project();
+    let state = tempfile::tempdir().unwrap();
+    let patch = format!("*** Begin Patch\n*** Update File: {}\n*** End Patch", root.join("src/a.rs").display());
+    let input = |session: &str| json!({ "session_id": session, "tool_name": "apply_patch", "tool_input": { "command": patch }, "cwd": &root });
+    let task = add_task(&root, "Mine", true);
+    assert!(with_state(Agent::Codex, HookEvent::Edit, &input("s1"), central.path(), state.path()).is_some());
+    let start = bash_in("s1", &format!("kb start {task}"), &root);
+    assert_eq!(with_state(Agent::Codex, HookEvent::Tool, &start, central.path(), state.path()), None);
+    assert_eq!(with_state(Agent::Codex, HookEvent::Edit, &input("s1"), central.path(), state.path()), None);
 }

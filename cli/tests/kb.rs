@@ -10,6 +10,12 @@ use std::process::{Command, Output, Stdio};
 fn kb_command(dir: &Path, central: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_kb"));
     command.current_dir(dir).env("KANBRAIN_DIR", central);
+    // A person at a terminal, whatever runs the tests (an agent's variables would make `done` ask for evidence): a
+    // test that wants an agent says so with `KANBRAIN_AUTHOR`.
+    for name in ["AGENT", "AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID", "GEMINI_CLI"] {
+        command.env_remove(name);
+    }
+    command.env_remove("KANBRAIN_AUTHOR");
     fallback_inside(&mut command, central);
     command
 }
@@ -578,7 +584,9 @@ fn the_hooks_hold_an_agent_to_describing_the_project() {
     let asked = ok(&kb(repo.path(), central.path(), &["hook", "prompt"], &input));
     assert!(asked.contains("isn't described yet"), "{asked}");
     ok(&kb(repo.path(), central.path(), &["project", "describe", "-"], "A demo app."));
-    assert_eq!(ok(&kb(repo.path(), central.path(), &["hook", "prompt"], &input)), "", "silent once described");
+    // Once described, only the line every prompt carries about the board is left.
+    let said = ok(&kb(repo.path(), central.path(), &["hook", "prompt"], &input));
+    assert!(said.starts_with("kanbrain: no task in Doing") && !said.contains("described"), "{said}");
 }
 
 #[test]
