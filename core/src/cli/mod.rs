@@ -950,3 +950,7 @@ fn list_json(tasks: &[Task], args: &ListArgs, archived: impl Fn(&Task) -> bool +
 #[cfg(test)]
 #[path = "../../tests/cli.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/cli/fixtures.rs"]
+mod fixtures;

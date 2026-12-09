@@ -258,6 +258,29 @@ its project, which rewrites the links on both sides, is refused too.
 
 The release notes say when a version changes the format.
 
+### Rules for changing the format
+
+Updating from any earlier version, however old, to the latest must always work and lose nothing: `kb update` runs
+`kb init --all`, and CI (`e2e/upgrade.sh`, `e2e/update.sh`, the fixtures in `e2e/fixtures/`) runs it from every release
+before a release can be published. So:
+
+- **Changes are additive.** A new field is a new `- key:` line, a new section a new `##` heading, a new file a new
+  name beside the others (`settings`, `projects/NAME.users`): ones an older version doesn't read and keeps as it
+  found them.
+- **Readers tolerate what they don't know.** An unknown `- key:` line, `- links:` word or `##` section is kept and
+  written back; an unknown line in `settings` is kept as written; an unknown file in a brain is left alone; a
+  state-folder file is read if it can be and ignored if not (an app of an older version leaves a newer one's
+  alone).
+- **Anything else is a breaking change** (a field whose absence means something else, a file moved or renamed, a
+  meaning changed, a hook or agent section rewritten): it comes with a migration, a new data format, done by
+  `kb init --all`, with the backup above first, and a test: a brain in the old format migrated to what the new one
+  expects. The format fixtures (`e2e/fixtures/brains/`) keep every format that was released: one that stops being
+  read fails `core/tests/cli/fixtures.rs`. Never edit or delete a fixture to make a change pass; add the migration.
+- **What `init --all` writes outside the brains** (agent sections, hooks) is brought to the version's own and leaves
+  the user's text, permissions and hooks around it as they were (`e2e/upgrade.sh` checks it from every release).
+- **The state folder's files** (below) are read as every earlier version wrote them, by a test of
+  `e2e/fixtures/state/`.
+
 ## `settings`
 
 A brain's settings, beside its entries and committed with them: a text file of `key: value` lines, written only once a
