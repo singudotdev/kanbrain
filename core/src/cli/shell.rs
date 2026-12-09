@@ -143,54 +143,48 @@ fn read_word(chars: &[char], i: &mut usize) -> String {
     word
 }
 
+/// What a redirection operator does with its target.
+#[derive(Clone, Copy)]
+enum Op {
+    /// Writes the file it names.
+    Writes,
+    /// Duplicates a descriptor (`2>&1`, `>&-`, `<&3`); the flag says whether a file name after it is written (`>&file`).
+    Dup(bool),
+    /// Starts a here-document, the target being its delimiter.
+    Heredoc,
+    /// Reads (`<`, `<<<`).
+    Reads,
+}
+
 /// Reads the redirection at `i` (`>`, `>>`, `>|`, `>&`, `&>`, `<`, `<<`, `<<-`, `<<<`, `<&`, `<>`) and its target.
 fn redirect(chars: &[char], i: &mut usize, cur: &mut Command, heredocs: &mut Vec<String>) {
-    let at = |n: usize| chars.get(n).copied();
-    let (mut writes, mut dup, mut heredoc) = (false, false, false);
-    if at(*i) == Some('&') {
-        // `&>` and `&>>`.
-        writes = true;
-        *i += 1;
-    }
-    let output = at(*i) == Some('>');
-    *i += 1;
-    if output {
-        writes = true;
-        match at(*i) {
-            Some('>' | '|') => *i += 1,
-            Some('&') => {
-                dup = true;
-                *i += 1;
-            }
-            _ => {}
-        }
-    } else {
-        match at(*i) {
-            Some('<') => {
-                *i += 1;
-                if at(*i) == Some('<') {
-                    *i += 1;
-                } else {
-                    heredoc = true;
-                    if at(*i) == Some('-') {
-                        *i += 1;
-                    }
-                }
-            }
-            Some('&') => {
-                dup = true;
-                *i += 1;
-            }
-            Some('>') => {
-                writes = true;
-                *i += 1;
-            }
-            _ => {}
-        }
-    }
-    while matches!(at(*i), Some(' ' | '\t')) {
-        *i += 1;
-    }
+    // The operator: the longest of these that starts at `i`, with what it does.
+    const OPERATORS: [(&str, Op); 12] = [
+        ("&>>", Op::Writes),
+        ("&>", Op::Writes),
+        (">>", Op::Writes),
+        (">|", Op::Writes),
+        (">&", Op::Dup(true)),
+        (">", Op::Writes),
+        ("<<<", Op::Reads),
+        ("<<-", Op::Heredoc),
+        ("<<", Op::Heredoc),
+        ("<&", Op::Dup(false)),
+        ("<>", Op::Writes),
+        ("<", Op::Reads),
+    ];
+    let ahead: String = chars[*i..].iter().take(3).collect();
+    let (operator, op) =
+        OPERATORS.iter().find(|(text, _)| ahead.starts_with(text)).copied().unwrap_or(("<", Op::Reads));
+    *i += operator.len();
+    let blanks = chars[*i..].iter().take_while(|c| matches!(c, ' ' | '\t')).count();
+    *i += blanks;
+    let (writes, dup, heredoc) = match op {
+        Op::Writes => (true, false, false),
+        Op::Dup(writes) => (writes, true, false),
+        Op::Heredoc => (false, false, true),
+        Op::Reads => (false, false, false),
+    };
     let target = read_word(chars, i);
     if heredoc {
         heredocs.push(target);
