@@ -12,17 +12,31 @@
 # - shows every entry as the old version did, field by field (new fields may be added);
 # - runs `init --all`, which renames the names v0.4.0 stopped taking, and writes (comments, status changes)
 #   without an error;
-# - logs changes to an entry (`## Activity`, which v0.6.0 added), which the old `kb` keeps when it writes the entry.
+# - logs changes to an entry (`## Activity`, which v0.6.0 added), which the old `kb` keeps when it writes the entry;
+# - lists each project's users (`projects/NAME.users`, which v0.9.10 added) from the names the old brains use, the
+#   same when run twice, and without bringing back a user deleted since.
 #
-# CI runs it when a change touches it (the `upgrade` job). It needs cargo, curl, git, python3 and the repository's
-# tags, and touches nothing outside a temporary folder.
+# And the agent files that release wrote (`agent_files`): its `init` in a scratch repository with the user's own text
+# around the section in `CLAUDE.md` and `AGENTS.md` and the user's own hooks and permissions in
+# `.claude/settings.local.json` and `.codex/hooks.json`; then this build's `init --all` leaves all of that as it was,
+# brings the section to this build's (the one a fresh `init` writes) and adds its hooks, and every hook command runs
+# with a sample payload without an error. `kb init --user` (the user-level files) is never run by `init --all`, so
+# there is nothing of it to upgrade here: e2e/hooks.sh covers it.
+#
+# The state the kanban app keeps (`kanbrain-app`: profile, drawer width, minimized columns, sessions) is written by
+# this build only; no released `kb` writes those formats, so core's and the app's tests read a fixture of each
+# format (`e2e/fixtures/state/`, see docs/data-format.md).
+#
+# CI runs it on every pull request to `main`, push to `main` and release, and on any change that touches it (the
+# `upgrade` job). `UPGRADE_TAGS` (a space-separated list) limits it to those tags, for a quick run by hand. It needs
+# cargo, curl, git, python3 and the repository's tags, and touches nothing outside a temporary folder.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=e2e/lib.sh
 . "$(dirname "$0")/lib.sh"
 cargo build -q --manifest-path "$repo/Cargo.toml" --bin kb
-head_kb="$repo/target/debug/kb"
+head_kb="${CARGO_TARGET_DIR:-$repo/target}/debug/kb"
 releases="https://github.com/singudotdev/kanbrain/releases/download"
 asset="kb-x86_64-unknown-linux-musl.tar.gz"
 
@@ -79,6 +93,8 @@ build() {
     p accept "$d1" "Agreed." >/dev/null
     p reject "$d2" "Too heavy for now." >/dev/null
     a ask "$a2" "Stripe or Adyen?" >/dev/null
+    # A named person: releases without `--as` refuse it, and write no such name.
+    p comment "$a4" --as Ana "Ana's note" >/dev/null 2>&1 || true
     p comment "$a2" "Stripe." >/dev/null
     cd "$w/src/shop/web"
     p project notes "Web: the front end" >/dev/null
@@ -225,9 +241,156 @@ sys.exit(1 if problems else 0)
 EOF
 }
 
-tags=$(git -C "$repo" tag -l 'v*' --sort=version:refname)
+# After `init --all`, the project lists of users (`projects/NAME.users`) exist for the central brain and each project,
+# hold the names the old data used (Ana, where the release took `--as`), and a second `init --all` changes nothing,
+# nor brings back a user taken out in between. $1 is the old data, $2 the copy `init --all` ran in.
+users_listed() {
+    local old=$1 w=$2 central=$2/home/central names before project
+    for project in central shop solo; do
+        [ -f "$central/projects/$project.users" ] || fail "$tag: no list of users for \`$project\` after init --all"
+    done
+    names=$(cd "$w/src/shop/api" && person "$head_kb" "$w/home" user)
+    if grep -qsE '^### [^(]*\((as )?Ana[,)]' "$old/src/shop/api/.brain/"*.md; then
+        grep -qx 'Ana' <<<"$names" || fail "$tag: Ana, who commented, isn't one of shop's users: $names"
+        ana=$((ana + 1))
+    fi
+    before=$(cd "$central" && find . -type f -not -path './.git/*' | sort | xargs sha256sum)
+    (cd "$w/home" && person "$head_kb" "$w/home" init --all >/dev/null) || fail "$tag: a second init --all failed"
+    [ "$before" = "$(cd "$central" && find . -type f -not -path './.git/*' | sort | xargs sha256sum)" ] ||
+        fail "$tag: a second init --all changed the central brain"
+    # `kb user delete` asks on a terminal: the file is edited as it leaves it, without the line.
+    grep -v '^- Ana$' "$central/projects/shop.users" >"$central/projects/shop.users.new"
+    mv "$central/projects/shop.users.new" "$central/projects/shop.users"
+    (cd "$w/home" && person "$head_kb" "$w/home" init --all >/dev/null) || fail "$tag: a third init --all failed"
+    if (cd "$w/src/shop/api" && person "$head_kb" "$w/home" user) | grep -qx Ana; then
+        fail "$tag: init --all brought back a user taken out"
+    fi
+}
+
+# The user's own text in the agent files of the scratch repository $1 (see `agent_files`): around what `init` writes.
+seed_user_files() {
+    printf '# My app\n\nMy own rules: tabs, not spaces.\n' >"$1/CLAUDE.md"
+    printf '# Agents\n\nBe kind to the reviewer.\n' >"$1/AGENTS.md"
+    printf '%s\n' '{"permissions":{"allow":["Bash(ls:*)"]},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo mine"}]}]}}' \
+        >"$1/.claude/settings.local.json"
+    printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo codex mine"}]}]}}' \
+        >"$1/.codex/hooks.json"
+}
+after_user_files() {
+    printf '\n## Mine, after\nkeep me too\n' | tee -a "$1/CLAUDE.md" >>"$1/AGENTS.md"
+}
+
+# What the agent files `kb` $2 of release $1 wrote look like after this build's `init --all`, in a scratch repository
+# under $3 with the user's own text in them (see the header), against a fresh `init` of this build's in the same.
+agent_files() {
+    local tag=$1 old=$2 w=$3 payload command
+    local home="$w/home" repo_dir="$w/repo" fresh="$w/fresh"
+    mkdir -p "$home/central" "$home/bin" "$repo_dir/.claude" "$repo_dir/.codex" "$fresh/.claude" "$fresh/.codex"
+    ln -s "$head_kb" "$home/bin/kb"
+    seed_user_files "$repo_dir"
+    seed_user_files "$fresh"
+    git -C "$repo_dir" init -q
+    git -C "$fresh" init -q
+    # What a release writes is what it writes: one without Codex files (`--agent codex`) just has none to upgrade.
+    (cd "$repo_dir" && person "$old" "$home" init agentproj >/dev/null) || fail "$tag: its init failed"
+    (cd "$repo_dir" && person "$old" "$home" init --agent codex >/dev/null 2>&1) || true
+    after_user_files "$repo_dir"
+    (cd "$repo_dir" && person "$head_kb" "$home" init --all >"$w/init-all.out" 2>&1) ||
+        fail "$tag: init --all with agent files failed: $(cat "$w/init-all.out")"
+    (cd "$fresh" && KANBRAIN_DIR="$w/fresh-central" person "$head_kb" "$home" init agentfresh >/dev/null &&
+        KANBRAIN_DIR="$w/fresh-central" person "$head_kb" "$home" init --agent codex >/dev/null) ||
+        fail "$tag: this build's init failed"
+    after_user_files "$fresh"
+
+    python3 -I - "$repo_dir" "$fresh" <<'PY' || fail "$tag: agent files after init --all (above)"
+import json
+import pathlib
+import re
+import sys
+
+repo, fresh = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+START = re.compile(r"<!-- kanbrain:start[^>]*-->")
+END = "<!-- kanbrain:end -->"
+problems = []
+
+
+def split(text):
+    """(before, section, after) around the one section, or None."""
+    if len(START.findall(text)) != 1 or text.count(END) != 1:
+        return None
+    before, rest = START.split(text, 1)
+    section, after = rest.split(END, 1)
+    return before, section, after
+
+
+for name in ("CLAUDE.md", "AGENTS.md"):
+    text, want = (repo / name).read_text(), (fresh / name).read_text()
+    for mine in ("# My app", "My own rules", "# Agents", "Be kind to the reviewer", "keep me too"):
+        if mine in want and mine not in text:
+            problems.append(f"{name}: lost the user's `{mine}`")
+    old, new = split(text), split(want)
+    if old is None:
+        # A release that put no section in the file leaves it for `init --all` as the user's alone.
+        if START.search(text):
+            problems.append(f"{name}: not a single section")
+        continue
+    if new is None:
+        problems.append(f"{name}: a section this build's init doesn't write")
+        continue
+    if old[1] != new[1]:
+        problems.append(f"{name}: the section isn't this build's")
+    if not re.search(r"<!-- kanbrain:start v\d+\.\d+\.\d+ -->", text):
+        problems.append(f"{name}: the section's marker has no version")
+    if (old[0], old[2]) != (new[0], new[2]):
+        problems.append(f"{name}: the user's text around the section changed")
+
+claude = json.loads((repo / ".claude/settings.local.json").read_text())
+if claude.get("permissions") != {"allow": ["Bash(ls:*)"]}:
+    problems.append(f"claude settings: the user's permissions changed: {claude.get('permissions')}")
+commands = [h["command"] for gs in claude["hooks"].values() for g in gs for h in g["hooks"]]
+if "echo mine" not in commands:
+    problems.append("claude settings: the user's own hook is gone")
+for need in ("kb context", "kb hook prompt", "kb hook stop", "kb hook edit", "kb hook tool"):
+    if commands.count(need) != 1:
+        problems.append(f"claude settings: `{need}` is there {commands.count(need)} times")
+codex = json.loads((repo / ".codex/hooks.json").read_text())
+commands = [h["command"] for gs in codex["hooks"].values() for g in gs for h in g["hooks"]]
+if "echo codex mine" not in commands:
+    problems.append("codex hooks: the user's own hook is gone")
+if len(commands) != len(set(commands)):
+    problems.append(f"codex hooks: a hook twice: {commands}")
+if problems:
+    print("\n".join(problems))
+sys.exit(1 if problems else 0)
+PY
+
+    # Every kanbrain hook command runs, with a sample payload, and ends without an error.
+    payload=$(printf '{"session_id":"upgrade-e2e","cwd":"%s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"prompt":"hello"}' "$repo_dir")
+    while IFS= read -r command; do
+        (cd "$repo_dir" && printf '%s' "$payload" | env "${without_agent[@]}" PATH="$home/bin:$PATH" HOME="$home" \
+            KANBRAIN_DIR="$home/central" KANBRAIN_STATE_DIR="$home/state" XDG_CACHE_HOME="$home/.cache" \
+            XDG_DATA_HOME="$home/.local/share" sh -c "$command" >"$w/hook.out" 2>&1) ||
+            fail "$tag: the hook \`$command\` failed: $(cat "$w/hook.out")"
+        hooks_run=$((hooks_run + 1))
+    done < <(python3 -I - "$repo_dir" <<'PY'
+import json
+import pathlib
+import sys
+
+for name in (".claude/settings.local.json", ".codex/hooks.json"):
+    settings = json.loads((pathlib.Path(sys.argv[1]) / name).read_text())
+    for groups in settings["hooks"].values():
+        for g in groups:
+            for h in g["hooks"]:
+                if h["command"].startswith("kb "):
+                    print(h["command"])
+PY
+    )
+}
+
+tags=${UPGRADE_TAGS:-$(git -C "$repo" tag -l 'v*' --sort=version:refname)}
 [ -n "$tags" ] || fail "no release tags: fetch them (git fetch --tags)"
-tested=0 dashes=0 uppers=0 repos=0 kept=0
+tested=0 dashes=0 uppers=0 repos=0 kept=0 ana=0 hooks_run=0
 for tag in $tags; do
     # A tag whose release isn't out (being built, or its run failed) has nothing to download: not a failure here.
     status=$(curl -sSL -o /dev/null -w '%{http_code}' "$releases/$tag/$asset.sha256") || fail "$tag: no answer"
@@ -275,6 +438,7 @@ for tag in $tags; do
 
     (cd "$dir/head/home" && person "$head_kb" "$dir/head/home" init --all >/dev/null) || fail "$tag: init --all failed"
     renamed "$dir/data" "$dir/head"
+    users_listed "$dir/data" "$dir/head"
     (cd "$dir/head/src/shop/api" && person "$head_kb" "$dir/head/home" comment 2 "from this build ✓" >/dev/null &&
         agent "$head_kb" "$dir/head/home" comment 1 "an agent, from this build" >/dev/null &&
         person "$head_kb" "$dir/head/home" start 3 >/dev/null && person "$head_kb" "$dir/head/home" park 3 >/dev/null) ||
@@ -294,13 +458,20 @@ for tag in $tags; do
         kept=$((kept + 1))
     fi
     [ "$(activity "$head_kb")" = "$logged" ] || fail "$tag: its kb lost this build's activity: $(activity "$head_kb")"
+    agent_files "$tag" "$old_kb" "$dir/agent"
     echo "PASS $tag"
     tested=$((tested + 1))
 done
 [ "$tested" -gt 0 ] || fail "no release to upgrade from"
-[ "$kept" -gt 0 ] || fail "no release wrote an entry with this build's activity, to keep it"
-# Releases before v0.4.0 took these names and are never deleted, so some always wrote them.
-if [ "$dashes" -eq 0 ] || [ "$uppers" -eq 0 ] || [ "$repos" -eq 0 ]; then
-    fail "no release wrote the names v0.4.0 refuses (renamed: $dashes \`-dash\`, $uppers \`Central\`, $repos \`-docs\`)"
+# A run limited to some tags (by hand) can't tell whether the releases there wrote all of these.
+if [ -z "${UPGRADE_TAGS:-}" ]; then
+    [ "$kept" -gt 0 ] || fail "no release wrote an entry with this build's activity, to keep it"
+    # Releases before v0.4.0 took these names and are never deleted, so some always wrote them.
+    if [ "$dashes" -eq 0 ] || [ "$uppers" -eq 0 ] || [ "$repos" -eq 0 ]; then
+        fail "no release wrote the names v0.4.0 refuses (renamed: $dashes \`-dash\`, $uppers \`Central\`, $repos \`-docs\`)"
+    fi
+    [ "$ana" -gt 0 ] || fail "no release wrote a named user's comment (\`--as\`)"
+    [ "$hooks_run" -gt 0 ] || fail "no hook of any release's agent files ran"
 fi
+echo "named users kept by $ana releases, $hooks_run hooks run"
 echo "PASS upgrade.sh"

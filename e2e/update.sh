@@ -12,15 +12,20 @@
 # - this build reads the brains (`list`, `show`, `context`);
 # - the installer ran this build's `init --all`: running it again changes no project's agent instructions.
 #
-# Run it before a release, with the repository's tags; it needs cargo, curl, git, python3 and tar, and touches
-# nothing outside a temporary folder.
+# It runs for every release tag there is, so the update is checked from the oldest release (the first tag, which must
+# still be downloadable), every one in between and the previous one, up to this build; the run fails if the oldest or
+# the newest published release was not among them. `UPDATE_TAGS` (a space-separated list) limits it, by hand.
+#
+# CI runs it on every pull request to `main`, push to `main` and release, and when what it checks changes; run it
+# before a release, with the repository's tags. It needs cargo, curl, git, python3 and tar, and touches nothing
+# outside a temporary folder.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=e2e/lib.sh
 . "$(dirname "$0")/lib.sh"
 cargo build -q --manifest-path "$repo/Cargo.toml" --bin kb
-head_kb="$repo/target/debug/kb"
+head_kb="${CARGO_TARGET_DIR:-$repo/target}/debug/kb"
 releases="https://github.com/singudotdev/kanbrain/releases/download"
 asset="kb-x86_64-unknown-linux-musl.tar.gz"
 # After every release, so each updater takes it for a newer one.
@@ -82,9 +87,9 @@ person() {
         XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" "$bin" "$@"
 }
 
-tags=$(git -C "$repo" tag -l 'v*' --sort=version:refname)
+tags=${UPDATE_TAGS:-$(git -C "$repo" tag -l 'v*' --sort=version:refname)}
 [ -n "$tags" ] || fail "no release tags: fetch them (git fetch --tags)"
-tested=0
+tested=0 first_tested='' last_tested=''
 for tag in $tags; do
     status=$(command curl -sSL -o /dev/null -w '%{http_code}' "$releases/$tag/$asset.sha256") || fail "$tag: no answer"
     if [ "$status" = 404 ]; then
@@ -120,6 +125,15 @@ for tag in $tags; do
         fail "$tag: the update didn't bring the project's agent instructions up to date"
     echo "PASS $tag"
     tested=$((tested + 1))
+    first_tested=${first_tested:-$tag}
+    last_tested=$tag
 done
 [ "$tested" -gt 0 ] || fail "no release to update from"
+if [ -z "${UPDATE_TAGS:-}" ]; then
+    read -ra all_tags <<<"$tags"
+    [ "$first_tested" = "${all_tags[0]}" ] || fail "the oldest release ${all_tags[0]} wasn't updated from (the first was $first_tested)"
+    # The newest tag may be a release being built, with nothing to download yet: the one before it counts then.
+    [ "$last_tested" = "${all_tags[-1]}" ] || [ "$last_tested" = "${all_tags[-2]}" ] ||
+        fail "neither of the two newest tags was updated from (the last was $last_tested)"
+fi
 echo "PASS update.sh"

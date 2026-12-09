@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The upgrade check (`e2e/upgrade.sh`, `e2e/update.sh`) runs for every pull request into `main`, push to `main` and
+  release branch, and the release workflow publishes nothing for a commit whose `upgrade from released versions` CI job
+  didn't pass.
+
+### Added
+
+- Upgrade checks from every release of the agent files its `init` wrote (the `CLAUDE.md`/`AGENTS.md` section, Claude
+  Code's and Codex's hooks, with the user's own text, permissions and hooks around them, and each hook run), of the
+  users lists made by `init --all`, and fixtures of every released brain format and of the app's state folder read by
+  tests; `e2e/update.sh` fails unless it started from the oldest and a newest release. The rules for changing the data
+  format are in `docs/data-format.md`.
+
 ## [0.9.19] - 2026-12-09
 
 ### Added
