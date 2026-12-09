@@ -221,7 +221,7 @@ a verdict on the decision it names (`#ID`), whoever gives it; the app always wri
 An agent that splits its work between subagents (Claude Code's, for one) gives each part that changes the repository
 its own task and runs the board itself: it starts the task before launching the subagent, then comments the result
 and finishes it. Subagents only do the work, so they need to know nothing about kanbrain. Doing isn't limited, so
-the board shows every part running at once, in green; your own task, if one runs, stays in cyan, and
+the board shows every part running at once, in green (purple, like the person's `@name` chip, when the task is assigned to a person, who owns it); your own task, if one runs, stays in cyan, and
 the agent never parks, finishes or moves it. Its `kb` commands can run at the same time: each takes the brain's
 write lock, as the kanban app does while it acts, so none overwrites another's change.
 

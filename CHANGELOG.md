@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- A task an agent works on that is assigned to a person is marked in purple, the color of the person's `@name` chip, not green: green now means an agent carries
+  it alone. Your own running tasks stay cyan, whoever they are assigned to.
+
 ### Changed
 
 - The section `kb init` writes is generic (3169 bytes, 35 lines, from 3312 and 36): it no longer names pull requests, CI, checks or
