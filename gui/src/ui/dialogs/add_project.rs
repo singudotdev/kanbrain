@@ -94,7 +94,7 @@ fn user_level_box(checked: bool, cx: &mut Context<BrainView>) -> Div {
         .child(check(checked))
         .child("Also set up kanbrain for all my agents (user level)")
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.act(cx, |b| b.key_add_project_user_level());
+            this.act(cx, Board::key_add_project_user_level);
         }));
     div().flex().flex_col().gap_0p5().child(toggle).child(dim_small(
         "A 3-line block in your agents' own CLAUDE.md / AGENTS.md and the workflow hooks, for every repository with a \

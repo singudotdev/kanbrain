@@ -450,22 +450,7 @@ impl Command {
                 offer_user_level();
                 return update::update_program(&projects::central_dir()?, program);
             }
-            Command::Init(name, repo, codex) => {
-                platform::ensure_not_root()?;
-                if project.is_some() {
-                    bail!("init works on the current directory; leave out --project");
-                }
-                let root = std::env::current_dir().context("reading the current directory")?;
-                let mut steps = init::init_steps(&root, name.as_deref(), repo.as_deref(), &projects::central_dir()?)?;
-                if codex {
-                    steps.extend(init::codex_lines(&root).into_iter().map(|(_, line)| manage::Step::other(line)));
-                }
-                for line in &steps {
-                    println!("{line}");
-                }
-                offer_user_level();
-                return Ok(());
-            }
+            Command::Init(name, repo, codex) => return run_init(name.as_deref(), repo.as_deref(), codex, project),
             Command::InitAll => {
                 platform::ensure_not_root()?;
                 init::init_all(&projects::central_dir()?)?.iter().for_each(|line| println!("{line}"));
@@ -598,6 +583,24 @@ fn run_user_level(init: bool, project: Option<&str>) -> Result<()> {
     for line in lines {
         println!("{line}");
     }
+    Ok(())
+}
+
+/// Runs `kb init [NAME]` here, then offers the user-level setup.
+fn run_init(name: Option<&str>, repo: Option<&str>, codex: bool, project: Option<&str>) -> Result<()> {
+    platform::ensure_not_root()?;
+    if project.is_some() {
+        bail!("init works on the current directory; leave out --project");
+    }
+    let root = std::env::current_dir().context("reading the current directory")?;
+    let mut steps = init::init_steps(&root, name, repo, &projects::central_dir()?)?;
+    if codex {
+        steps.extend(init::codex_lines(&root).into_iter().map(|(_, line)| manage::Step::other(line)));
+    }
+    for line in &steps {
+        println!("{line}");
+    }
+    offer_user_level();
     Ok(())
 }
 
