@@ -1,5 +1,7 @@
 # Integrations
 
+How kanbrain fits with other tools: status bars, syncing between machines, and notes apps.
+
 ## Status bars
 
 `kb status` prints the running tasks and their clocks, or `idle`, then how many tasks wait for your answer, if any

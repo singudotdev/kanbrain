@@ -1073,7 +1073,11 @@ fn context_puts_what_waits_on_someone_before_the_backlog_and_says_the_hooks_in_a
     assert!(context[todo_at..done_at].contains(&format!("#{todo} Backlog item")), "{context}");
     let first = context.lines().nth(2).unwrap();
     assert!(first.starts_with("Hooks refuse file edits, history-changing git commands and shell writes"), "{first}");
-    assert!(first.contains("`kb add --start TITLE`") && first.contains("`kb` is never refused"), "{first}");
+    assert!(
+        first.contains("`kb add --start TITLE`")
+            && first.contains("`kb` commands are never refused, except the user's own"),
+        "{first}"
+    );
 }
 
 #[test]
@@ -1101,4 +1105,33 @@ fn context_has_no_special_notes_section_while_a_task_awaits() {
     assert!(!context.contains("Notes: #ci"), "{context}");
     assert!(context.contains("## Notes\n\n- #2 Other note\n- #1 macOS fails"), "{context}");
     assert!(context.contains("More: `kb help agents TOPIC`: waiting (a task awaiting something outside the board)"));
+}
+
+#[test]
+fn context_points_to_the_topic_of_what_it_shows() {
+    let (mut brain, _dir) = brain();
+    let pointer = |brain: &Brain| brain.context_markdown().lines().find(|l| l.starts_with("More: ")).map(String::from);
+    let topics = |brain: &Brain| pointer(brain).unwrap_or_default();
+
+    // A decision: the topic for choosing between approaches.
+    brain.add(new(Kind::Decision, "Use Redis")).unwrap();
+    assert_eq!(
+        pointer(&brain).unwrap(),
+        "More: `kb help agents TOPIC`: decisions (earlier ones; a choice that isn't yours to make)."
+    );
+
+    // Tags and people on open tasks.
+    let tagged = brain.add(NewEntry { tags: vec!["auth".into()], ..new(Kind::Task, "Tagged") }).unwrap();
+    assert!(topics(&brain).ends_with("; tags (reuse the board's)."), "{}", topics(&brain));
+    let assigned = brain.add(NewEntry { assigned: vec!["ana".into()], ..new(Kind::Task, "Ana's") }).unwrap();
+    assert!(topics(&brain).contains("; people (a task assigned to someone isn't yours); tags ("), "{}", topics(&brain));
+
+    // A blocked task, while what blocks it isn't done.
+    assert!(brain.block(assigned, &[tagged], &[]).unwrap());
+    assert!(topics(&brain).contains("dependencies (a task blocked by others); decisions ("), "{}", topics(&brain));
+    brain.set_status(tagged, Status::Done).unwrap();
+    assert!(!topics(&brain).contains("dependencies"), "nothing blocks it now: {}", topics(&brain));
+    assert!(!topics(&brain).contains("tags"), "the tagged task is done: {}", topics(&brain));
+    brain.set_status(assigned, Status::Done).unwrap();
+    assert!(!topics(&brain).contains("people"), "the assigned task is done: {}", topics(&brain));
 }

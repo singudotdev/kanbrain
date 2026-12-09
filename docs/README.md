@@ -11,7 +11,7 @@ remember when they moved, and track the time spent on them.
 1. [Getting started](getting-started.md): install, first run, where data lives
 2. [Tasks, tags & search](tasks-and-tags.md): the board, statuses and history, tags, descriptions and comments, notes and decisions, search
 3. [Time tracking](time-tracking.md): sessions, several tasks in Doing at once, and reports
-4. [For coding agents](agents.md): `.brain/` per project, what goes where, the agent commands, JSON
+4. [For coding agents](agents.md): setting a project up for agents, the hooks that hold them to the workflow, where an agent learns each step, asking you, several repositories
 5. [Keybindings](keybindings.md): every key and mouse action in the kanban app
 6. [Command line](cli.md): `list`, `status`, `report`, `init`, `deinit`, `update`, `hook`, `path`, `profile`, `user`,
    `completions`, and the agent commands
@@ -31,7 +31,7 @@ remember when they moved, and track the time spent on them.
 - **Doing isn't limited.** Any number of tasks can be in Doing, each with its own clock running, whether you or an
   agent started them ([Time tracking](time-tracking.md#how-it-works)).
 - **Mouse or keyboard.** Every action has a button, and every button has a key, named in its tooltip; `?` opens a command palette that lists what can be done now, searchable, and runs one.
-- **Zero config.** The only settings are optional environment variables.
+- **Zero config.** Nothing is needed to start; the few settings are optional environment variables and two commands that save one in the brain (`kb docs-links`, `kb archive --after`).
 
 ## Concepts in 30 seconds
 

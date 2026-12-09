@@ -39,7 +39,7 @@ a column several times to size it, where its
   of what grows is `Rows::frame` building its vectors and `Board::column` looking up each task, about 0.03 ms for
   each thousand tasks.
 - The cards lay out to the pixel as before: their positions and sizes, compared before and after on a board of fifty.
-- The brain's decision #83 chose this before caching each card in its own view. Moving the window
+- The maintainers' board (decision #83 there, not in this repository) chose this before caching each card in its own view. Moving the window
   refreshes it, which skips GPUI's view caches, so only a cheaper card makes that faster. Caching the cards is left
   until a frame needs it.
 - A list laid out as a flex column with a gap pays the measuring again. A long list spaces its rows by margins.

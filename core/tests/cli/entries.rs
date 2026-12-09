@@ -787,7 +787,8 @@ fn an_agent_cant_finish_a_task_without_the_comment_with_done_checked_and_not_che
     assert_eq!(status(), Status::Doing);
     // `--no-evidence` is the user's.
     let flag = run_as(dir.path(), Author::Agent, &["done", &id_text, "--no-evidence"]).unwrap_err().to_string();
-    assert_eq!(flag, format!("--no-evidence is for the user: an agent comments what it did, then runs `kb done {id}`"));
+    assert!(flag.starts_with("--no-evidence is for the user. Run `kb comment"), "{flag}");
+    assert!(flag.contains(&format!("then `kb done {id}`")) && flag.contains(&format!("`kb ask {id} TEXT`")), "{flag}");
     assert_eq!(status(), Status::Doing);
     run_as(dir.path(), Author::Agent, &["comment", &id_text, "Done: it. Checked: tests. Not checked: the app."])
         .unwrap();

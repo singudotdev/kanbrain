@@ -74,8 +74,8 @@ pub const USAGE: &str = "\
             block until a person answers what task ID waits on (or decision ID is accepted or
             rejected), then print the answer; gives up after 8 minutes (0: never)
   await ID URL|--clear
-            record that a task waits on a pull request (or issue) at URL, which `context` and `show`
-            name until it's done; kb checks nothing: whoever reads it looks at the page
+            record that a task waits on something outside the board (a pull request, a build...) at URL, which
+            `context` and `show` name until it's done; kb checks nothing: whoever reads it looks at the page
   propose ID [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT|-] TITLE…
             propose a decision for a task: linked to it, which asks about it and is parked
   accept ID [TEXT…|-]
@@ -693,6 +693,15 @@ fn assign(brain: &mut Brain, id: u32, names: &[String], add: bool) -> Result<u32
 /// What `done` takes to say there is no evidence to wait for.
 const NO_EVIDENCE: &str = "--no-evidence";
 
+/// What an agent does to finish task `id`: the evidence in a comment, then `done`; and what it couldn't check.
+fn how_to_finish(id: u32) -> String {
+    format!(
+        "Run `kb comment {id} \"Done: what changed. Checked: what you ran and its result. Not checked: what's \
+         left\"`, then `kb done {id}`; what you couldn't check isn't done: `kb ask {id} TEXT` the user to check it, \
+         saying how"
+    )
+}
+
 /// Warns on stderr of what `start`, `park` or `done` on task `id` may be getting wrong: the task is someone else's, or
 /// (for `done`, unless `no_evidence`) nothing was said on it since it was started. For an agent, `done` is refused
 /// unless a comment since the task was started says `Done:`, `Checked:` and `Not checked:`, and `--no-evidence` is:
@@ -710,14 +719,12 @@ fn warn_before_moving(brain: &Brain, id: u32, status: Status, no_evidence: bool)
     }
     if brain.author == Author::Agent {
         if no_evidence {
-            bail!("{NO_EVIDENCE} is for the user: an agent comments what it did, then runs `kb done {id}`");
+            bail!("{NO_EVIDENCE} is for the user. {}", how_to_finish(id));
         }
         if task.lacks_done_comment() {
             bail!(
-                "#{id} can't be done yet: no comment since it was started has `Done:`, `Checked:` and `Not checked:`. \
-                 Run `kb comment {id} \"Done: what changed. Checked: what you ran and its result. Not checked: what's \
-                 left\"`, then `kb done {id}`; what you couldn't check isn't done: `kb ask {id} TEXT` the user to check \
-                 it, saying how"
+                "#{id} can't be done yet: no comment since it was started has `Done:`, `Checked:` and `Not checked:`. {}",
+                how_to_finish(id)
             );
         }
     } else if !no_evidence && task.lacks_evidence() {

@@ -21,8 +21,8 @@ const PROPOSED_HINT: &str = "- A proposed decision is not in force until the use
 /// Said first in every context: the hooks that stop work skipping the board, and how to get past them.
 const HOOKS_LINE: &str = "Hooks refuse file edits, history-changing git commands and shell writes while no task of this \
     session is in Doing (`kb add --start TITLE` first), refuse `kb done` without a comment with Done:/Checked:/Not \
-    checked:, and hold a stop once while a task you started has no comment; `kb` is never refused. `kb help agents \
-    workflow`.";
+    checked:, and hold a stop once while a task you started has no comment; `kb` commands are never refused, except \
+    the user's own. `kb help agents workflow`.";
 /// Longest excerpt of a latest comment, in characters.
 const EXCERPT_CHARS: usize = 120;
 /// Notes and decisions in force listed under a task in progress; the rest are counted.
@@ -134,6 +134,19 @@ impl Brain {
             topics.push("waiting (tasks waiting for an answer, or answered)");
         } else if self.tasks.iter().any(|t| t.waiting().is_some()) {
             topics.push("waiting (a task awaiting something outside the board)");
+        }
+        let open = |t: &&Task| t.status != Status::Done;
+        if self.tasks.iter().filter(open).any(|t| !self.open_blockers(t).is_empty()) {
+            topics.push("dependencies (a task blocked by others)");
+        }
+        if self.tasks.iter().any(|t| t.kind == Kind::Decision) {
+            topics.push("decisions (earlier ones; a choice that isn't yours to make)");
+        }
+        if self.tasks.iter().filter(open).any(|t| !t.assigned.is_empty()) {
+            topics.push("people (a task assigned to someone isn't yours)");
+        }
+        if self.tasks.iter().filter(open).any(|t| !t.tags.is_empty()) {
+            topics.push("tags (reuse the board's)");
         }
         if topics.is_empty() {
             return Ok(());

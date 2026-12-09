@@ -64,7 +64,10 @@ fn every_topic_has_a_name_text_and_purpose_on_one_line() {
 #[test]
 fn the_rules_moved_out_of_the_section_are_in_their_topics() {
     for (name, needles) in [
-        ("subagents", &["`add --start`", "lookups and research get no task"][..]),
+        (
+            "subagents",
+            &["`add --start`", "lookups and research get no task", "what they change counts under your task"][..],
+        ),
         ("notes", &["`add --note --link ID --body - TITLE`", "`review ID`", "`retire ID WHY`"]),
         ("decisions", &["`add --decision --link ID --body - TITLE`", "`propose ID --body - TITLE`", "--since 30d"]),
         ("tags", &["`--tag TAG`", "`tag ID +TAG|-TAG`", "`tag OLD NEW`", "only when asked"]),

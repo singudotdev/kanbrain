@@ -86,15 +86,17 @@ Either way, this sets up everything an agent needs:
 3. **Tells the agents how to use it.** It writes a short "Project memory" section into `CLAUDE.md` and/or `AGENTS.md`
    (it creates `CLAUDE.md` if neither file exists). Agents read that file at the start of every session. The section
    sits between `<!-- kanbrain:start/end -->` markers, so the rest of the file is left alone. For Claude Code it
-   also adds hooks to `.claude/settings.local.json`: they hand the agent `kb context` at the start of each session
-   and after compaction, remind it to describe an undescribed project and to comment on the task it started, tell
-   it of your comments on a task it's working on with its next step, and send it to `kb` when it tries to write the
-   brain's files itself. Upgrading refreshes them in every project: the installer and `kb update` run
-   `kb init --all`, and `kb context` adds a release's new hooks with the next session. For Codex, a `.codex/`
-   folder (or `kb init --agent codex`) makes it write `.codex/hooks.json` too; trust them in Codex's `/hooks`.
+   also adds hooks to `.claude/settings.local.json`: they hand the agent `kb context` at the start of each session,
+   hold it to the workflow (a task in Doing before it changes files, a comment on the tasks it started, evidence
+   before `done`, a described project) and send it to `kb` when it tries to write the brain's files itself. Upgrading
+   refreshes them in every project: the installer and `kb update` run `kb init --all`. For Codex, a `.codex/` folder
+   (or `kb init --agent codex`) makes it write `.codex/hooks.json` too; trust them in Codex's `/hooks`. Each hook,
+   and what the agent is told, is in [For coding agents](docs/agents.md).
 
 To stop a repository being a project, run `kb deinit` in it, or `kb --project NAME deinit` from
-anywhere. This unregisters it and removes the section, but keeps `.brain/` and its data.
+anywhere. This unregisters it and removes the section, but keeps `.brain/` and its data. To have every repository on
+your account follow the project's section where it has a `.brain/`, with no `kb init` in each, run `kb init --user`
+(opt-in, yours to run; `kb deinit --user` takes it out).
 
 ### How an agent uses it
 
@@ -109,7 +111,7 @@ kb start 4                         # 3. clock starts (an agent can run several a
 kb comment 4 "token refresh race; fix next"   # 4. a step done, a cause found: one or two lines
 echo "Context…/Decision…/Consequences…" | \
   kb add --decision --link 4 --body - "Retry refresh once"   # 5. record why an approach was chosen
-kb comment 4 "cargo test: 48 passed; [PR #12](https://github.com/you/shop/pull/12) merged"   # 6. the evidence: no task done without it
+kb comment 4 "Done: retry once. Checked: cargo test, 48 passed. Not checked: the app"   # 6. the evidence
 kb done 4                          #    finish (what it couldn't check, it `kb ask`s you to)
 ```
 
@@ -170,7 +172,7 @@ rest) is in the [Command line](docs/cli.md) reference; `kb --help` prints the sa
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | install options, first run, where data lives |
-| [For coding agents](docs/agents.md) | `init`, the agent workflow, keeping it cheap |
+| [For coding agents](docs/agents.md) | `init`, the hooks, where an agent learns each step, asking you |
 | [Command line](docs/cli.md) | every command and option, what each prints, JSON output |
 | [Tasks, tags & search](docs/tasks-and-tags.md) | statuses, history, tags, comments, notes and decisions |
 | [Time tracking](docs/time-tracking.md) | sessions and reports |
