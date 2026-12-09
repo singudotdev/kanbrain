@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.18] - 2026-12-09
+
 ### Changed
 
 - The section `kb init` writes is shorter (3312 bytes, 36 lines, from 3761 and 41): the core cycle comes first, the
@@ -1149,7 +1151,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...HEAD
+[0.9.18]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...v0.9.17
 [0.9.16]: https://github.com/singudotdev/kanbrain/compare/v0.9.15...v0.9.16
 [0.9.15]: https://github.com/singudotdev/kanbrain/compare/v0.9.14...v0.9.15
