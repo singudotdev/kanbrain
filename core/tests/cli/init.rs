@@ -916,6 +916,7 @@ fn init_all_report_lists_each_repository_with_what_became_of_it_and_a_summary() 
     assert!(text.contains("      - updated CLAUDE.md: the \"Project memory\" section"), "{text}");
     assert!(text.contains(&format!("  shop/web  {}: up to date", at("shop/web"))), "{text}");
     assert!(text.contains("Projects (3 projects, 4 repositories):"), "{text}");
+    assert!(!text.contains("Data and registry:"), "nothing changed in the data: {text}");
     assert!(text.contains("blog  ") && text.contains("no agent file has the kanbrain section"), "{text}");
     assert!(text.contains("skipped: its folder is gone"), "{text}");
     assert_eq!(report.summary(), "Summary: 4 repositories checked: 1 refreshed, 1 up to date, 2 left alone, 0 failed");
@@ -934,7 +935,14 @@ fn init_all_report_lists_a_repository_whose_brain_cant_be_migrated_as_failed() {
     assert!(matches!(report.repos[0].status, RepoStatus::Failed(..)), "{:?}", report.repos);
     let text = report.render().join("\n");
     assert!(text.contains(&format!("  shop  {}: FAILED: ", report.repos[0].path.display())), "{text}");
-    assert!(report.summary().ends_with("1 failed; fix the ones that failed, then run `kb init --all` again"));
+    assert_eq!(
+        report.summary(),
+        "Summary: 1 repository checked: 0 refreshed, 0 up to date, 0 left alone, 1 failed; fix the ones that \
+         failed, then run `kb init --all` again"
+    );
+    // The data's own lines come first, under their heading.
+    assert_eq!(text.lines().next(), Some("Data and registry:"), "{text}");
+    assert!(text.lines().nth(1).unwrap().starts_with("  shop: not brought up to date: "), "{text}");
 }
 
 #[test]
