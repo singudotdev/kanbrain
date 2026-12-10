@@ -5,6 +5,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.22] - 2026-12-10
+
+### Added
+
+- Items can reference images, documents and URLs: `kb attach ID FILE|URL|-` puts a markdown link in the description
+  (`--comment`: in a new comment) and prints it. A file of the project is referenced where it is, by its path from the
+  repository root (`--reference`); any other file is imported (`--import`), copied into the brain's `assets/images/`
+  or `assets/documents/` and linked by its path from the brain, the same name with the same content reusing the copy
+  and other content taking `-2`, `-3`… (nothing is overwritten); `-` imports stdin, with `--name` or a timestamp name;
+  a URL is linked as it is. `kb import-limit [SIZE|default]` sets the largest file imported (50MB by default, saved in
+  the brain's `settings`); a bigger one is refused, saying to reference it. A link is plain markdown, so older
+  versions read these brains unchanged and the data format's version stays ([data format](docs/data-format.md#references-images-documents-and-urls)).
+  `kb help agents attachments` tells agents. The core has `kanbrain_core::attach` to make and resolve these links
+  (never outside the brain's `assets/` or the repository).
+
+- The app shows what items reference. In a description, a comment or a project's text, `![alt](dest)` draws the image:
+  one of the brain's `assets/` or of the repository as [`kb attach`](docs/data-format.md#references-images-documents-and-urls)
+  made it, or an `https` URL fetched in the background (at most 10 MB and 20 s each, four at a time, only PNG, JPEG,
+  GIF, WebP and BMP, cached in the cache folder up to 200 MB with the least recently used removed first). `http`, other
+  schemes and `localhost` or private addresses (also after a redirect or a name that resolves to one) are never fetched
+  and show as links, as does an image still loading or that failed, with why. A path that leaves the brain's `assets/`
+  and the repository, or no such file, shows the alt text and why, not an error. `V` (command palette: Show or hide
+  previews of images linked by URL) turns URL previews off and on, remembered for you alone. A click on an image opens
+  it at its own size, and one on a link to a file of the project opens it, with the system's program.
+- Paste and drop in the text editor: `ctrl+v` with an image on the clipboard (a screenshot) imports it into the brain's
+  `assets/images/` under a timestamp name and puts its link at the cursor; files dropped on the window go in the same
+  way, those under the folder holding `.brain/` referenced where they are, the others imported, as `kb attach` does,
+  within the brain's import limit (a bigger file says to raise it with `kb import-limit` or reference it).
+
 ## [0.9.21] - 2026-12-10
 
 ### Changed
@@ -1251,7 +1280,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.21...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.22...HEAD
+[0.9.22]: https://github.com/singudotdev/kanbrain/compare/v0.9.21...v0.9.22
 [0.9.21]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...v0.9.21
 [0.9.20]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19

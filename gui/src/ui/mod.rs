@@ -229,6 +229,9 @@ pub struct BrainView {
     remembered_width: Option<gpui::Pixels>,
     /// The minimized columns last remembered there, so only a change writes; none once a write failed.
     remembered_collapsed: Option<[bool; crate::state::COLUMNS.len()]>,
+    /// Whether previews of image URLs were on when last remembered there, so only a change writes; none once a write
+    /// failed.
+    remembered_previews: Option<bool>,
     /// The profile last remembered there, so only a change writes; none once a write failed.
     remembered_profile: Option<crate::state::Profile>,
     /// The profile the file there last held when looked at, so one `kb profile` wrote is told from the app's own.
@@ -354,6 +357,7 @@ impl BrainView {
         let mut board = board;
         if let Some(folder) = &remembered {
             board.collapsed = remembered::collapsed_columns(folder);
+            board.url_previews = remembered::url_previews(folder);
             board.keep_selection();
             board.profile = kanbrain_core::profile::read(folder);
             // Without one the app asks for it, until it has: closing the dialog asks again at the next start.
@@ -364,6 +368,7 @@ impl BrainView {
         let remembered_profile = board.profile.clone();
         let seen_profile = remembered_profile.clone();
         let remembered_collapsed = Some(board.collapsed);
+        let remembered_previews = Some(board.url_previews);
         let executor = cx.background_executor().clone();
         board.clock = Clock::new(move || executor.now());
         if let Some(failed) = update::take_failure() {
@@ -384,6 +389,7 @@ impl BrainView {
             remembered,
             remembered_width: Some(drawer_width),
             remembered_collapsed,
+            remembered_previews,
             remembered_profile,
             seen_profile,
             remembering: None,
@@ -443,6 +449,27 @@ impl BrainView {
                 _ = this.update(cx, |this, cx| {
                     this.remembered_collapsed = None;
                     this.board.notify(format!("Couldn't remember the minimized columns for next time: {e}"));
+                    cx.notify();
+                });
+            }
+        }));
+    }
+
+    /// Remembers whether image URLs are previewed for the next session, off the window's thread, once that changed.
+    fn remember_previews(&mut self, cx: &mut Context<Self>) {
+        let on = self.board.url_previews;
+        let Some(folder) = self.remembered.clone().filter(|_| Some(on) != self.remembered_previews) else { return };
+        self.remembered_previews = Some(on);
+        let before = self.remembering.take();
+        self.remembering = Some(cx.spawn(async move |this, cx| {
+            if let Some(before) = before {
+                before.await;
+            }
+            let write = async move { remembered::remember_url_previews(&folder, on) };
+            if let Err(e) = cx.background_executor().spawn(write).await {
+                _ = this.update(cx, |this, cx| {
+                    this.remembered_previews = None;
+                    this.board.notify(format!("Couldn't remember the previews setting for next time: {e}"));
                     cx.notify();
                 });
             }
@@ -608,8 +635,16 @@ impl BrainView {
                 }
             }
             "v" => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.board.paste(&text);
+                if let Some(item) = cx.read_from_clipboard() {
+                    match clipboard_image(&item) {
+                        // An image copied (a screenshot) is imported and linked; a text pasted as it is.
+                        Some(bytes) => self.board.paste_image(bytes),
+                        None => {
+                            if let Some(text) = item.text() {
+                                self.board.paste(&text);
+                            }
+                        }
+                    }
                 }
             }
             _ => return false,
@@ -628,6 +663,15 @@ impl BrainView {
     fn act(&mut self, cx: &mut Context<Self>, act: impl FnOnce(&mut Board)) {
         self.locked(|view| view.board.recorded(act));
         self.after_input(cx);
+    }
+
+    /// What files dropped on the window, or on a dialog over it (the editor is one), do: go into the description or
+    /// comment being written, as `kb attach` would make them.
+    fn accept_drops<E: InteractiveElement>(element: E, cx: &Context<Self>) -> E {
+        element.on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+            this.locked(|view| view.board.drop_files(paths.paths()));
+            this.after_input(cx);
+        }))
     }
 
     /// Re-reads the files when another program, such as an agent using the command line, changed them.
@@ -684,6 +728,7 @@ impl BrainView {
         self.share_selection(cx);
         self.restart_blink(cx);
         self.remember_collapsed(cx);
+        self.remember_previews(cx);
         self.remember_profile(cx);
         match self.board.request.take() {
             // "Open file" asked for an external editor: run it, and re-read the files when it exits since
@@ -815,7 +860,9 @@ impl Render for BrainView {
         if !cx.global::<shown::Drawn>().0 {
             self.board.clear_shown();
         }
-        div()
+        // Files dropped on the window, or on a dialog over it (the editor is one), go into the description or comment
+        // being written, as `kb attach` would make them.
+        Self::accept_drops(div(), cx)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
             .relative()
@@ -829,9 +876,22 @@ impl Render for BrainView {
             .child(topbar)
             .child(body)
             .child(status)
-            .children(dialog)
+            .children(dialog.map(|dialog| Self::accept_drops(dialog, cx)))
             .children(menu::draw(&self.board, self.menu_at, cx))
     }
+}
+
+/// The bytes of the image on the clipboard, if what was copied is one and no text came with it: a screenshot or an image
+/// copied from a program is only an image, where a file copied in a file manager, or a table or a page copied from a
+/// browser, has its text too, which is what's pasted.
+fn clipboard_image(item: &ClipboardItem) -> Option<&[u8]> {
+    if item.text().is_some() {
+        return None;
+    }
+    item.entries().iter().find_map(|entry| match entry {
+        gpui::ClipboardEntry::Image(image) => Some(image.bytes.as_slice()),
+        _ => None,
+    })
 }
 
 /// The bottom bar: the latest message, or a tip; and where the files are, after the button to a newer release.

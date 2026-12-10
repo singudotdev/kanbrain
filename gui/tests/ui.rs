@@ -3833,3 +3833,118 @@ fn update_asks_once_to_set_up_the_user_level_in_a_dialog_with_a_no(cx: &mut gpui
     assert_eq!(mode(&view, cx), "Confirm(Update)");
     assert!(home.path().join("claude/CLAUDE.md").is_file());
 }
+
+/// A 1×1 PNG.
+const PIXEL: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49,
+    0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0,
+    0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[gpui::test]
+fn an_image_pasted_from_the_clipboard_is_imported_and_linked_in_the_editor(cx: &mut gpui::TestAppContext) {
+    let (view, cx, dir) = window(cx, &["feature"]);
+    let ctrl = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
+        gpui::ImageFormat::Png,
+        PIXEL.to_vec(),
+    )));
+    cx.simulate_keystrokes(&format!("m x {ctrl}-v"));
+    view.read_with(cx, |view, _| {
+        let Mode::Edit(edit) = &view.board.mode else { panic!("editing") };
+        let text = edit.editor.text();
+        assert!(text.starts_with("x![") && text.contains("](assets/images/") && text.ends_with(".png)"), "{text}");
+    });
+    let imported: Vec<_> = std::fs::read_dir(dir.path().join("assets/images")).unwrap().collect();
+    assert_eq!(imported.len(), 1);
+    // Text on the clipboard is still pasted as text.
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("plain".into()));
+    cx.simulate_keystrokes(&format!("{ctrl}-v"));
+    view.read_with(cx, |view, _| {
+        let Mode::Edit(edit) = &view.board.mode else { panic!("editing") };
+        assert!(edit.editor.text().ends_with("plain"));
+    });
+}
+
+#[gpui::test]
+fn files_dropped_on_the_window_go_into_the_editor(cx: &mut gpui::TestAppContext) {
+    let (view, cx, dir) = window(cx, &["feature"]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let shot = elsewhere.path().join("shot.png");
+    std::fs::write(&shot, PIXEL).unwrap();
+    let drop = |cx: &mut gpui::VisualTestContext| {
+        let position = gpui::point(gpui::px(900.), gpui::px(300.));
+        let paths = gpui::ExternalPaths([shot.clone()].into_iter().collect());
+        // A drop follows the pointer: after a key, the window takes nothing for hovered until the pointer moves.
+        cx.simulate_mouse_move(position, None, gpui::Modifiers::default());
+        cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.simulate_event(gpui::FileDropEvent::Ended);
+    };
+    drop(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.board.message().unwrap().starts_with("Open a description or a comment"), "no editor yet");
+    });
+    cx.simulate_keystrokes("c");
+    cx.run_until_parked();
+    drop(cx);
+    view.read_with(cx, |view, _| {
+        let Mode::Edit(edit) = &view.board.mode else { panic!("editing") };
+        assert_eq!(edit.editor.text(), "![shot.png](assets/images/shot.png)");
+    });
+    assert_eq!(std::fs::read(dir.path().join("assets/images/shot.png")).unwrap(), PIXEL);
+}
+
+#[gpui::test]
+fn images_in_a_description_are_drawn_or_say_why_not(cx: &mut gpui::TestAppContext) {
+    let (view, cx, dir) = window(cx, &["feature"]);
+    std::fs::create_dir_all(dir.path().join("assets/images")).unwrap();
+    std::fs::write(dir.path().join("assets/images/shot.png"), PIXEL).unwrap();
+    let mut brain = kanbrain_core::brain::Brain::open(Store::at(dir.path()).unwrap()).unwrap();
+    brain
+        .set_description(
+            1,
+            "![shot](assets/images/shot.png)\n\n![gone](assets/images/gone.png)\n\n![plain](http://x.dev/a.png)\n\n\
+             ![up](https://x.dev/a.png)\n\n![out](../secret.png)",
+        )
+        .unwrap();
+    cx.simulate_keystrokes("R enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("image description 1").is_some(), "the image of the brain is drawn");
+    assert!(cx.debug_bounds("links description 2").is_some(), "http: a link, not fetched");
+    view.read_with(cx, |view, _| {
+        // No cache folder in tests: the https image fails at once, as a link with why.
+        let images = view.board.images(0);
+        assert!(matches!(images.show("https://x.dev/a.png"), crate::previews::Shown::Link(..)));
+    });
+}
+
+#[test]
+fn only_an_image_with_no_text_on_the_clipboard_is_pasted_as_one() {
+    use gpui::{ClipboardEntry, ClipboardItem, ClipboardString, Image, ImageFormat};
+    let image = Image::from_bytes(ImageFormat::Png, PIXEL.to_vec());
+    assert_eq!(clipboard_image(&ClipboardItem::new_image(&image)), Some(PIXEL));
+    assert_eq!(clipboard_image(&ClipboardItem::new_string("text".into())), None);
+    let both = ClipboardItem {
+        entries: vec![ClipboardEntry::Image(image), ClipboardEntry::String(ClipboardString::new("a cell".into()))],
+    };
+    assert_eq!(clipboard_image(&both), None, "a table copied has its text too, which is what's pasted");
+}
+
+#[gpui::test]
+fn previews_of_urls_turned_off_are_remembered_for_the_next_session(cx: &mut gpui::TestAppContext) {
+    let state = tempfile::tempdir().unwrap();
+    crate::remembered::remember_in(state.path());
+    let (view, cx, dir) = window(cx, &["a"]);
+    cx.simulate_keystrokes("shift-v");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(!view.board.url_previews));
+    assert_eq!(std::fs::read_to_string(state.path().join("url-previews")).unwrap(), "off\n");
+    let board = Board::open(dir.path(), None).unwrap();
+    let (again, cx) = cx.add_window_view(|window, cx| BrainView::new(board, window, cx));
+    again.read_with(cx, |view, _| assert!(!view.board.url_previews, "still off as the app opens"));
+    cx.simulate_keystrokes("shift-v");
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(state.path().join("url-previews")).unwrap(), "on\n");
+}

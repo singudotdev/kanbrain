@@ -1,6 +1,6 @@
 use super::args::search_args;
 use super::project::project_text;
-use super::show::{run_archive_rule, run_docs_links};
+use super::show::{run_archive_rule, run_attach, run_docs_links, run_import_limit};
 use super::wait::{Watch, minutes, read_for, settled};
 use super::*;
 use crate::api::ApiError;
@@ -817,4 +817,89 @@ fn a_person_keeps_the_warning_and_the_flag_and_other_moves_are_free_for_agents()
     // An entry that isn't a task is no business of the check.
     let said = run_as(dir.path(), Author::Agent, &["done", &note.to_string()]).err().map(|e| e.to_string());
     assert!(said.as_deref().is_none_or(|e| !e.contains("can't be done yet")), "{said:?}");
+}
+
+#[test]
+fn attach_takes_a_file_url_or_dash_and_its_options_anywhere() {
+    let attach = |args: &[&str]| match parse(args).unwrap().command {
+        EntryCommand::Attach(a) => a,
+        other => panic!("{other:?}"),
+    };
+    let plain = attach(&["attach", "#3", "shot.png"]);
+    assert_eq!(
+        (plain.id, plain.what.as_str(), plain.mode, plain.name, plain.comment),
+        (3, "shot.png", Mode::Auto, None, false)
+    );
+    let all = attach(&["attach", "3", "--name", "a b.png", "-", "--import", "--comment"]);
+    assert_eq!(
+        (all.what.as_str(), all.mode, all.name.as_deref(), all.comment),
+        ("-", Mode::Import, Some("a b.png"), true)
+    );
+    assert_eq!(attach(&["attach", "3", "--reference", "docs/x.pdf", "--reference"]).mode, Mode::Reference);
+    assert_eq!(attach(&["attach", "3", "--", "--odd.png"]).what, "--odd.png");
+    assert_eq!(attach(&["attach", "3", "https://example.com/x.png"]).what, "https://example.com/x.png");
+    let said = |args: &[&str]| parse(args).unwrap_err().to_string();
+    assert!(said(&["attach", "3"]).contains("needs the file or URL"));
+    assert!(said(&["attach"]).contains("an entry id is needed"));
+    assert!(said(&["attach", "3", "a", "b"]).contains("one file or URL, not also `b`"));
+    assert!(said(&["attach", "3", "a", "--", "b", "c"]).contains("not also `c`"));
+    assert!(said(&["attach", "3", "a", "--import", "--reference"]).contains("give one"));
+    assert!(said(&["attach", "3", "a", "--copy"]).contains("unknown attach option `--copy`"));
+    assert!(said(&["attach", "3", "a", "--name"]).contains("--name needs"));
+}
+
+#[test]
+fn import_limit_takes_a_size_default_or_nothing() {
+    let rule = |args: &[&str]| match parse(args).unwrap().command {
+        EntryCommand::ImportLimit(rule) => rule,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(rule(&["import-limit"]), LimitRule::Show);
+    assert_eq!(rule(&["import-limit", "default"]), LimitRule::Default);
+    assert_eq!(rule(&["import-limit", "50MB"]), LimitRule::Size(50 * 1024 * 1024));
+    assert_eq!(rule(&["import-limit", "2gb"]), LimitRule::Size(2 << 30));
+    let said = |args: &[&str]| parse(args).unwrap_err().to_string();
+    assert!(said(&["import-limit", "big"]).contains("`big` isn't a size"));
+    assert!(said(&["import-limit", "0"]).contains("isn't a size"));
+    assert!(said(&["import-limit", "1MB", "x"]).contains("unexpected argument `x`"));
+}
+
+#[test]
+fn import_limit_is_saved_in_the_settings_and_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let brain = Brain::open(crate::store::Store::at(dir.path()).unwrap()).unwrap();
+    let saved = || crate::store::Store::at(dir.path()).unwrap().load_settings().unwrap().import_limit;
+    run_import_limit(&brain, LimitRule::Show, false).unwrap();
+    assert_eq!(saved(), None);
+    assert!(!dir.path().join("settings").exists(), "showing changes nothing");
+    run_import_limit(&brain, LimitRule::Size(10 << 20), true).unwrap();
+    assert_eq!(saved(), Some(10 << 20));
+    assert_eq!(std::fs::read_to_string(dir.path().join("settings")).unwrap(), "import-limit: 10MB\n");
+    run_import_limit(&brain, LimitRule::Default, false).unwrap();
+    assert_eq!(saved(), None);
+    assert!(!dir.path().join("settings").exists(), "nothing set, no file");
+}
+
+#[test]
+fn attach_links_a_file_and_says_where() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut brain = Brain::open(crate::store::Store::at(dir.path().join(".brain")).unwrap()).unwrap();
+    brain.add(NewEntry { title: "T".into(), ..Default::default() }).unwrap();
+    let file = dir.path().join("in-project.txt");
+    std::fs::write(&file, "x").unwrap();
+    let args = |what: &str, comment| AttachArgs { id: 1, what: what.into(), mode: Mode::Auto, name: None, comment };
+    run_attach(&mut brain, &args(file.to_str().unwrap(), false), false).unwrap();
+    run_attach(&mut brain, &args("https://example.com/a.png", true), true).unwrap();
+    let task = brain.entry(1).unwrap();
+    assert_eq!(task.description, "[in-project.txt](in-project.txt)");
+    assert_eq!(task.comments[0].body, "![](https://example.com/a.png)");
+}
+
+#[test]
+fn each_status_word_moves_to_its_status() {
+    for (word, status) in
+        [("start", Status::Doing), ("park", Status::Parked), ("done", Status::Done), ("todo", Status::Todo)]
+    {
+        assert_eq!(parse(&[word, "4"]).unwrap().command, EntryCommand::SetStatus(4, status, false), "{word}");
+    }
 }

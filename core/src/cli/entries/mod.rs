@@ -12,17 +12,19 @@ pub(super) use args::name_option;
 
 use crate::api::SearchFilter;
 use crate::api::text::line;
+use crate::attach::Mode;
 use crate::brain::{Brain, NewEntry};
 use crate::model::{Author, DecisionState, Kind, RepoLink, Status, now, one_line, parse_names, parse_tags};
 use crate::{projects, store};
 use anyhow::{Context, Result, bail};
 use args::{
-    archive_command, assign_args, await_command, block_args, comment_args, docs_links_args, first_id, id_and_text,
-    new_title, propose_args, replaced_id, rest_as_text, retire_args, search_args, typed_links,
+    archive_command, assign_args, attach_args, await_command, block_args, comment_args, docs_links_args, first_id,
+    id_and_text, import_limit_args, new_title, propose_args, replaced_id, rest_as_text, retire_args, search_args,
+    typed_links,
 };
 use jiff::SignedDuration;
 use project::{project_args, run_project};
-use show::{print_all, print_entry, print_search, run_archive_rule, run_docs_links};
+use show::{print_all, print_entry, print_search, run_archive_rule, run_attach, run_docs_links, run_import_limit};
 use std::io::Read;
 use std::time::Duration;
 use tags::{one_tag, rename_tag, retag, tag_changes};
@@ -51,6 +53,15 @@ pub const USAGE: &str = "\
   docs-links [on|off]
             ask agents, in the section `init` writes, to base what they write on official
             documentation and link it, saved in this brain's settings; no option prints the setting
+  attach ID FILE|URL|- [--import|--reference] [--name NAME] [--comment]
+            link an image, a document or a URL from an entry's description (or, with --comment, a new
+            comment) and print the markdown link: a file in the project is referenced where it is
+            (by its path from the repository root), another is imported (copied into the brain's
+            assets/images or assets/documents; same name and content reuses the copy, other content
+            is named NAME-2…); `-` imports stdin (--name, or a timestamp); a URL is linked as it is
+  import-limit [SIZE|default]
+            the largest file `attach` imports, such as 50MB (the default); bigger ones are referenced;
+            saved in this brain's settings; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
             find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), or by id (42
@@ -195,6 +206,12 @@ pub enum EntryCommand {
     /// `docs-links [on|off]`: show or change whether the agent section asks for links to official documentation.
     #[non_exhaustive]
     DocsLinks(Option<bool>),
+    /// `attach ID FILE|URL|-`: a link to an image, document or URL put in an entry.
+    #[non_exhaustive]
+    Attach(AttachArgs),
+    /// `import-limit [SIZE|default]`: show or change the largest file `attach` imports.
+    #[non_exhaustive]
+    ImportLimit(LimitRule),
     /// `context`.
     #[non_exhaustive]
     Context,
@@ -210,6 +227,7 @@ impl EntryCommand {
             Self::Show(_) | Self::Search(..) | Self::Wait(..) | Self::Context | Self::Project(None) => false,
             Self::ArchiveRule(rule) => *rule != ArchiveRule::Show,
             Self::DocsLinks(set) => set.is_some(),
+            Self::ImportLimit(rule) => *rule != LimitRule::Show,
             _ => true,
         }
     }
@@ -225,6 +243,34 @@ pub enum ArchiveRule {
     Off,
     /// `--after AGE`: done tasks last changed longer ago than this count as archived.
     After(SignedDuration),
+}
+
+/// What `import-limit` does: show the brain's limit on imported files, or change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LimitRule {
+    /// No arguments: say what it is now.
+    Show,
+    /// `default`: back to the default of 50 MB.
+    Default,
+    /// A size, in bytes.
+    Size(u64),
+}
+
+/// What `attach` is given.
+#[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AttachArgs {
+    /// The entry the link goes in.
+    pub id: u32,
+    /// A file's path, an `http(s)` URL, or `-` for the bytes on stdin.
+    pub what: String,
+    /// `--import` or `--reference`; the file's place decides without either.
+    pub mode: Mode,
+    /// `--name`: the name an imported file takes.
+    pub name: Option<String>,
+    /// `--comment`: the link goes in a new comment, not at the end of the description.
+    pub comment: bool,
 }
 
 /// What `project` changes.
@@ -336,6 +382,8 @@ impl EntryArgs {
             | EntryCommand::Unarchive(_)
             | EntryCommand::ArchiveRule(_)
             | EntryCommand::DocsLinks(_)
+            | EntryCommand::Attach(_)
+            | EntryCommand::ImportLimit(_)
             | EntryCommand::Context
             | EntryCommand::Project(_) => None,
         };
@@ -356,14 +404,7 @@ impl EntryArgs {
                 rest.push(arg);
             }
         }
-        let status = match name {
-            "start" => Some(Status::Doing),
-            "park" => Some(Status::Parked),
-            "done" => Some(Status::Done),
-            "todo" => Some(Status::Todo),
-            _ => None,
-        };
-        let command = match (name, status) {
+        let command = match (name, moves_to(name)) {
             (_, Some(status)) => {
                 // Only a finished task is checked for evidence, so only `done` takes the flag.
                 let silenced = name == "done" && rest.iter().any(|a| a == NO_EVIDENCE);
@@ -440,6 +481,8 @@ impl EntryArgs {
             ("block" | "unblock", None) => block_args(name, std::mem::take(&mut rest))?,
             ("archive" | "unarchive", None) => archive_command(name, &mut rest)?,
             ("docs-links", None) => EntryCommand::DocsLinks(docs_links_args(&mut rest)?),
+            ("attach", None) => attach_args(&mut rest)?,
+            ("import-limit", None) => EntryCommand::ImportLimit(import_limit_args(&mut rest)?),
             ("context", None) => EntryCommand::Context,
             ("project", None) => EntryCommand::Project(project_args(&mut rest)?),
             _ => return Ok(None),
@@ -498,10 +541,7 @@ impl EntryArgs {
             EntryCommand::Wait(..) if json => bail!("wait prints the answer as text only"),
             EntryCommand::Wait(id, timeout) => return wait(&brain, id, timeout),
             EntryCommand::Await(id, url) => {
-                // On stderr, so stdout stays the entry's line for scripts.
-                if !brain.set_waits_on(id, url.as_deref())? {
-                    eprintln!("#{id} was already so: nothing changed");
-                }
+                unchanged(brain.set_waits_on(id, url.as_deref())?, &format!("#{id} was already so"));
                 id
             }
             EntryCommand::Propose(task, args) => {
@@ -562,6 +602,8 @@ impl EntryArgs {
             }
             EntryCommand::ArchiveRule(rule) => return run_archive_rule(&mut brain, rule, json),
             EntryCommand::DocsLinks(set) => return run_docs_links(&brain, set, json),
+            EntryCommand::ImportLimit(rule) => return run_import_limit(&brain, rule, json),
+            EntryCommand::Attach(args) => return run_attach(&mut brain, &args, json),
             EntryCommand::Context if json => bail!("context is markdown only; use search or show with --json"),
             EntryCommand::Project(_) if json => bail!("project is markdown only"),
             EntryCommand::Project(change) => return run_project(&mut brain, change),
@@ -571,6 +613,17 @@ impl EntryArgs {
             }
         };
         print_entry(&brain, id, json, show)
+    }
+}
+
+/// The status `start`, `park`, `done` or `todo` (`name`) moves a task to.
+fn moves_to(name: &str) -> Option<Status> {
+    match name {
+        "start" => Some(Status::Doing),
+        "park" => Some(Status::Parked),
+        "done" => Some(Status::Done),
+        "todo" => Some(Status::Todo),
+        _ => None,
     }
 }
 

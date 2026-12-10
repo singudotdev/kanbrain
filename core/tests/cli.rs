@@ -344,6 +344,7 @@ fn only_the_commands_that_change_a_brain_write() {
         "project",
         "archive",
         "docs-links",
+        "import-limit",
         "user",
     ];
     for line in reads {
@@ -381,6 +382,8 @@ fn only_the_commands_that_change_a_brain_write() {
         "unarchive 1",
         "docs-links on",
         "docs-links off",
+        "import-limit 10MB",
+        "attach 1 shot.png",
         "project describe text",
         "project notes text",
         "project rename Shop",

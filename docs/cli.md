@@ -52,6 +52,15 @@ Reference for every `kb` command (`kanbrain` takes the same ones). For how an ag
   kb docs-links [on|off]
                ask agents, in the section `init` writes, to base what they write on official
                documentation and link it, saved in this brain's settings; no option prints the setting
+  kb attach ID FILE|URL|- [--import|--reference] [--name NAME] [--comment]
+               link an image, a document or a URL from an entry's description (or, with --comment, a new
+               comment) and print the markdown link: a file in the project is referenced where it is
+               (by its path from the repository root), another is imported (copied into the brain's
+               assets/images or assets/documents; same name and content reuses the copy, other content
+               is named NAME-2…); `-` imports stdin (--name, or a timestamp); a URL is linked as it is
+  kb import-limit [SIZE|default]
+               the largest file `attach` imports, such as 50MB (the default); bigger ones are referenced;
+               saved in this brain's settings; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
                find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), or by id (42
@@ -108,7 +117,7 @@ Reference for every `kb` command (`kanbrain` takes the same ones). For how an ag
   kb context   what's going on: active tasks, decisions and notes, for an agent to read first
   kb help agents [TOPIC]
                the rules for coding agents that apply now and then (workflow, subagents, notes, decisions, tags,
-               documentation, project, waiting, dependencies, archive, people); no topic lists them
+               documentation, project, waiting, dependencies, archive, attachments, people); no topic lists them
   kb path      print the data directory in use (a project's .brain/ inside it)
   kb profile [NAME]
                print the kanban app's profile (who it writes comments as), or set it to NAME, new or an
@@ -503,6 +512,8 @@ to take off, `kb tag 1 -bu`): it takes it for a parameter and never asks a progr
 | `archive\|unarchive ID…` | `archive` archives done tasks by hand (`- archived:` in their files, which stay where they are); all or none: a task that isn't done refuses them all. Prints each as a line. `unarchive` takes it back, refused for a task only the automatic setting archives. See [Archiving done tasks](agents.md#archiving-done-tasks) |
 | `archive [--after AGE\|off]` | the brain's automatic archiving: with `--after`, done tasks last changed more than `AGE` ago (`30d`, `2w`, `12h`) count as archived; `off` stops it; without options, says what it is |
 | `docs-links [on\|off]` | whether the agent section `init` writes asks for links to official documentation (`docs-links: on` in the brain's `settings` file): with `on` or `off`, changes it; without options, says what it is |
+| `attach ID FILE\|URL\|- [--import\|--reference] [--name NAME] [--comment]` | puts a markdown link to an image, a document or a URL at the end of the entry's description (`--comment`: in a new comment) and prints it, with what was done on stderr; `--json` has `link`, `path`, `image`, `how` (`referenced`, `imported`, `reused`, `url`) and `in`. Without a flag, a file in the project (under the folder holding `.brain/`) is **referenced**: linked where it is by its path from there, nothing copied (`--reference` insists, and refuses a file outside); any other file is **imported**: copied into the brain's `assets/images/` (an image) or `assets/documents/` (`--import` does it for a file in the project too), linked by its path from the brain. A name already taken by the same content is reused, by other content the copy is `NAME-2`, `NAME-3`…, never overwritten; `--name` names the copy. `-` imports what comes on stdin (`--name shot.png`, else a timestamp name and the extension its bytes show). A URL (`http`, `https`) is linked as it is, an image's as `![](URL)`. A file over the import limit is refused, saying to reference it. Works in a project's brain and in the central one (which has no repository to reference in). See [References](data-format.md#references-images-documents-and-urls) |
+| `import-limit [SIZE\|default]` | the largest file `attach` imports (`50MB` unless set; `B`, `KB`, `MB`, `GB`, a KB being 1024 bytes), saved as `import-limit` in the brain's `settings` file: with a size or `default`, changes it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
 | `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only, `@name` people assigned (a name that starts so); a word of digits, with or without the `#` (`42`, `#42`), also matches the entry with that id (whole, any kind and status, archived too) and ranks it first, then the entries whose text has the digits (ids are per project: `kb` searches one project); archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |

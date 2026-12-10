@@ -458,6 +458,28 @@ for tag in $tags; do
         kept=$((kept + 1))
     fi
     [ "$(activity "$head_kb")" = "$logged" ] || fail "$tag: its kb lost this build's activity: $(activity "$head_kb")"
+    # References in items are plain markdown links: this build imports an image (stdin) and a document into a project's
+    # brain and the central one, and the release's own `kb` still shows, searches and writes those entries.
+    (cd "$dir/head/src/shop/api" &&
+        printf '\211PNG\r\n\032\nupgrade' | agent "$head_kb" "$dir/head/home" attach 2 - --name shot.png >/dev/null 2>&1 &&
+        person "$head_kb" "$dir/head/home" attach 2 --comment ./.brain/tags.md >/dev/null 2>&1 &&
+        person "$head_kb" "$dir/head/home" attach 2 --import --name notes.txt ./.brain/last-id >/dev/null 2>&1 &&
+        person "$head_kb" "$dir/head/home" attach 2 https://example.com/x.png >/dev/null 2>&1) ||
+        fail "$tag: this build's attach failed"
+    [ -f "$dir/head/src/shop/api/.brain/assets/images/shot.png" ] || fail "$tag: attach imported no image"
+    [ -f "$dir/head/src/shop/api/.brain/assets/documents/notes.txt" ] || fail "$tag: attach imported no document"
+    (cd "$dir/head/home" && printf 'central' >"$dir/central.txt" &&
+        person "$head_kb" "$dir/head/home" attach 1 "$dir/central.txt" >/dev/null 2>&1) ||
+        fail "$tag: attach in the central brain failed"
+    [ -f "$dir/head/home/central/assets/documents/central.txt" ] || fail "$tag: the central brain imported no file"
+    shown=$(cd "$dir/head/src/shop/api" && person "$old_kb" "$dir/head/home" show 2) || fail "$tag: its kb can't show 2"
+    grep -q 'assets/images/shot.png' <<<"$shown" || fail "$tag: its kb doesn't show the image's link: $shown"
+    (cd "$dir/head/src/shop/api" && person "$old_kb" "$dir/head/home" search shot.png | grep -q . &&
+        person "$old_kb" "$dir/head/home" comment 2 "from $tag, after a link" >/dev/null &&
+        person "$old_kb" "$dir/head/home" context >/dev/null) || fail "$tag: its kb can't search or write an entry with a link"
+    grep -q 'assets/images/shot.png' "$dir/head/src/shop/api/.brain/"*.md || fail "$tag: its kb lost the link"
+    (cd "$dir/head/src/shop/api" && person "$head_kb" "$dir/head/home" show 2 | grep -q 'assets/images/shot.png') ||
+        fail "$tag: this build lost the link after the old kb wrote"
     agent_files "$tag" "$old_kb" "$dir/agent"
     echo "PASS $tag"
     tested=$((tested + 1))

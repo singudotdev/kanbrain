@@ -1,7 +1,8 @@
 //! The arguments of the entry commands: ids, text words, titles and links.
 
-use super::{AddArgs, ArchiveRule, EntryCommand, Text};
+use super::{AddArgs, ArchiveRule, AttachArgs, EntryCommand, LimitRule, Text};
 use crate::api::SearchFilter;
+use crate::attach::Mode;
 use crate::model::{Kind, RepoLink, Status, not_a_link, one_name, parse_links, parse_names, parse_ts};
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::{SignedDuration, Timestamp};
@@ -236,6 +237,62 @@ pub(super) fn docs_links_args(words: &mut Vec<String>) -> Result<Option<bool>> {
         [value] if value == "on" => Ok(Some(true)),
         [value] if value == "off" => Ok(Some(false)),
         [value] => bail!("`{value}` isn't on or off for docs-links"),
+        [_, extra, ..] => bail!("unexpected argument `{extra}`"),
+    }
+}
+
+/// `attach`'s arguments after its name: the id, then the file, URL or `-`, with `--import` or `--reference`,
+/// `--name NAME` and `--comment` anywhere, up to a `--` after which a word is the file's (a name starting with `--`).
+pub(super) fn attach_args(args: &mut Vec<String>) -> Result<EntryCommand> {
+    let id = first_id(args)?;
+    let (mut what, mut name, mut comment) = (None, None, false);
+    let mut mode = None;
+    let mut words = std::mem::take(args).into_iter();
+    while let Some(word) = words.next() {
+        let chosen = match word.as_str() {
+            "--import" => Some(Mode::Import),
+            "--reference" => Some(Mode::Reference),
+            "--comment" => {
+                comment = true;
+                None
+            }
+            "--name" => {
+                name = Some(words.next().context("--name needs the name the imported file takes")?);
+                None
+            }
+            "--" => {
+                what = what.or(words.next());
+                break;
+            }
+            other if other.starts_with("--") => bail!("unknown attach option `{other}`"),
+            _ if what.is_none() => {
+                what = Some(word);
+                None
+            }
+            _ => bail!("attach takes one file or URL, not also `{word}`"),
+        };
+        if let Some(chosen) = chosen {
+            if mode.is_some_and(|m| m != chosen) {
+                bail!("--import and --reference are different ways: give one");
+            }
+            mode = Some(chosen);
+        }
+    }
+    if let Some(extra) = words.next() {
+        bail!("attach takes one file or URL, not also `{extra}`");
+    }
+    let what = what.context("attach needs the file or URL (or - for stdin)")?;
+    Ok(EntryCommand::Attach(AttachArgs { id, what, mode: mode.unwrap_or_default(), name, comment }))
+}
+
+/// What `import-limit`'s words say: a size to change it to, `default`, or none to show it.
+pub(super) fn import_limit_args(words: &mut Vec<String>) -> Result<LimitRule> {
+    match std::mem::take(words).as_slice() {
+        [] => Ok(LimitRule::Show),
+        [value] if value == "default" => Ok(LimitRule::Default),
+        [value] => crate::settings::parse_size(value)
+            .map(LimitRule::Size)
+            .ok_or_else(|| anyhow!("`{value}` isn't a size (50MB, 512KB, 1GB) or default for import-limit")),
         [_, extra, ..] => bail!("unexpected argument `{extra}`"),
     }
 }

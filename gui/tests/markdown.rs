@@ -13,6 +13,8 @@ fn inline_styles_and_links() {
     let (text, styles) = line(block);
     assert_eq!(text, "Use bold, it, old and code; see docs.");
     assert!(styles[1].bold && styles[3].italic && styles[5].strike && styles[7].bg.is_some(), "{styles:?}");
+    // Each style ends where its markup does: the text after it is plain.
+    assert!(!styles[2].bold && !styles[4].italic && !styles[6].strike && styles[6].bg.is_none(), "{styles:?}");
     let Block::Text { links, .. } = block else { unreachable!() };
     assert_eq!(links, &[(32..36, LinkTarget::Url("https://x.dev".to_string()))]);
     assert_eq!(&text[32..36], "docs");
@@ -202,4 +204,45 @@ fn references_listed_with_slashes_are_each_a_link() {
     assert_eq!(links_of("PR #3/#4 and issues #1/api#2/#5"), []);
     // After a path's `/` it's still that path's: `owner/api#3`, `docs/#2`, `v1/#3`.
     assert_eq!(links_of("owner/api#3 docs/#2 v1/#3 owner/api#3/#4"), []);
+}
+
+#[test]
+fn an_image_is_a_block_of_its_own_with_its_alt_text_and_destination() {
+    let blocks =
+        blocks(none, "Before\n\n![a **big** `shot`](assets/images/s.png)\n\nAfter ![x](https://x.dev/a.png) end");
+    let [before, Block::Image { alt, dest }, after, Block::Image { alt: inner, dest: url }, end] = &blocks[..] else {
+        panic!("{blocks:?}")
+    };
+    assert_eq!(line(before).0, "Before");
+    assert_eq!((alt.as_str(), dest.as_str()), ("a big shot", "assets/images/s.png"), "the alt text without markdown");
+    assert_eq!(line(after).0, "After ");
+    assert_eq!((inner.as_str(), url.as_str()), ("x", "https://x.dev/a.png"));
+    assert_eq!(line(end).0, " end");
+    let [Block::Image { alt, .. }] = &super::blocks(none, "![]()")[..] else { panic!() };
+    assert_eq!(alt, "", "no alt text");
+    let [Block::Image { alt, .. }] = &super::blocks(none, "![two\nlines](a.png)")[..] else { panic!() };
+    assert_eq!(alt, "two lines");
+}
+
+#[test]
+fn a_link_to_a_path_is_a_file_and_the_rest_are_urls() {
+    let target = |text: &str| {
+        let blocks = blocks(none, text);
+        let Block::Text { links, .. } = &blocks[0] else { panic!("{blocks:?}") };
+        links[0].1.clone()
+    };
+    let file = |path: &str| LinkTarget::File(path.to_string());
+    let url = |url: &str| LinkTarget::Url(url.to_string());
+    assert_eq!(target("[spec](assets/documents/spec.pdf)"), file("assets/documents/spec.pdf"));
+    assert_eq!(target("[spec](docs/spec%20v2.pdf)"), file("docs/spec%20v2.pdf"));
+    assert_eq!(target("[spec](./spec.pdf)"), file("./spec.pdf"));
+    assert_eq!(target("[x](https://x.dev)"), url("https://x.dev"));
+    assert_eq!(target("[x](mailto:a@b.dev)"), url("mailto:a@b.dev"));
+    // A colon later in a path doesn't make a scheme: one starts with a letter and holds only letters, digits, `+`, `.`, `-`.
+    assert_eq!(target("[x](docs/a:b.txt)"), file("docs/a:b.txt"));
+    assert_eq!(target("[x](1x:b.txt)"), file("1x:b.txt"));
+    assert_eq!(target("[x](a+b.c-d:rest)"), url("a+b.c-d:rest"));
+    assert_eq!(target("[x](#top)"), url("#top"));
+    assert_eq!(target("[x](/etc/passwd)"), url("/etc/passwd"), "an absolute path is the system's to refuse");
+    assert_eq!(target("[x](file:///etc/passwd)"), url("file:///etc/passwd"));
 }

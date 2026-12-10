@@ -50,6 +50,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `P` | filter by projects: a dropdown of All, Central, each project and, under it, each of its repositories (`shop/api`, also when it has one); type to filter, `↑` `↓` move, `enter` shows the highlighted one too or no longer (All, every one), staying open for more; `esc` closes it |
 | `u` | **undo** the last change the board made (a delete, a move, an edit…); pressed again, redo it. Refused if another program changed those files since |
 | `R` | reload the files (the board also reloads by itself when they change) |
+| `V` | show or hide the **previews of images linked by URL** (`![](https://…)`), on by default, remembered for you alone; images that are files of the project always show (see [Images and files in texts](#images-and-files-in-texts)) |
 | `U` | **update** to the newer release the status bar offers (it asks first, and once about setting kanbrain up for all your agents at user level); not while an agent has a task in doing |
 | `G` / `X` | **set up agents at user level** (`kb init --user`) / **remove the user-level setup** (`kb deinit --user`), whichever applies; also in the command palette |
 | `Q` | **park** your running tasks and **quit**; agents' keep running |
@@ -58,7 +59,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 
 ## Report tab
 
-`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `G`, `X`, `u`, `R`, `U`, `Q`, `?` and `q` work as above.
+`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `G`, `X`, `u`, `R`, `V`, `U`, `Q`, `?` and `q` work as above.
 
 | key | action |
 | --- | --- |
@@ -72,7 +73,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 
 ## Calendar tab
 
-`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `G`, `X`, `u`, `R`, `U`, `Q`, `?` and `q` work as above.
+`1` `2` `3` `4` `5`, `tab`, `shift+tab`, `n`, `/`, `esc`, `P`, `I`, `E`, `N`, `A`, `S`, `H`, `G`, `X`, `u`, `R`, `V`, `U`, `Q`, `?` and `q` work as above.
 
 | key | action |
 | --- | --- |
@@ -84,6 +85,29 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `i` | which interactions: all, time, moves, comments, new entries |
 | `↑` `↓` | select the entries shown, in the order of their first interaction |
 | `enter` / `space` | show or hide the selected entry's details |
+
+## Images and files in texts
+
+Descriptions, comments and the project's texts are drawn as markdown, and `![alt](dest)` draws the image
+([CommonMark: images](https://spec.commonmark.org/0.31.2/#images)):
+
+- a path in the brain's `assets/` or the repository, as [`kb attach`](data-format.md#references-images-documents-and-urls)
+  writes it, shows the file; a path that leaves them or has no file shows `[alt] (why)`, not an error;
+- an `https` URL shows a preview, fetched in the background and cached in the cache folder (at most 10 MB and 20 seconds
+  each, 200 MB in all, PNG, JPEG, GIF, WebP and BMP only). While it loads, or when it failed, the link is shown with
+  why. `http`, any other scheme, `localhost` and private addresses are never fetched, and show as links. `V` turns the
+  previews off, so no URL is fetched and each shows as a link;
+- a click on an image opens it at its own size with the system's program; a click on a link to a file of the project
+  (`[spec](assets/documents/spec.pdf)`) opens it so, and says in the status bar why when it can't.
+
+In the text editor (descriptions, comments, answers, a decision's reason, a project's text), `ctrl+v` (`cmd+v` on
+macOS) with an **image on the clipboard** (a screenshot, or an image copied from a program, with no text with it)
+imports it into the brain's `assets/images/` under a timestamp name and puts its link at the cursor; text on the
+clipboard is pasted as text as before. **Files dropped on the window** while the editor is open go in the same way, one
+link a line: a file under the folder that holds the project's `.brain/` is referenced where it is, any other is imported
+(`assets/images/` for an image, `assets/documents/` else); the central brain has no repository, so everything there is
+imported. A file over the brain's import limit (50 MB unless `kb import-limit` says another) is refused in the status
+bar, saying to raise the limit or reference it. A drop with no editor open says to open one (`m` or `c`).
 
 ## Fields and dialogs
 

@@ -16,7 +16,7 @@ struct Topic {
 }
 
 /// The topics, in the order they are listed.
-const TOPICS: [Topic; 11] = [
+const TOPICS: [Topic; 12] = [
     Topic {
         name: "workflow",
         about: "the cycle in detail, what the hooks refuse, how to write comments",
@@ -159,6 +159,16 @@ An archived task is a done one that `list`, `context` and the board leave out; `
 When `list` shows nothing but you expect something, `list --archived`. `archive ID…` archives done tasks by hand,
 `unarchive ID…` takes it back; `archive --after AGE|off` sets the brain's automatic archiving, and `archive`
 alone says what it is.",
+    },
+    Topic {
+        name: "attachments",
+        about: "linking images, documents and URLs from an entry",
+        text: "\
+`attach ID FILE|URL` puts a markdown link in the entry's description (`--comment`: in a new comment) and prints it:
+a file of the repository is linked where it is, by its path from the repository root; any other file is imported,
+copied into the brain's `assets/` (`--import` or `--reference` to choose), `-` imports stdin (`--name shot.png`).
+A URL is linked as it is. Embed the printed link in your own text instead of pasting a path. Files over the
+brain's `kb import-limit` (50MB) are refused: reference them.",
     },
     Topic {
         name: "people",

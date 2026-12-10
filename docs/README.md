@@ -31,7 +31,7 @@ remember when they moved, and track the time spent on them.
 - **Doing isn't limited.** Any number of tasks can be in Doing, each with its own clock running, whether you or an
   agent started them ([Time tracking](time-tracking.md#how-it-works)).
 - **Mouse or keyboard.** Every action has a button, and every button has a key, named in its tooltip; `?` opens a command palette that lists what can be done now, searchable, and runs one.
-- **Zero config.** Nothing is needed to start; the few settings are optional environment variables and two commands that save one in the brain (`kb docs-links`, `kb archive --after`).
+- **Zero config.** Nothing is needed to start; the few settings are optional environment variables and three commands that save one in the brain (`kb docs-links`, `kb archive --after`, `kb import-limit`).
 
 ## Concepts in 30 seconds
 

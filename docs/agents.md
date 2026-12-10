@@ -115,7 +115,7 @@ Limits:
 - Subagents only do the work and report once it's finished; you run the board and hold the task.
 
 `kb help agents` has the rest (workflow, subagents, notes, decisions, tags, documentation, project, waiting,
-dependencies, archive, people); `context` points to the one that applies.
+dependencies, archive, attachments, people); `context` points to the one that applies.
 ```
 
 What it leaves out is on demand: `kb help agents TOPIC` prints the rules for the cases that come up now and then (the
@@ -227,6 +227,7 @@ what it shows calls for it.
 | notes | | `## Notes`, not reviewed | `notes` | |
 | dependencies | | `blocked, not ready` | `dependencies` | |
 | archive | | | `archive` | |
+| images, documents and URLs in an entry | | | `attachments` | |
 | documentation links | the bullet, once `kb docs-links on` | | `documentation` | |
 | several repositories, `--project` | | `## Project`, `Its other repositories` | `project`, `workflow` | |
 | what only the user runs | the limits | | `workflow`, `people` | `kb` and the hook refuse: ask the user to run it |
