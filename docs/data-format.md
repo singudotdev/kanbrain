@@ -11,6 +11,9 @@ per project repository. You can read them, edit them, grep them and version them
 ├── last-id                        ← the highest id given so far
 ├── format                         ← the data format's version (a brain made before 0.4.0 gets it once migrated)
 ├── settings                       ← the brain's settings, once one is set
+├── assets/                        ← the files `kb attach` imported, once one is (see References)
+│   ├── images/
+│   └── documents/
 ├── projects.md                    ← the registered repositories, by project
 ├── projects/
 │   ├── shop.md                    ← project shop's card, shared by its repositories (named after the project:
@@ -25,6 +28,7 @@ per project repository. You can read them, edit them, grep them and version them
 ├── last-id
 ├── format
 ├── settings                       ← once one is set
+├── assets/                        ← imported images and documents, once there are some (see References)
 ├── project.md                     ← which project it belongs to, and this repository's role in it
 └── reports/                       ← `kb report --save` run in the repository (committed with `.brain/` unless
                                      ignored)
@@ -281,6 +285,36 @@ before a release can be published. So:
 - **The state folder's files** (below) are read as every earlier version wrote them, by a test of
   `e2e/fixtures/state/`.
 
+## References: images, documents and URLs
+
+A description or a comment can point to an image, a document or a URL with a plain markdown link
+([CommonMark: links](https://spec.commonmark.org/0.31.2/#links) and
+[images](https://spec.commonmark.org/0.31.2/#images)). Nothing is added to the entry's file but that text: no field,
+no section, so **the data format's version doesn't change**. An older `kb` reads and writes such an entry as the text
+it is (the link stays as written, `show` and `search` print it as it is), and a brain written by an older version
+reads unchanged in this one. There are three kinds, and `kb attach` makes each:
+
+| what | the link | where the file is |
+| --- | --- | --- |
+| a file already in the project, **referenced** where it is | `[spec](docs/spec.pdf)`, `![](docs/ui.png)` | the path is relative to the **repository root**, the folder holding `.brain/`; nothing is copied. The central brain has no repository, so it references no file |
+| a file with no place in the project, **imported** | `![shot.png](assets/images/shot.png)`, `[spec.pdf](assets/documents/spec.pdf)` | copied into the brain's `assets/images/` (an image: `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `svg`, `avif`) or `assets/documents/` (any other file); the path is relative to the **brain**. The central brain and each project's `.brain/` both have them |
+| a **URL** | `[report.pdf](https://example.com/report.pdf)`, `![](https://example.com/x.png)` | nowhere: it is only linked, `http` or `https` |
+
+A reader tells an imported file from a referenced one by its path: one under `assets/images/` or `assets/documents/`
+is looked for in the brain first, then from the repository root; any other path from the root only.
+A destination never leaves them: `..`, an absolute path and a link that leads out of the brain's `assets/` or the
+repository are refused. A name with a space or a parenthesis in a referenced path is written with
+[percent-encoding](https://www.rfc-editor.org/rfc/rfc3986#section-2.1) (`docs/My%20spec.pdf`), which is
+read back.
+
+Imported files are named by `kb`, in a safe name: letters, digits, `.`, `_` and `-` (anything else becomes `-`), no
+leading dot, an extension in lowercase. A file of that name with the same content is reused, with other content the
+new one is named `NAME-2.EXT`, `NAME-3.EXT`…: a file is never overwritten, and none is renamed. What has no name
+(stdin, a pasted screenshot) is named `image-20261210-101502.png` (`file-…` for other files) from the local time and
+the extension its first bytes show. A file over the brain's `import-limit` (50 MB unless its `settings` say another) is
+refused: it is referenced instead, or the limit is raised. The files are committed with the brain, which grows by
+them; `kb` never deletes one, not even when no text links to it any more.
+
 ## `settings`
 
 A brain's settings, beside its entries and committed with them: a text file of `key: value` lines, written only once a
@@ -291,11 +325,13 @@ another is saved.
 ```
 archive-after: 30d
 docs-links: on
+import-limit: 50MB
 ```
 
 | key | meaning |
 | --- | --- |
 | `archive-after` | an age in hours, days or weeks (`12h`, `30d`, `2w`): done tasks whose last change is older than that count as archived when read, nothing rewritten. Set with `kb archive --after`; without it, none are archived by their age |
+| `import-limit` | the largest file `kb attach` imports into the brain's `assets/` (see [References](#references-images-documents-and-urls)): a number of bytes, then `B`, `KB`, `MB` or `GB` (a KB is 1024 bytes): `50MB`. Set with `kb import-limit SIZE`, back to the default by `default`; without it, 50MB |
 | `docs-links` | `on`: the agent section `kb init` writes also asks agents to base what they write on official documentation and link it. Set with `kb docs-links on`, taken out by `off`; without it, off |
 
 ## `tags.md`

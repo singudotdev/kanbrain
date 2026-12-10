@@ -26,7 +26,9 @@ pub mod update;
 pub mod user;
 pub mod user_level;
 
-pub use entries::{AddArgs, ArchiveRule, EntryArgs, EntryCommand, ProjectChange, ProjectPart, TagChange, Text};
+pub use entries::{
+    AddArgs, ArchiveRule, AttachArgs, EntryArgs, EntryCommand, LimitRule, ProjectChange, ProjectPart, TagChange, Text,
+};
 #[expect(deprecated, reason = "kept for code built on kanbrain-core: the `_steps` functions replace them")]
 pub use init::init;
 pub use init::init_steps;
@@ -197,7 +199,7 @@ usage:
 {entries}
   {name} help agents [TOPIC]
   {pad}           the rules for coding agents that apply now and then (workflow, subagents, notes, decisions, tags,
-  {pad}           documentation, project, waiting, dependencies, archive, people); no topic lists them
+  {pad}           documentation, project, waiting, dependencies, archive, attachments, people); no topic lists them
   {name} path      print the data directory in use (a project's .brain/ inside it)
   {name} profile [NAME]
   {pad}           print the kanban app's profile (who it writes comments as), or set it to NAME, new or an

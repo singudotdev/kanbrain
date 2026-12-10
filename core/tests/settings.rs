@@ -62,3 +62,20 @@ fn docs_links_is_written_beside_the_other_settings() {
     assert_eq!(Settings::parse("docs-links: off").to_text(), "", "off is the default: nothing to keep");
     assert_eq!(Settings::parse("other: docs-links: on").to_text(), "other: docs-links: on\n");
 }
+
+#[test]
+fn import_limit_round_trips_in_its_largest_whole_unit_and_a_bad_value_is_kept() {
+    let written = |value: &str| Settings::parse(&format!("import-limit: {value}")).to_text();
+    assert_eq!(written("50MB"), "import-limit: 50MB\n");
+    assert_eq!(written("1024kb"), "import-limit: 1MB\n");
+    assert_eq!(written("2 GB"), "import-limit: 2GB\n");
+    assert_eq!(written("2kb"), "import-limit: 2KB\n");
+    assert_eq!(written("1536"), "import-limit: 1536B\n");
+    assert_eq!(written("1500"), "import-limit: 1500B\n");
+    assert_eq!(Settings::parse("import-limit: 50MB").import_limit, Some(50 * 1024 * 1024));
+    for bad in ["import-limit: big", "import-limit: 0MB", "import-limit: 5TB", "import-limit:"] {
+        let settings = Settings::parse(bad);
+        assert_eq!(settings.import_limit, None, "{bad}");
+        assert_eq!(settings.to_text(), format!("{bad}\n"), "{bad}");
+    }
+}

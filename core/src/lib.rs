@@ -9,6 +9,7 @@
 #![allow(rustdoc::private_intra_doc_links)]
 
 pub mod api;
+pub mod attach;
 pub mod brain;
 pub mod cli;
 mod enums;

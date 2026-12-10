@@ -88,7 +88,33 @@ fn every_released_brain_format_is_read_and_brought_up_to_date_by_init_all() {
         init_all(central.path()).unwrap();
         assert_eq!(before, snapshot(&brain), "{name}: a second init --all changed the brain");
         assert!(brain.join(FORMAT_FILE).is_file() || FORMAT == 1, "{name}");
+        // References in items are plain markdown links: one imported and one referenced are written and read back as
+        // text by this build, in a brain of every format, which gets only an `assets/` folder.
+        references_are_plain_markdown(&brain, &name);
     }
+}
+
+/// Attaches an image (imported) and a file of the repository (referenced) to task 1 of `brain`, a `.brain/` of the
+/// format `name`, and reads it back: the entries are read as before, the links are in the text, and nothing else of
+/// the brain's files changed but that entry's.
+fn references_are_plain_markdown(brain: &Path, name: &str) {
+    use crate::attach::{Mode, Place, Source};
+    let repo = brain.parent().unwrap();
+    fs::write(repo.join("README.md"), "readme").unwrap();
+    let image = repo.join("shot.png");
+    fs::write(&image, b"\x89PNG\r\n\x1a\npixels").unwrap();
+    let before = snapshot(brain);
+    let mut opened = crate::brain::Brain::open(Store::at(brain).unwrap()).unwrap();
+    opened.attach(1, Source::Path(&image), Mode::Import, None, Place::Description).unwrap();
+    opened.attach(1, Source::Path(&repo.join("README.md")), Mode::Auto, None, Place::Description).unwrap();
+    let first = Store::at(brain).unwrap().load_entries().unwrap().0.into_iter().find(|t| t.id == 1).unwrap();
+    assert!(first.description.contains("![shot.png](assets/images/shot.png)"), "{name}: {}", first.description);
+    assert!(first.description.ends_with("[README.md](README.md)"), "{name}: {}", first.description);
+    assert_eq!(first.comments.len(), 1, "{name}");
+    let after = snapshot(brain);
+    let changed: Vec<_> = after.iter().filter(|f| !before.contains(f)).map(|f| f.0.file_name().unwrap()).collect();
+    assert_eq!(changed.len(), 1, "{name}: only task 1's file changed: {changed:?}");
+    assert!(brain.join("assets/images/shot.png").is_file(), "{name}");
 }
 
 /// Every file of `dir` and what it holds, in order.
