@@ -203,3 +203,40 @@ fn references_listed_with_slashes_are_each_a_link() {
     // After a path's `/` it's still that path's: `owner/api#3`, `docs/#2`, `v1/#3`.
     assert_eq!(links_of("owner/api#3 docs/#2 v1/#3 owner/api#3/#4"), []);
 }
+
+#[test]
+fn an_image_is_a_block_of_its_own_with_its_alt_text_and_destination() {
+    let blocks =
+        blocks(none, "Before\n\n![a **big** `shot`](assets/images/s.png)\n\nAfter ![x](https://x.dev/a.png) end");
+    let [before, Block::Image { alt, dest }, after, Block::Image { alt: inner, dest: url }, end] = &blocks[..] else {
+        panic!("{blocks:?}")
+    };
+    assert_eq!(line(before).0, "Before");
+    assert_eq!((alt.as_str(), dest.as_str()), ("a big shot", "assets/images/s.png"), "the alt text without markdown");
+    assert_eq!(line(after).0, "After ");
+    assert_eq!((inner.as_str(), url.as_str()), ("x", "https://x.dev/a.png"));
+    assert_eq!(line(end).0, " end");
+    let [Block::Image { alt, .. }] = &super::blocks(none, "![]()")[..] else { panic!() };
+    assert_eq!(alt, "", "no alt text");
+    let [Block::Image { alt, .. }] = &super::blocks(none, "![two\nlines](a.png)")[..] else { panic!() };
+    assert_eq!(alt, "two lines");
+}
+
+#[test]
+fn a_link_to_a_path_is_a_file_and_the_rest_are_urls() {
+    let target = |text: &str| {
+        let blocks = blocks(none, text);
+        let Block::Text { links, .. } = &blocks[0] else { panic!("{blocks:?}") };
+        links[0].1.clone()
+    };
+    let file = |path: &str| LinkTarget::File(path.to_string());
+    let url = |url: &str| LinkTarget::Url(url.to_string());
+    assert_eq!(target("[spec](assets/documents/spec.pdf)"), file("assets/documents/spec.pdf"));
+    assert_eq!(target("[spec](docs/spec%20v2.pdf)"), file("docs/spec%20v2.pdf"));
+    assert_eq!(target("[spec](./spec.pdf)"), file("./spec.pdf"));
+    assert_eq!(target("[x](https://x.dev)"), url("https://x.dev"));
+    assert_eq!(target("[x](mailto:a@b.dev)"), url("mailto:a@b.dev"));
+    assert_eq!(target("[x](#top)"), url("#top"));
+    assert_eq!(target("[x](/etc/passwd)"), url("/etc/passwd"), "an absolute path is the system's to refuse");
+    assert_eq!(target("[x](file:///etc/passwd)"), url("file:///etc/passwd"));
+}

@@ -72,3 +72,22 @@ fn the_state_every_older_app_left_is_still_read() {
     assert_eq!(collapsed_columns(&old), [false, false, true, false]);
     assert_eq!(kanbrain_core::profile::read(&old), Some(kanbrain_core::profile::Profile { name: "Ana".into() }));
 }
+
+#[test]
+fn previews_of_urls_are_on_unless_remembered_off() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("state/kanbrain-app");
+    assert!(url_previews(&folder), "on with nothing remembered, as the state every older app left");
+    remember_url_previews(&folder, false).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join("url-previews")).unwrap(), "off\n");
+    assert!(!url_previews(&folder));
+    remember_url_previews(&folder, true).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join("url-previews")).unwrap(), "on\n");
+    assert!(url_previews(&folder));
+    std::fs::write(folder.join("url-previews"), " off \n").unwrap();
+    assert!(!url_previews(&folder));
+    std::fs::write(folder.join("url-previews"), "maybe").unwrap();
+    assert!(url_previews(&folder), "anything but off is on");
+    let files: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(files, ["url-previews"], "no temporary file is left");
+}

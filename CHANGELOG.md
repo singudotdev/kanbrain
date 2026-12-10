@@ -18,6 +18,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `kb help agents attachments` tells agents. The core has `kanbrain_core::attach` to make and resolve these links
   (never outside the brain's `assets/` or the repository).
 
+- The app shows what items reference. In a description, a comment or a project's text, `![alt](dest)` draws the image:
+  one of the brain's `assets/` or of the repository as [`kb attach`](docs/data-format.md#references-images-documents-and-urls)
+  made it, or an `https` URL fetched in the background (at most 10 MB and 20 s each, four at a time, only PNG, JPEG,
+  GIF, WebP and BMP, cached in the cache folder up to 200 MB with the least recently used removed first). `http`, other
+  schemes and `localhost` or private addresses (also after a redirect or a name that resolves to one) are never fetched
+  and show as links, as does an image still loading or that failed, with why. A path that leaves the brain's `assets/`
+  and the repository, or no such file, shows the alt text and why, not an error. `V` (command palette: Show or hide
+  previews of images linked by URL) turns URL previews off and on, remembered for you alone. A click on an image opens
+  it at its own size, and one on a link to a file of the project opens it, with the system's program.
+- Paste and drop in the text editor: `ctrl+v` with an image on the clipboard (a screenshot) imports it into the brain's
+  `assets/images/` under a timestamp name and puts its link at the cursor; files dropped on the window go in the same
+  way, those under the folder holding `.brain/` referenced where they are, the others imported, as `kb attach` does,
+  within the brain's import limit (a bigger file says to raise it with `kb import-limit` or reference it).
+
 ### Changed
 
 - `kb update`, the installers and `kb init --all` say much more. `init --all` prints each project and repository with

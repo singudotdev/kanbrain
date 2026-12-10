@@ -16,6 +16,7 @@ use super::BrainView;
 use super::shown::Selectable;
 use super::theme::{ACCENT, BORDER, DIM, EDITOR_FONT, INPUT, Line, SURFACE, Span, Style, TEXT};
 use super::widgets;
+use crate::previews::{self, Images, Previews, Shown};
 use crate::state::{Board, Key};
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, InteractiveText, SharedString, WeakEntity, div, prelude::*, px,
@@ -32,6 +33,8 @@ pub enum LinkTarget {
     Url(String),
     /// An entry a reference names, which a click opens in the drawer.
     Entry(Key),
+    /// A file of the project, by its path as written, which a click opens with the system's program for it.
+    File(String),
 }
 
 /// The entry a reference names (`None` for `#3`, the repository for `api#3`, then the id), if it's there.
@@ -57,6 +60,13 @@ pub enum Block {
     List(Vec<(String, Vec<Block>)>),
     /// A horizontal rule.
     Rule,
+    /// An image, `![alt](dest)`, on a line of its own.
+    Image {
+        /// What it's described as: the text between the brackets, without markdown.
+        alt: String,
+        /// Where it is, as written.
+        dest: String,
+    },
     /// A table.
     Table {
         /// Rows of cells, each cell its blocks.
@@ -104,6 +114,8 @@ struct Builder<'r> {
     heading: u8,
     /// The open code block's text.
     code: Option<String>,
+    /// The open image's alt text so far, and where it points.
+    image: Option<(String, String)>,
 }
 
 /// The blocks of `text`, its references to entries those `resolve` finds.
@@ -119,6 +131,7 @@ pub fn blocks(resolve: impl Fn(Option<&str>, u32) -> Option<Key>, text: &str) ->
         styles: Vec::new(),
         heading: 0,
         code: None,
+        image: None,
     };
     // Merged, so a reference reads as one text: the parser splits `#3_` at the `_` an emphasis might start with.
     for event in TextMergeStream::new(Parser::new_ext(text, options)) {
@@ -222,6 +235,12 @@ impl Builder<'_> {
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
+            Event::Text(text) | Event::Code(text) if self.image.is_some() => {
+                self.image.iter_mut().for_each(|(alt, _)| alt.push_str(&text));
+            }
+            Event::SoftBreak | Event::HardBreak if self.image.is_some() => {
+                self.image.iter_mut().for_each(|(alt, _)| alt.push(' '));
+            }
             Event::Text(text) => match &mut self.code {
                 Some(code) => code.push_str(&text),
                 None => self.prose(&text),
@@ -264,9 +283,14 @@ impl Builder<'_> {
             Tag::Emphasis => self.push_style(Style::italic),
             Tag::Strong => self.push_style(Style::bold),
             Tag::Strikethrough => self.push_style(Style::strike),
-            Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
+            Tag::Link { dest_url, .. } => {
                 self.link = Some((self.len, dest_url.to_string()));
                 self.push_style(|s| s.fg(ACCENT));
+            }
+            // On a line of its own: the text before it ends there, what follows starts after it.
+            Tag::Image { dest_url, .. } => {
+                self.flush();
+                self.image = Some((String::new(), dest_url.to_string()));
             }
             _ => {}
         }
@@ -340,14 +364,33 @@ impl Builder<'_> {
             TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {
                 self.styles.pop();
             }
-            TagEnd::Link | TagEnd::Image => {
+            TagEnd::Link => {
                 self.styles.pop();
-                if let Some((start, url)) = self.link.take() {
-                    self.links.push((start..self.len, LinkTarget::Url(url)));
+                if let Some((start, dest)) = self.link.take() {
+                    self.links.push((start..self.len, link_target(dest)));
+                }
+            }
+            TagEnd::Image => {
+                if let Some((alt, dest)) = self.image.take() {
+                    self.push(Block::Image { alt, dest });
                 }
             }
             _ => {}
         }
+    }
+}
+
+/// Where a link's destination points: a path (no scheme, not an anchor) is a file of the project, the rest a URL for
+/// the system to open.
+fn link_target(dest: String) -> LinkTarget {
+    let scheme = dest.split_once(':').is_some_and(|(s, _)| {
+        s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+    });
+    if scheme || dest.starts_with(['#', '/']) || dest.is_empty() {
+        LinkTarget::Url(dest)
+    } else {
+        LinkTarget::File(dest)
     }
 }
 
@@ -440,16 +483,45 @@ fn after_a_number_word(spans: &[Span], before: &str) -> bool {
 
 /// `text` drawn as markdown, its pieces those of `shown`, which the caller finishes. `id` names its links' elements,
 /// so it must differ between the texts one view shows (`description`, `comment 3`). `resolve` finds the entries its
-/// references name (see [`references`]).
+/// references name (see [`references`]); `images` the files its images and links point to, which it fetches the
+/// previews of URLs for, in the background.
 pub fn render(
     id: impl Into<SharedString>,
     text: &str,
     resolve: impl Fn(Option<&str>, u32) -> Option<Key>,
+    images: &Images,
     shown: &mut Selectable,
     cx: &mut Context<BrainView>,
 ) -> Div {
-    let mut links = Links { id: id.into(), count: 0, shown, view: cx.entity().downgrade() };
-    draw(blocks(resolve, text), &mut links).text_size(px(13.)).text_color(rgb(TEXT))
+    let mut links = Links { id: id.into(), count: 0, shown, view: cx.entity().downgrade(), images };
+    let drawn = draw(blocks(resolve, text), &mut links).text_size(px(13.)).text_color(rgb(TEXT));
+    start_fetches(&images.previews, cx);
+    drawn
+}
+
+/// Starts the fetches the images drawn asked for, off the window's thread, each redrawing the window when done.
+/// None in tests, which fetch nothing.
+fn start_fetches(previews: &Previews, cx: &mut Context<BrainView>) {
+    if cfg!(test) {
+        return;
+    }
+    let Some((folder, urls)) = previews.take_wanted() else { return };
+    for url in urls {
+        let folder = folder.clone();
+        let fetching = url.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { previews::fetch("curl", &fetching, &folder, previews::MAX_CACHE) })
+                .await;
+            this.update(cx, |view, cx| {
+                view.board.previews.finish(&url, result);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
 }
 
 /// `text` as markdown, the entries its references name found by `resolve`, the text `id` the mouse selects, or `empty`
@@ -457,6 +529,7 @@ pub fn render(
 pub fn described(
     board: &Board,
     resolve: impl Fn(Option<&str>, u32) -> Option<Key>,
+    images: &Images,
     id: String,
     text: &str,
     empty: &'static str,
@@ -466,7 +539,7 @@ pub fn described(
         return widgets::dim(empty);
     }
     let mut shown = Selectable::new(board, id.clone());
-    let drawn = render(id, text, resolve, &mut shown, cx);
+    let drawn = render(id, text, resolve, images, &mut shown, cx);
     shown.finish(drawn, cx)
 }
 
@@ -492,6 +565,8 @@ struct Links<'s, 'a> {
     shown: &'s mut Selectable<'a>,
     /// The view, which opens the entries references name.
     view: WeakEntity<BrainView>,
+    /// Where the images and the files linked are.
+    images: &'s Images,
 }
 
 /// The blocks, one under the other.
@@ -511,11 +586,13 @@ fn draw_block(block: Block, links: &mut Links) -> AnyElement {
                     links.count += 1;
                     let (ranges, targets): (Vec<_>, Vec<_>) = urls.into_iter().unzip();
                     let view = links.view.clone();
+                    let images = links.images.clone();
                     // `links ID N` for the window tests, which click a text's links; nothing outside them.
                     let (named, count) = (links.id.clone(), links.count);
                     let text = InteractiveText::new(ElementId::named_usize(links.id.clone(), links.count), text)
                         .on_click(ranges, move |i, _, cx| match targets.get(i) {
                             Some(LinkTarget::Url(url)) => cx.open_url(url),
+                            Some(LinkTarget::File(dest)) => open_file(&view, &images, dest, cx),
                             Some(&LinkTarget::Entry(key)) => {
                                 // Gone only with the window, which the click came from.
                                 view.update(cx, |view, cx| view.act(cx, |b| b.follow(key))).ok();
@@ -548,6 +625,7 @@ fn draw_block(block: Block, links: &mut Links) -> AnyElement {
                 .child(draw(blocks, links).flex_1().min_w_0())
         })),
         Block::Rule => div().h(px(1.)).my_1().bg(rgb(BORDER)),
+        Block::Image { alt, dest } => div().child(draw_image(&alt, &dest, links)),
         Block::Table { rows, head } => {
             div().flex().flex_col().rounded_md().border_1().border_color(rgb(BORDER)).children(
                 rows.into_iter().enumerate().map(|(i, cells)| {
@@ -561,6 +639,74 @@ fn draw_block(block: Block, links: &mut Links) -> AnyElement {
         }
     }
     .into_any_element()
+}
+
+/// The widest and tallest an image is drawn, in pixels: a larger one is fitted in, its proportions kept. A click opens
+/// it at its own size in the system's viewer.
+const IMAGE_MAX: (f32, f32) = (480., 320.);
+
+/// An image `![alt](dest)`: the picture, or, where there's none to draw, its link or why there's none, as text.
+fn draw_image(alt: &str, dest: &str, links: &mut Links) -> AnyElement {
+    let name = if alt.is_empty() { dest } else { alt };
+    let dim = Style::new().fg(DIM);
+    let linked = |text: &str, target: LinkTarget, note: String| Block::Text {
+        links: vec![(0..text.len(), target)],
+        line: Line::from(vec![Span::styled(text, Style::new().fg(ACCENT)), Span::styled(note, dim)]),
+        heading: 0,
+    };
+    let block = match links.images.show(dest) {
+        Shown::Image(path) => {
+            links.count += 1;
+            let id = ElementId::named_usize(links.id.clone(), links.count);
+            let (view, shown) = (links.view.clone(), path.clone());
+            let named = SharedString::from(name.to_string());
+            let fallback = move || widgets::dim(format!("{named}: this image can't be shown")).into_any_element();
+            // Not wider than the text it's in, nor than `IMAGE_MAX`: the picture is fitted into the box, its proportions kept.
+            return div()
+                .flex()
+                .max_w(px(IMAGE_MAX.0))
+                .debug_selector({
+                    let (id, count) = (links.id.clone(), links.count);
+                    move || format!("image {id} {count}")
+                })
+                .child(
+                    gpui::img(path)
+                        .id(id)
+                        .max_w(gpui::relative(1.))
+                        .max_h(px(IMAGE_MAX.1))
+                        .rounded_md()
+                        .cursor_pointer()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .with_fallback(fallback)
+                        .on_click(move |_, _, cx| {
+                            view.update(cx, |_, cx| cx.open_with_system(&shown)).ok();
+                        }),
+                )
+                .into_any_element();
+        }
+        Shown::Loading(url) => linked(name, LinkTarget::Url(url), " (loading the preview)".into()),
+        Shown::Link(url, why) => linked(name, LinkTarget::Url(url), format!(" ({why})")),
+        Shown::File(dest) => linked(name, LinkTarget::File(dest), " (not an image)".into()),
+        Shown::Missing(why) => Block::Text {
+            line: Line::from(vec![Span::styled(format!("[{name}] ({why})"), dim)]),
+            links: Vec::new(),
+            heading: 0,
+        },
+    };
+    draw_block(block, links)
+}
+
+/// Opens the file a link to `dest` names with the system's program for it, or says in the status bar why it can't.
+fn open_file(view: &WeakEntity<BrainView>, images: &Images, dest: &str, cx: &mut gpui::App) {
+    let found = images.file(dest);
+    view.update(cx, |view, cx| {
+        match found {
+            Ok(path) => cx.open_with_system(&path),
+            Err(why) => view.board.notify(why),
+        }
+        cx.notify();
+    })
+    .ok();
 }
 
 /// `line`'s text without its markdown, for a one-line preview: `**Context** Sessions…` as `Context Sessions…`.

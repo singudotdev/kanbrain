@@ -59,6 +59,7 @@ pub(super) fn draw(
         .child(markdown::described(
             board,
             markdown::written_for_project(board, src),
+            &board.images(src),
             format!("project {src} description"),
             &project.description,
             "Not described yet: what the application is, its services and how they connect, conventions they share.",
@@ -135,6 +136,7 @@ fn repo_block(
         .child(markdown::described(
             board,
             markdown::written_in(board, repo),
+            &board.images(repo),
             format!("repo {repo} notes"),
             info.map_or("", |i| i.notes.as_str()),
             "No role described: what this repository owns, exposes and consumes.",

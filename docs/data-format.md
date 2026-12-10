@@ -307,6 +307,11 @@ repository are refused. A name with a space or a parenthesis in a referenced pat
 [percent-encoding](https://www.rfc-editor.org/rfc/rfc3986#section-2.1) (`docs/My%20spec.pdf`), which is
 read back.
 
+The app draws these links (see [keybindings](keybindings.md#images-and-files-in-texts)) and keeps the previews it
+fetches of `https` image URLs in the user's cache folder (`kanbrain/previews/` there, 10 MB an image and 200 MB in all,
+the least recently used removed first), never in a brain: a brain holds only the link, and the cache can be deleted at
+any time.
+
 Imported files are named by `kb`, in a safe name: letters, digits, `.`, `_` and `-` (anything else becomes `-`), no
 leading dot, an extension in lowercase. A file of that name with the same content is reused, with other content the
 new one is named `NAME-2.EXT`, `NAME-3.EXT`…: a file is never overwritten, and none is renamed. What has no name

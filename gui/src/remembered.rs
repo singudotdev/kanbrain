@@ -11,6 +11,9 @@ const DRAWER_WIDTH: &str = "drawer-width";
 /// The minimized columns, by their status's name (`todo`, `done`…), one a line.
 const COLLAPSED_COLUMNS: &str = "collapsed-columns";
 
+/// Whether images linked by URL are previewed: `off` when turned off, anything else (or no file) is on.
+const URL_PREVIEWS: &str = "url-previews";
+
 /// `kanbrain-app` in the state folder (`$XDG_STATE_HOME`, `~/.local/state`), else in the local data folder (macOS
 /// and Windows have no state folder). Not `kanbrain`: on macOS the local data folder is the data folder, whose
 /// `kanbrain` is the central brain.
@@ -77,6 +80,16 @@ pub fn collapsed_columns(folder: &Path) -> [bool; COLUMNS.len()] {
 pub fn remember_collapsed_columns(folder: &Path, collapsed: [bool; COLUMNS.len()]) -> io::Result<()> {
     let names = COLUMNS.iter().zip(collapsed).filter(|&(_, c)| c).map(|(status, _)| format!("{}\n", status.as_str()));
     remember(folder, COLLAPSED_COLUMNS, &names.collect::<String>())
+}
+
+/// Whether previews of images linked by URL are on in `folder`: they are unless it says `off`.
+pub fn url_previews(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join(URL_PREVIEWS)).map_or(true, |text| text.trim() != "off")
+}
+
+/// Remembers whether previews of images linked by URL are `on` in `folder`, as [`remember_drawer_width`] does the width.
+pub fn remember_url_previews(folder: &Path, on: bool) -> io::Result<()> {
+    remember(folder, URL_PREVIEWS, if on { "on\n" } else { "off\n" })
 }
 
 /// Writes `text` as `name` in `folder`, made if missing, through a temporary file renamed over the last.
