@@ -195,9 +195,18 @@ fn urls_are_linked_as_they_are_and_an_image_url_as_an_image() {
     );
     assert_eq!(url_link("https://example.com/").unwrap().link, "[example.com](https://example.com/)");
     assert_eq!(url_link("https://example.com/a_(b)").unwrap().dest, "https://example.com/a_%28b%29");
-    for bad in
-        ["ftp://example.com/x", "javascript:alert(1)", "file:///etc/passwd", "https://", "https://a b", "example.com"]
-    {
+    for bad in [
+        "ftp://example.com/x",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "https://",
+        "https://a b",
+        "https://a/\u{7f}c",
+        "https://a/<b",
+        "https://a/b>",
+        "https://a/c\td",
+        "example.com",
+    ] {
         assert!(url_link(bad).is_err(), "{bad}");
     }
 }
@@ -280,6 +289,12 @@ fn auto_references_a_file_of_the_project_and_imports_any_other() {
     let imported = project.brain_dir().join("assets/images/shot.png");
     let again = brain.reference(Source::Path(&imported), Mode::Auto, None).unwrap();
     assert_eq!((again.how, again.dest.as_str()), (How::Reused, "assets/images/shot.png"));
+    assert_eq!(again.link, "![shot.png](assets/images/shot.png)");
+    let doc = project.brain_dir().join("assets/documents/n.txt");
+    fs::create_dir_all(doc.parent().unwrap()).unwrap();
+    fs::write(&doc, "n").unwrap();
+    let again = brain.reference(Source::Path(&doc), Mode::Auto, None).unwrap();
+    assert_eq!((again.how, again.image, again.link.as_str()), (How::Reused, false, "[n.txt](assets/documents/n.txt)"));
     assert_eq!(fs::read_dir(project.brain_dir().join("assets/images")).unwrap().count(), 1);
     // Choices that don't fit what is given.
     for (source, mode, name) in [
@@ -388,4 +403,15 @@ fn the_kind_of_a_nameless_file_is_told_by_its_first_bytes() {
     assert_eq!(sniffed(b"GIF87a.."), Some("gif"));
     assert_eq!(sniffed(b"RIFF\x01\x02\x03\x04WAVEfmt "), None);
     assert_eq!(sniffed(b"plain"), None);
+}
+
+#[test]
+fn an_extension_needs_a_name_before_it_and_something_after() {
+    assert_eq!(split_extension("a.png"), ("a", Some("png")));
+    assert_eq!(split_extension("a.tar.gz"), ("a.tar", Some("gz")));
+    assert_eq!(split_extension(".png"), (".png", None));
+    assert_eq!(split_extension("a."), ("a.", None));
+    assert_eq!(split_extension("."), (".", None));
+    assert_eq!(split_extension("plain"), ("plain", None));
+    assert_eq!(extension("a.png"), Some("png"));
 }
