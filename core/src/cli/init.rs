@@ -297,10 +297,10 @@ fn seed_users(central: &Path, repos: &[projects::Repo]) -> Result<Vec<String>> {
     Ok(done)
 }
 
-/// What [`init_all`] did for one registered repository.
+/// What `init_all` did for one registered repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepoStatus {
-    /// Its agent instructions or other files changed: what changed, one line each, as [`init_all`] says them.
+    /// Its agent instructions or other files changed: what changed, one line each, as `init_all` says them.
     Refreshed(Vec<String>),
     /// Already at this version: nothing changed.
     Current,
@@ -314,7 +314,7 @@ pub enum RepoStatus {
     Failed(String, Vec<String>),
 }
 
-/// One registered repository and what [`init_all`] did for it.
+/// One registered repository and what `init_all` did for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoReport {
     /// Its project.
@@ -327,7 +327,7 @@ pub struct RepoReport {
     pub status: RepoStatus,
 }
 
-/// Everything [`init_all`] did, for [`InitAll::render`].
+/// Everything `init_all` did, for [`InitAll::render`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InitAll {
     /// What isn't one repository's agent files: data migrated, projects and repositories renamed, lists of users made.
@@ -397,12 +397,12 @@ pub fn init_all(central: &Path) -> Result<Vec<String>> {
     Ok(run_init_all(central)?.0)
 }
 
-/// [`init_all`], with what it did for each repository.
+/// `init_all`, with what it did for each repository.
 pub fn init_all_report(central: &Path) -> Result<InitAll> {
     Ok(run_init_all(central)?.1)
 }
 
-/// [`init_all`]'s lines, and the report [`init_all_report`] gives.
+/// `init_all`'s lines, and the report [`init_all_report`] gives.
 fn run_init_all(central: &Path) -> Result<(Vec<String>, InitAll)> {
     // Migrated first: a brain a newer kanbrain wrote stops it before anything is written.
     let mut notes = std::collections::HashMap::new();
@@ -466,7 +466,7 @@ fn repo_has_section(root: &Path) -> bool {
     AGENT_FILES.into_iter().any(|name| fs::read_to_string(root.join(name)).is_ok_and(|text| section(&text).is_some()))
 }
 
-/// One repository's share of [`init_all`]: its name and card fixed where an older version left them wrong, then
+/// One repository's share of `init_all`: its name and card fixed where an older version left them wrong, then
 /// its agent files. What changed is pushed to `lines`, each with whether `init_all` names the repository in it, and
 /// `current` counts the ones that already had this version's instructions.
 fn refresh_repo(

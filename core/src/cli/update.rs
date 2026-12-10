@@ -21,7 +21,7 @@ pub const INSTALL_PS1: &str = "https://github.com/singudotdev/kanbrain/releases/
 const LATEST: &str = "https://github.com/singudotdev/kanbrain/releases/latest";
 
 /// The page of release `version` (`X.Y.Z`) on GitHub, whose notes say what changed in it: the address the installers
-/// print, as [`crate::cli::update`]'s docs and `CHANGELOG.md` have it.
+/// print.
 pub fn release_notes_url(version: &str) -> String {
     format!("https://github.com/singudotdev/kanbrain/releases/tag/v{version}")
 }
