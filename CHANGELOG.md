@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.22] - 2026-12-10
+
 ### Added
 
 - Items can reference images, documents and URLs: `kb attach ID FILE|URL|-` puts a markdown link in the description
@@ -1278,7 +1280,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.21...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.22...HEAD
+[0.9.22]: https://github.com/singudotdev/kanbrain/compare/v0.9.21...v0.9.22
 [0.9.21]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...v0.9.21
 [0.9.20]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19
