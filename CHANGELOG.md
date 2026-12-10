@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.20] - 2026-12-10
+
 ### Changed
 
 - `kb init --user` and `kb deinit --user` refuse an agent themselves (they were refused only by the hooks), saying the
@@ -20,7 +22,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   what a refusal says), drops the copies of text that is printed elsewhere, and corrects the section's size; the
   user-level setup has one home (`docs/agents.md`), the data-format page lists the state file `user-level-declined`
   and no longer calls a rewritten agent section a breaking change, and each page opens with a line saying what it is.
-
 - The upgrade check (`e2e/upgrade.sh`, `e2e/update.sh`) runs for every pull request into `main`, push to `main` and
   release branch, and the release workflow publishes nothing for a commit whose `upgrade from released versions` CI job
   didn't pass.
@@ -1232,7 +1233,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...HEAD
+[0.9.20]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...v0.9.17
