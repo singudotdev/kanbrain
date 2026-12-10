@@ -27,6 +27,7 @@ pub mod mode;
 mod nav;
 mod palette;
 mod profile;
+mod references;
 mod shown;
 mod sources;
 #[cfg(test)]
@@ -44,6 +45,7 @@ pub use profile::{PersonRow, Profile, Users};
 pub use shown::Shown;
 pub use sources::{Key, Scope, Source};
 
+use crate::previews::{self, Previews};
 use crate::text::editor::LineInput;
 use crate::text::merge::{self, Merged};
 use crate::watch;
@@ -283,6 +285,11 @@ pub struct Board {
     /// Which columns are minimized, by `COLUMNS` index: drawn as a narrow strip on the kanban board and as their
     /// header alone in the list, their tasks out of the way of the keys too. Remembered per user (see `remembered`).
     pub collapsed: [bool; COLUMNS.len()],
+    /// Whether an image linked by an `https` URL is fetched and drawn in the text. On unless turned off; remembered per
+    /// user (see `remembered`), not in any brain.
+    pub url_previews: bool,
+    /// The previews fetched of the images linked by URL, and the folder they're cached in.
+    pub previews: Previews,
     /// Who the app's user is, once they made their profile: the comment editor shows who it is from, read-only, and the
     /// People filter's "Mine" shows theirs. Remembered per user (see `remembered`), not in any brain.
     pub profile: Option<Profile>,
@@ -337,6 +344,8 @@ impl Board {
             all_done: false,
             show_archived: false,
             collapsed: [false; COLUMNS.len()],
+            url_previews: true,
+            previews: Previews::new(previews::cache_folder()),
             profile: None,
             report: ReportView::new(Period::current(Unit::Week)),
             calendar: CalendarView::new(Period::current(Unit::Week)),

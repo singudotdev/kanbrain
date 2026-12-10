@@ -11,6 +11,12 @@ minimum_test_timeout = 600
 exclude_re = [
     # The folder the app remembers in: compiled out of every test, which would otherwise write the user's own.
     'gui/src/remembered\.rs:.*replace folder -> Option<PathBuf>',
+    # The folder the app caches image previews in: compiled out of every test (which name their own), as it would
+    # otherwise be the user's own cache.
+    'gui/src/previews\.rs:.*replace cache_folder -> Option<PathBuf>',
+    # Starts the background fetch of the previews a text asked for: runs curl on the network, which no test does (the
+    # fetch itself, its policy, cache and queue are tested through a stand-in for curl).
+    'gui/src/ui/markdown\.rs:.*(replace start_fetches with \(\)| in start_fetches$)',
     # The app's state folder the profile is kept in, shared by the app and `kb profile`: compiled out of the core's tests
     # (which name their own folder), as it would otherwise be the user's own; `kb profile`'s test points XDG_STATE_HOME
     # inside its own folder.

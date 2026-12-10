@@ -410,6 +410,7 @@ pub const ACTIONS: &[Action] = &[
     }),
     letter("u", Tabs::Every, When::Always, "Undo the last change; again, redo it", Board::undo),
     letter("R", Tabs::Every, When::Always, "Reload the files", Board::reload_from_disk),
+    letter("V", Tabs::Every, When::Always, "Show or hide previews of images linked by URL", Board::toggle_url_previews),
     letter(
         "U",
         Tabs::Every,
