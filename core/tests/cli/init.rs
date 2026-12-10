@@ -908,10 +908,13 @@ fn init_all_report_lists_each_repository_with_what_became_of_it_and_a_summary() 
     assert_eq!(status("old"), RepoStatus::Missing);
 
     let text = report.render().join("\n");
-    let api_line = format!("  shop/api  {}: refreshed", api.display());
+    // The folders as the registry holds them (a temporary folder may be reached through a link, or be `\\?\`-prefixed).
+    let at = |label: &str| report.repos.iter().find(|r| r.label == label).unwrap().path.display().to_string();
+    assert!(at("shop/api").ends_with("api") && at("shop/web").ends_with("web"), "{report:?}");
+    let api_line = format!("  shop/api  {}: refreshed", at("shop/api"));
     assert!(text.contains(&api_line), "{text}");
     assert!(text.contains("      - updated CLAUDE.md: the \"Project memory\" section"), "{text}");
-    assert!(text.contains(&format!("  shop/web  {}: up to date", web.display())), "{text}");
+    assert!(text.contains(&format!("  shop/web  {}: up to date", at("shop/web"))), "{text}");
     assert!(text.contains("Projects (3 projects, 4 repositories):"), "{text}");
     assert!(text.contains("blog  ") && text.contains("no agent file has the kanbrain section"), "{text}");
     assert!(text.contains("skipped: its folder is gone"), "{text}");
@@ -930,7 +933,7 @@ fn init_all_report_lists_a_repository_whose_brain_cant_be_migrated_as_failed() {
     let report = init_all_report(central.path()).unwrap();
     assert!(matches!(report.repos[0].status, RepoStatus::Failed(..)), "{:?}", report.repos);
     let text = report.render().join("\n");
-    assert!(text.contains(&format!("  shop  {}: FAILED: ", root.display())), "{text}");
+    assert!(text.contains(&format!("  shop  {}: FAILED: ", report.repos[0].path.display())), "{text}");
     assert!(report.summary().ends_with("1 failed; fix the ones that failed, then run `kb init --all` again"));
 }
 
