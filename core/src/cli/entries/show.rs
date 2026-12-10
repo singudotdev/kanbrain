@@ -151,7 +151,7 @@ pub(super) fn run_attach(brain: &mut Brain, args: &AttachArgs, json: bool) -> Re
         if stdin.is_terminal() {
             bail!("`-` reads the file from stdin: pipe it in (`kb attach {} - --name shot.png < shot.png`)", args.id);
         }
-        let bytes = read_limited(&mut stdin, brain.import_limit()?)?;
+        let bytes = read_limited(&mut stdin, brain.import_limit()?, "what came on stdin")?;
         brain.attach(args.id, Source::Bytes(None, &bytes), args.mode, args.name.as_deref(), place)?
     } else if url.starts_with("http://") || url.starts_with("https://") {
         brain.attach(args.id, Source::Url(&args.what), args.mode, args.name.as_deref(), place)?

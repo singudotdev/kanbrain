@@ -106,12 +106,13 @@ fn a_file_over_the_limit_is_refused_and_says_to_reference_it() {
     assert!(error.contains("reference it instead") && error.contains("--reference"), "{error}");
     let file = project.elsewhere("notes.txt");
     let error = import_file(&project.brain_dir(), &file, None, 4).unwrap_err().to_string();
-    assert!(error.contains("notes.txt is 5B"), "{error}");
+    assert!(error.contains("notes.txt over this brain's import limit of 4B"), "{error}");
     assert!(!project.brain_dir().join("assets").exists(), "nothing written");
+    assert!(import_file(&project.brain_dir(), &file, None, 5).is_ok(), "a file as big as the limit is imported");
     assert!(import_bytes(&project.brain_dir(), Some("fits.bin"), &[0; 10], 10).is_ok(), "at the limit is fine");
-    assert!(read_limited(&[1u8, 2, 3][..], 3).is_ok());
-    let error = read_limited(&[1u8, 2, 3, 4][..], 3).unwrap_err().to_string();
-    assert!(error.contains("over this brain's import limit of 3B"), "{error}");
+    assert!(read_limited(&[1u8, 2, 3][..], 3, "x").is_ok());
+    let error = read_limited(&[1u8, 2, 3, 4][..], 3, "x").unwrap_err().to_string();
+    assert!(error.contains("x over this brain's import limit of 3B"), "{error}");
 }
 
 #[test]
@@ -344,4 +345,47 @@ fn links_in_a_text_are_found_by_search_and_do_not_disturb_the_context() {
     assert_eq!(found.len(), 1, "found by the name in its link");
     assert!(brain.entry_text(1).unwrap().contains("![shot.png](assets/images/shot.png)"));
     assert_ne!(brain.context_markdown().len(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_written_is_an_error_not_a_search_for_a_free_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let project = Project::new();
+    let folder = project.brain_dir().join("assets/documents");
+    fs::create_dir_all(&folder).unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = import_bytes(&project.brain_dir(), Some("a.txt"), b"x", LIMIT);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+    let error = format!("{:#}", result.unwrap_err());
+    assert!(error.contains("writing"), "{error}");
+}
+
+#[test]
+fn a_url_with_a_port_is_named_by_its_host_and_a_file_in_assets_is_not_copied_onto_itself() {
+    assert_eq!(url_link("https://example.com:8080").unwrap().link, "[example.com:8080](https://example.com:8080)");
+    let project = Project::new();
+    let nested = project.brain_dir().join("assets/images/sub");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("x.png"), PNG).unwrap();
+    let brain = project.brain();
+    let made = brain.reference(Source::Path(&nested.join("x.png")), Mode::Import, None).unwrap();
+    assert_eq!(made.dest, "assets/images/x.png", "a deeper file is another file, imported");
+}
+
+#[test]
+fn how_is_said_in_a_word_each() {
+    let said: Vec<&str> = [How::Referenced, How::Imported, How::Reused, How::Url].iter().map(|h| h.as_str()).collect();
+    assert_eq!(said, ["referenced", "imported", "reused", "url"]);
+}
+
+#[test]
+fn the_kind_of_a_nameless_file_is_told_by_its_first_bytes() {
+    let sniffed = |bytes: &[u8]| sniff_extension(bytes);
+    assert_eq!(sniffed(b"\xFF\xD8\xFFrest"), Some("jpg"));
+    assert_eq!(sniffed(b"RIFF\x01\x02\x03\x04WEBPVP8 "), Some("webp"));
+    assert_eq!(sniffed(b"GIF89a.."), Some("gif"));
+    assert_eq!(sniffed(b"GIF87a.."), Some("gif"));
+    assert_eq!(sniffed(b"RIFF\x01\x02\x03\x04WAVEfmt "), None);
+    assert_eq!(sniffed(b"plain"), None);
 }

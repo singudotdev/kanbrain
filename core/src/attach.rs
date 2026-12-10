@@ -117,8 +117,15 @@ pub fn is_image(name: &str) -> bool {
 
 /// The extension of `name`, without its dot, if it has a name before it.
 fn extension(name: &str) -> Option<&str> {
-    let (stem, ext) = name.rsplit_once('.')?;
-    (!stem.is_empty() && !ext.is_empty()).then_some(ext)
+    split_extension(name).1
+}
+
+/// `name` as the part before its extension and the extension, when it has one.
+fn split_extension(name: &str) -> (&str, Option<&str>) {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => (stem, Some(ext)),
+        _ => (name, None),
+    }
 }
 
 /// `name` as the name of a file in `assets/`: its last path component, with anything but letters, digits, `.`, `_`
@@ -137,10 +144,8 @@ pub fn safe_name(name: &str) -> String {
         cleaned.push(c);
     }
     let cleaned = cleaned.trim_matches(['.', '-', '_']);
-    let (stem, ext) = match extension(cleaned) {
-        Some(ext) => (&cleaned[..cleaned.len() - ext.len() - 1], Some(ext.to_ascii_lowercase())),
-        None => (cleaned, None),
-    };
+    let (stem, ext) = split_extension(cleaned);
+    let ext = ext.map(str::to_ascii_lowercase);
     let stem = stem.trim_matches(['.', '-', '_']);
     let mut stem: String = stem.chars().take(MAX_STEM).collect();
     if stem.is_empty() {
@@ -229,14 +234,12 @@ pub fn import_bytes(brain: &Path, name: Option<&str>, bytes: &[u8], limit: u64) 
 }
 
 /// Copies the file at `file` into the brain at `brain`, as [`import_bytes`] does with its content, named after it
-/// (`name` says another). The size is checked before the file is read.
+/// (`name` says another). No more than the limit is read of it.
 pub fn import_file(brain: &Path, file: &Path, name: Option<&str>, limit: u64) -> Result<Reference> {
     let shown = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
-    let size = regular_file(file)?.len();
-    if size > limit {
-        bail!("{}", too_big(&shown, Some(size), limit));
-    }
-    let bytes = fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    regular_file(file)?;
+    let opened = fs::File::open(file).with_context(|| format!("reading {}", file.display()))?;
+    let bytes = read_limited(opened, limit, &shown)?;
     import_bytes(brain, Some(name.unwrap_or(&shown)), &bytes, limit)
 }
 
@@ -281,10 +284,8 @@ fn store_asset(brain: &Path, folder: &str, name: &str, bytes: &[u8]) -> Result<(
     if !canonical.starts_with(&root) {
         bail!("{} leads out of the brain: nothing written", dir.display());
     }
-    let (stem, ext) = match extension(name) {
-        Some(ext) => (&name[..name.len() - ext.len() - 1], format!(".{ext}")),
-        None => (name, String::new()),
-    };
+    let (stem, ext) = split_extension(name);
+    let ext = ext.map_or_else(String::new, |ext| format!(".{ext}"));
     for n in 1..=MAX_SAME_NAME {
         let candidate = if n == 1 { name.to_string() } else { format!("{stem}-{n}{ext}") };
         let path = canonical.join(&candidate);
@@ -353,7 +354,7 @@ pub fn url_link(url: &str) -> Result<Reference> {
     let dest = url.replace('(', "%28").replace(')', "%29");
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let image = is_image(path);
-    let text = path.trim_end_matches('/').rsplit('/').next().filter(|t| !t.contains(':') && !t.is_empty());
+    let text = path.trim_end_matches('/').rsplit('/').next().filter(|t| !t.contains(':'));
     let host = path.split("://").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or(url);
     let link = if image { format!("![]({dest})") } else { markdown(false, text.unwrap_or(host), &dest) };
     Ok(Reference { link, dest, image, how: How::Url })
@@ -611,22 +612,19 @@ fn already_imported(brain: &Path, file: &Path) -> Option<Reference> {
     let brain = brain.canonicalize().ok()?;
     let file = file.canonicalize().ok().filter(|f| f.is_file())?;
     let relative = file.strip_prefix(&brain).ok()?;
-    let parts: Vec<&str> = relative.components().filter_map(|c| c.as_os_str().to_str()).collect();
-    let [assets, folder @ ("images" | "documents"), name] = parts.as_slice() else { return None };
-    if *assets != "assets" || relative.components().count() != 3 {
-        return None;
-    }
+    let parts: Vec<&str> = relative.components().map(|c| c.as_os_str().to_str()).collect::<Option<_>>()?;
+    let ["assets", folder @ ("images" | "documents"), name] = parts.as_slice() else { return None };
     let image = *folder == "images";
     let dest = format!("assets/{folder}/{}", encode(name));
     Some(Reference { link: markdown(image, name, &dest), dest, image, how: How::Reused })
 }
 
 /// Everything on `reader` up to `limit` bytes; one more is an error, the file being over it.
-pub fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
+pub fn read_limited(reader: impl Read, limit: u64, what: &str) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    reader.take(limit.saturating_add(1)).read_to_end(&mut bytes).context("reading stdin")?;
+    reader.take(limit.saturating_add(1)).read_to_end(&mut bytes).with_context(|| format!("reading {what}"))?;
     if bytes.len() as u64 > limit {
-        bail!("{}", too_big("what came on stdin", None, limit));
+        bail!("{}", too_big(what, None, limit));
     }
     Ok(bytes)
 }

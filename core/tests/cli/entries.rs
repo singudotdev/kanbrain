@@ -894,3 +894,12 @@ fn attach_links_a_file_and_says_where() {
     assert_eq!(task.description, "[in-project.txt](in-project.txt)");
     assert_eq!(task.comments[0].body, "![](https://example.com/a.png)");
 }
+
+#[test]
+fn each_status_word_moves_to_its_status() {
+    for (word, status) in
+        [("start", Status::Doing), ("park", Status::Parked), ("done", Status::Done), ("todo", Status::Todo)]
+    {
+        assert_eq!(parse(&[word, "4"]).unwrap().command, EntryCommand::SetStatus(4, status, false), "{word}");
+    }
+}
