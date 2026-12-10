@@ -348,7 +348,7 @@ fn run(program: &str, args: &[String], max: u64) -> Result<(Vec<u8>, Reply), Str
     if body.len() as u64 > max {
         child.kill().ok();
         child.wait().ok();
-        return Err(format!("the image is over {} MB", MAX_IMAGE / (1024 * 1024)));
+        return Err(format!("the download was stopped at {} MB", MAX_IMAGE / (1024 * 1024)));
     }
     let mut written = String::new();
     if let Some(mut err) = child.stderr.take() {

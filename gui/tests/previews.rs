@@ -58,6 +58,10 @@ fn which_addresses_are_public() {
     let v6 = |s: &str| public(IpAddr::V6(s.parse::<Ipv6Addr>().unwrap()));
     for yes in [
         "8.8.8.8",
+        "1.0.0.1",
+        "192.0.1.1",
+        "192.1.0.1",
+        "193.0.0.1",
         "1.1.1.1",
         "93.184.216.34",
         "100.63.255.255",
@@ -122,6 +126,8 @@ fn an_image_is_told_by_its_first_bytes() {
     assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 "), Some("webp"));
     assert_eq!(sniff(b"BM0123456789012345"), Some("bmp"));
     assert_eq!(sniff(b"BM"), None, "too short to be a bitmap");
+    assert_eq!(sniff(b"BM012345678901"), None, "14 bytes: no room for a bitmap's header and its data");
+    assert_eq!(sniff(b"BM0123456789012"), Some("bmp"));
     assert_eq!(sniff(b"RIFF\0\0\0\0WAVEfmt "), None);
     assert_eq!(sniff(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"), None, "scripts in an SVG aren't fetched");
     assert_eq!(sniff(b"<html>"), None);
@@ -194,6 +200,25 @@ fn the_cache_evicts_the_least_recently_used_down_to_its_bound() {
     assert!(!paths[1].exists());
     assert!(tmp.path().join("notes.txt").exists(), "only the cache's own files are touched");
     evict(&tmp.path().join("missing"), 0);
+}
+
+#[test]
+fn eviction_takes_as_many_as_it_needs_and_only_leftover_temporary_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let urls = ["https://x.dev/a.png", "https://x.dev/b.png", "https://x.dev/c.png", "https://x.dev/d.png"];
+    let paths: Vec<_> = urls.iter().map(|u| store(tmp.path(), u, &png(100), MAX_CACHE).unwrap()).collect();
+    for (path, secs) in paths.iter().zip([4_000, 1_000, 3_000, 2_000]) {
+        touch(path, secs);
+    }
+    // Hidden files and others ending in `.tmp` are not the cache's leftovers: only both together are.
+    fs::write(tmp.path().join(".hidden"), "keep").unwrap();
+    fs::write(tmp.path().join("other.tmp"), "keep").unwrap();
+    fs::write(tmp.path().join(".left.tmp"), "go").unwrap();
+    evict(tmp.path(), 150);
+    let left: Vec<_> = paths.iter().map(|p| p.exists()).collect();
+    assert_eq!(left, [true, false, false, false], "three go to leave 100 of 400, the most recently used staying");
+    assert!(tmp.path().join(".hidden").exists() && tmp.path().join("other.tmp").exists());
+    assert!(!tmp.path().join(".left.tmp").exists());
 }
 
 #[test]
@@ -305,7 +330,10 @@ fn a_fetch_that_fails_says_why() {
     assert_eq!(fetch_with("down", b"", "000 ").unwrap_err(), "couldn't connect");
     assert_eq!(fetch_with("redirect-nowhere", b"", "302 ").unwrap_err(), "the server answered 302");
     assert!(fetch_with("html", b"<html>", "200 ").unwrap_err().contains("not an image"));
-    assert!(fetch_with("huge", &vec![0; LIMIT + 10], "200 ").unwrap_err().contains("over 10 MB"));
+    assert_eq!(fetch_with("huge", &vec![0; LIMIT + 10], "200 ").unwrap_err(), "the download was stopped at 10 MB");
+    assert_eq!(fetch_with("one-over", &vec![0; LIMIT + 1], "200 ").unwrap_err(), "the download was stopped at 10 MB");
+    // Exactly the limit is read whole (and, as it's no image, refused only for that).
+    assert!(fetch_with("exact", &vec![0; LIMIT], "200 ").unwrap_err().contains("not an image"));
     assert!(fetch("/nonexistent/curl", url, &folder, MAX_CACHE).unwrap_err().contains("couldn't run"));
     assert!(!folder.exists() || fs::read_dir(&folder).unwrap().count() == 0, "nothing was cached");
     // Refused before curl runs: not https, a private host.

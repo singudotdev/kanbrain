@@ -13,6 +13,8 @@ fn inline_styles_and_links() {
     let (text, styles) = line(block);
     assert_eq!(text, "Use bold, it, old and code; see docs.");
     assert!(styles[1].bold && styles[3].italic && styles[5].strike && styles[7].bg.is_some(), "{styles:?}");
+    // Each style ends where its markup does: the text after it is plain.
+    assert!(!styles[2].bold && !styles[4].italic && !styles[6].strike && styles[6].bg.is_none(), "{styles:?}");
     let Block::Text { links, .. } = block else { unreachable!() };
     assert_eq!(links, &[(32..36, LinkTarget::Url("https://x.dev".to_string()))]);
     assert_eq!(&text[32..36], "docs");
