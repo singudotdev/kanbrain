@@ -132,6 +132,25 @@ pub fn refresh(homes: &Homes) -> Result<Vec<String>> {
     Ok(apply(homes)?.into_iter().filter(|line| line.changed).map(|line| line.text).collect())
 }
 
+/// [`refresh`], as the lines `kb init --all` prints for the user-level setup, which always say what became of it:
+/// not set up (and whether the person declined it, in the state `folder`), already up to date, or refreshed with
+/// what changed, one indented line each.
+pub fn refresh_report(homes: &Homes, folder: Option<&Path>) -> Result<Vec<String>> {
+    if !installed(homes) {
+        let why = if folder.is_some_and(declined) { "you declined it" } else { "not asked yet" };
+        return Ok(vec![format!(
+            "User-level setup: not set up ({why}); `kb init --user` sets it up for every repository"
+        )]);
+    }
+    let changed = refresh(homes)?;
+    if changed.is_empty() {
+        return Ok(vec!["User-level setup: already up to date".to_string()]);
+    }
+    let mut lines = vec!["User-level setup: refreshed".to_string()];
+    lines.extend(changed.into_iter().map(|line| format!("  - {line}")));
+    Ok(lines)
+}
+
 /// Whether the person said no to [`offer`], in the state `folder`.
 pub fn declined(folder: &Path) -> bool {
     folder.join(DECLINED).is_file()

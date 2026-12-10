@@ -20,6 +20,12 @@ pub const INSTALL_PS1: &str = "https://github.com/singudotdev/kanbrain/releases/
 /// limits how often an address may ask.
 const LATEST: &str = "https://github.com/singudotdev/kanbrain/releases/latest";
 
+/// The page of release `version` (`X.Y.Z`) on GitHub, whose notes say what changed in it: the address the installers
+/// print.
+pub fn release_notes_url(version: &str) -> String {
+    format!("https://github.com/singudotdev/kanbrain/releases/tag/v{version}")
+}
+
 /// Where the installer's macOS app bundle says the binaries are, relative to its executable: the bundle's is a
 /// link to the app in the install folder, which is the one to replace.
 const BUNDLE_INSTALL_DIR: &str = "../Resources/install-dir";
@@ -122,9 +128,11 @@ fn up_to_date(newer: &Result<Option<String>>, program: Program) -> Option<String
 /// What `program`'s `update` says when cargo installed it, which keeps its own record of what it installed: the
 /// command that updates it, [`cargo_update_command`], and then the projects.
 fn cargo_update(program: Program, release: Option<&str>) -> String {
+    let notes =
+        release.map_or_default(|version| format!("\n\nWhat changed in {version}: {}", release_notes_url(version)));
     format!(
         "{} was installed with cargo: update it, and then every project's agent instructions, with\n\n  {} && {} init \
-         --all",
+         --all{notes}",
         program.name,
         cargo_update_command(program, release),
         program.name

@@ -212,7 +212,9 @@ usage:
   {pad}           list; renaming rewrites every task, comment and activity that names it
   {name} update    install the latest release over this one (and the other app, if it's beside it),
   {pad}           then bring every project up to it (init --all); at a terminal, once, asks
-  {pad}           whether to set up kanbrain at user level (see init --user)
+  {pad}           whether to set up kanbrain at user level (see init --user). Says each app's version
+  {pad}           (from, to), each project and repository (refreshed, up to date, failed and why), the
+  {pad}           user-level setup, a summary line and the link to what changed in the new version
   {name} completions bash|zsh|fish|powershell
   {pad}           print a tab completion script for the shell (commands, ids, projects, tags, people)
   {name} --version print the version
@@ -455,8 +457,11 @@ impl Command {
             Command::Init(name, repo, codex) => return run_init(name.as_deref(), repo.as_deref(), codex, project),
             Command::InitAll => {
                 platform::ensure_not_root()?;
-                init::init_all(&projects::central_dir()?)?.iter().for_each(|line| println!("{line}"));
-                return refresh_user_level();
+                let report = init::init_all_report(&projects::central_dir()?)?;
+                report.render().iter().for_each(|line| println!("{line}"));
+                refresh_user_level()?;
+                println!("{}", report.summary());
+                return Ok(());
             }
             Command::InitUser | Command::DeinitUser => return run_user_level(self == Command::InitUser, project),
             Command::Hook(event, agent) => return run_hook(agent, event),
@@ -624,7 +629,8 @@ fn run_init(name: Option<&str>, repo: Option<&str>, codex: bool, project: Option
 /// project's section, and prints what changed; a machine with no home folder, or without it set up, has nothing to do.
 fn refresh_user_level() -> Result<()> {
     if let Ok(homes) = user_level::Homes::from_env() {
-        user_level::refresh(&homes)?.iter().for_each(|line| println!("{line}"));
+        let folder = crate::profile::app_folder();
+        user_level::refresh_report(&homes, folder.as_deref())?.iter().for_each(|line| println!("{line}"));
     }
     Ok(())
 }

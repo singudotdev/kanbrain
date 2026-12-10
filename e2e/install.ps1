@@ -79,7 +79,7 @@ try {
     $installed = Join-Path $env:KANBRAIN_INSTALL_DIR 'kb.exe'
     if ($out -notmatch 'checksum ok') { Fail "the checksum wasn't checked" }
     if ((& $installed --version) -ne (& $built --version)) { Fail "the installed kb isn't this build" }
-    if ($out -notmatch 'demo: updated CLAUDE.md') { Fail "init --all didn't run" }
+    if ($out -notmatch 'updated CLAUDE.md') { Fail "init --all didn't run" }
     if ((Get-Content $claude -Raw) -notmatch '## Project memory: kanbrain') { Fail "the project's section wasn't updated" }
 
     # A download that doesn't match its checksum is refused, and the installed kb is left as it was.
