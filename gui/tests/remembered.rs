@@ -49,3 +49,26 @@ fn minimized_columns_remembered_are_read_back() {
     std::fs::write(folder.join("collapsed-columns"), " parked \nwide\n\nparked\n").unwrap();
     assert_eq!(collapsed_columns(&folder), [false, false, true, false], "a line naming no status is left out");
 }
+
+/// The folders under `e2e/fixtures/state/`: what each stage of the app's state folder held (see docs/data-format.md).
+/// A format that stops being read breaks this, which is what upgrading from an older app must never do.
+fn state_fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../e2e/fixtures/state").join(name)
+}
+
+#[test]
+fn the_state_every_older_app_left_is_still_read() {
+    // The details' width only: the first thing the app remembered.
+    let old = state_fixture("1-width-only");
+    assert_eq!(drawer_width(&old), Some(420.));
+    assert_eq!(collapsed_columns(&old), [false; 4], "no columns file: none minimized");
+    // Minimized columns too, and a width that isn't whole.
+    let old = state_fixture("2-columns");
+    assert_eq!(drawer_width(&old), Some(512.5));
+    assert_eq!(collapsed_columns(&old), [true, false, false, true]);
+    // The profile and the sessions beside them are not the app's to read here, but the files are all there as left.
+    let old = state_fixture("3-profile-and-sessions");
+    assert_eq!(drawer_width(&old), Some(360.));
+    assert_eq!(collapsed_columns(&old), [false, false, true, false]);
+    assert_eq!(kanbrain_core::profile::read(&old), Some(kanbrain_core::profile::Profile { name: "Ana".into() }));
+}

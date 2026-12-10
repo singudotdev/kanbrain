@@ -1,5 +1,7 @@
 # FAQ & troubleshooting
 
+Short answers to what comes up when using kanbrain, each pointing to the page that explains it.
+
 ### Can several tasks be in "doing" at the same time?
 
 Yes, any number, yours and agents', each with its own clock: see [Time tracking](time-tracking.md#how-it-works).

@@ -97,6 +97,8 @@ pub enum When {
     Repo,
     /// With a newer release found.
     Update,
+    /// With the agents' user-level folders known, and kanbrain set up there (`true`) or not (`false`).
+    UserLevel(bool),
     /// With the details shown.
     Drawer,
     /// With the details hidden and something searched.
@@ -130,6 +132,7 @@ impl When {
             Self::Project => board.project_here().is_some(),
             Self::Repo => board.repo_here().is_some(),
             Self::Update => board.available.is_some(),
+            Self::UserLevel(set_up) => board.user_level_installed() == Some(set_up),
             Self::Drawer => board.drawer,
             Self::Searched => !board.drawer && !board.search.is_empty(),
             Self::Collapsed => board.collapsed.contains(&true),
@@ -378,6 +381,20 @@ pub const ACTIONS: &[Action] = &[
     letter("A", Tabs::Every, When::Always, "Add a project: pick a code folder, as kb init there", |b| {
         b.request = Some(Request::Folder(None));
     }),
+    letter(
+        "G",
+        Tabs::Every,
+        When::UserLevel(false),
+        "Set up agents at user level: kanbrain for every repository's agents, as kb init --user",
+        Board::set_up_user_level,
+    ),
+    letter(
+        "X",
+        Tabs::Every,
+        When::UserLevel(true),
+        "Remove user-level setup: take out what Set up agents at user level wrote, as kb deinit --user",
+        Board::remove_user_level,
+    ),
     letter("1", Tabs::Every, When::Always, "Go to the board", |b| b.switch_tab(Tab::Board)),
     letter("2", Tabs::Every, When::Always, "Go to the notes", |b| b.switch_tab(Tab::Notes)),
     letter("3", Tabs::Every, When::Always, "Go to the decisions", |b| b.switch_tab(Tab::Decisions)),

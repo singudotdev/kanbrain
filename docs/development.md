@@ -1,5 +1,7 @@
 # Development
 
+For contributors: the code's architecture, how to build, test and release it. Using kanbrain needs none of this.
+
 ## Building and testing
 
 The repository is a Cargo workspace with four crates:
@@ -180,7 +182,10 @@ core/src/            kanbrain-core: shared by both programs
 ├── cli/             the command line
 │   ├── mod.rs       Program (the binary's name), Command parsing, `--project`, `list`, `status`, `report`, `path`, usage
 │   ├── claude.rs    the Claude Code hooks `init` merges into .claude/settings.local.json, and Codex's into .codex/hooks.json (and `deinit` takes out)
-│   ├── hook.rs      `kb hook prompt|stop|edit|tool`: the hooks' checks that hold an agent to describing the project first, and to `kb` for the brain's files, and tell it of the user's comments
+│   ├── hook.rs      `kb hook prompt|stop|edit|tool`: the hooks' checks that hold an agent to a task of its session in Doing before it changes the repository, to evidence before `done`, to describing the project, and to `kb` for the brain's files, and tell it of the user's comments
+│   ├── session.rs   which agent session started which task (kept in the state folder), so the hooks ask for a task of the session that works
+│   ├── shell.rs     a small reader of the Bash lines the hooks see, in the order they run: what starts a task, what writes a file of the project, what only the user runs
+│   ├── user_level.rs `kb init --user` / `deinit --user`: the block and the workflow hooks in the agents' own folders, offered once, refreshed by `init --all`
 │   ├── entries/     agent commands by id: `add`, `show`, `search`, status changes, `comment`, `ask`, `wait`, `await`, `propose`, `accept`/`reject`, `describe`, `rename`, `tag`, `link`, `project`, `context`
 │   │   ├── mod.rs   their arguments (EntryArgs, EntryCommand, AddArgs, Text), parsing and running them
 │   │   ├── args.rs  ids, text words (`-` for stdin, `--`), titles and links
@@ -373,8 +378,12 @@ file moved or renamed, a meaning changed) is a new data format:
 
 1. add the step to `MIGRATIONS` in `core/src/migrate.rs`, a function that brings a brain from the previous format,
    and bump `FORMAT` (a test checks every format after the first has its step);
-2. add a test with a brain in the old format, migrated to what the new one expects;
+2. add a test with a brain in the old format, migrated to what the new one expects, and a fixture of that format
+   (`e2e/fixtures/brains/VERSION/`, written by the release's own `kb`: `core/tests/cli/fixtures.rs` brings each
+   through `init --all`);
 3. say it in the version's release notes.
+
+The rules every change follows are in [data-format.md](data-format.md#rules-for-changing-the-format).
 
 Brains migrate when opened to be changed and on `kb update`; one in a newer format than the running version is
 refused, so an older `kb` never rewrites what it doesn't know.
@@ -478,12 +487,31 @@ release must have written each. A tag whose release isn't published yet is skipp
 it; locally it needs curl, git, python3 and the tags. The old `kb` then writes an entry this build logged changes to,
 and must keep its `## Activity`.
 
+For each release it also checks what the release's `init` wrote in a scratch repository, with the user's own text
+around it (a heading before the section and a paragraph after it in `CLAUDE.md` and `AGENTS.md`, a permission and a
+hook of the user's in `.claude/settings.local.json` and `.codex/hooks.json`): after this build's `init --all` the
+user's text, permission and hooks are as they were, the section is the one a fresh `init` of this build writes (its
+marker with this version), kanbrain's hooks are there once each, and every hook command runs with a sample payload
+without an error. The project lists of users (`projects/NAME.users`, from v0.9.10; the older brains have none) must
+exist after `init --all`, hold a named person (`--as`) the old data had, stay the same on a second run and not bring
+back a user taken out. `init --user`, never run by `init --all`, has nothing to upgrade: `e2e/hooks.sh` covers it.
+`UPGRADE_TAGS="v0.9.14 v0.9.19" e2e/upgrade.sh` limits a run by hand to those tags.
+
+What no released `kb` writes can't be had from a release: the state folder of the app (see [what the kanban app
+remembers](data-format.md#what-the-kanban-app-remembers)) and the format of each brain are kept as fixtures, in
+`e2e/fixtures/brains/VERSION/` (a `.brain/` written by that release's own `kb`) and `e2e/fixtures/state/` (one folder
+per stage of the app's files). `core/tests/cli/fixtures.rs` brings every brain fixture through `init --all` and checks
+the entries, the format and the users lists, and reads the state ones (with `gui/tests/remembered.rs`); a change that
+stops reading any of them fails there. Add a fixture with every format change.
+
 `e2e/update.sh` (Linux) runs every release's `kb update` before this build is released: a `curl` put first on `PATH`
 answers for GitHub, with a latest release after every one there is, this tree's `install.sh` (which releases before
 v0.4.0 fetch from `main`, later ones from the latest release) and an archive of this build's `kb`. Each release's
 `kb` writes a central brain and a project, updates, and then its folder must hold this build's `kb`, which reads the
 brains, and running `init --all` again must change no agent instructions, as the installer ran it. CI runs it in the
-same job, also when `install.sh` changes.
+same job, also when `install.sh` changes. It runs for every release tag, so it starts from the oldest release (the first
+tag), every one between and the previous one, and fails if the oldest or one of the two newest tags wasn't updated
+from; `UPDATE_TAGS` limits a run by hand.
 
 ### The app, started
 
@@ -581,7 +609,7 @@ run passed; with none, a push is measured from the push before it, and a pull re
 
 | Changed | Jobs |
 | --- | --- |
-| `core/`, or a file built into it or its tests (`tag-changelog/`, `docs/agents.md`, `docs/cli.md`, `docs/decisions/`) | all but the licenses |
+| `core/`, or a file built into it or its tests (`e2e/fixtures/`, `tag-changelog/`, `docs/agents.md`, `docs/cli.md`, `docs/decisions/`) | all but the licenses |
 | `cli/`, or the README (a test reads its commands) | lints, tests, minimum Rust version, installers, upgrade |
 | `install.sh`, which every release's `kb update` runs | the installers, upgrade |
 | `gui/`, or a file built into it or its tests (`docs/keybindings.md`, the logo, `install.sh`) | lints, tests, the app started; its fonts the licenses too |
@@ -589,6 +617,7 @@ run passed; with none, a push is measured from the push before it, and a pull re
 | a script (`*.sh`, `*.ps1`), or the app's icons (`gui/icons/`, which the installers carry) | the installers (with `shellcheck` and PSScriptAnalyzer); `e2e/upgrade.sh`, `e2e/update.sh` and `e2e/smoke-app.*` their own job too |
 | the workflows or `.github/plan.sh`, `Cargo.toml`, `Cargo.lock`, the toolchain or tools' configuration (`.cargo/`, `rustfmt.toml`, `deny.toml`) | everything |
 | a crate's `Cargo.toml` | that crate's jobs, and the licenses |
+| a pull request into `main`, a push to `main`, a `release/*` branch | the upgrade check, always, and the above |
 | only documentation | nothing |
 
 Mutation testing runs when Rust lines changed, whatever the folder.
@@ -599,7 +628,19 @@ request into `develop`, of a release into `main`, or a commit only re-signed, ho
 with. Each run keeps an artifact named after its tree (`ci-tree-…`, `mutants-tree-…`, 90 days) for a later run to find.
 
 `.github/workflows/release.yml` refuses a tag that doesn't match the version in `Cargo.toml`, or whose commit has no
-passing `ci.yml` and `mutants.yml` run (one that found its tree already checked counts).
+passing `ci.yml` and `mutants.yml` run (one that found its tree already checked counts), or whose `ci.yml` run on that
+commit has no passing `upgrade from released versions` job: the assets of a release are only published when the
+upgrade check passed on the commit tagged.
+
+### The upgrade check always runs for a release
+
+An upgrade from any earlier version must never break, so the `upgrade` job doesn't wait for a change that touches its
+files: it runs for every pull request into `main` (a release's), every push to `main` (the commit that is tagged) and
+every `release/*` branch, even for a tree a passing run already checked (`.github/plan.sh`), and otherwise when the
+command line, `e2e/upgrade.sh`, `e2e/update.sh`, `e2e/hooks.sh`, `e2e/lib.sh`, `install.sh`, `e2e/fixtures/` or
+`docs/data-format.md` change. A tag doesn't run `ci.yml` (it runs on the commit, on `main`): the release workflow looks
+up the `ci.yml` run of the tagged commit and refuses the release unless that job passed, so a tag made before it ran,
+or of a commit it was skipped on, publishes nothing.
 
 ## Branches
 
@@ -615,6 +656,11 @@ A fix for a released version starts from `main` on `hotfix/…` and goes back to
 ## Releases and installers
 
 ### Publishing a release
+
+Before tagging, run the upgrade checks on your machine from the checkout, with the tags fetched and a scratch folder
+for everything they write (the rules of [Building and testing](#building-and-testing): no board of yours is touched):
+`CARGO_TARGET_DIR=… TMPDIR=$SCRATCH/tmp e2e/upgrade.sh && e2e/update.sh`. They download the `kb` of every release; CI
+runs the same on the release's pull request and again on `main`, and the release workflow refuses a tag without it.
 
 1. Every breaking change in the range (a commit marked `!`: `feat!:`, `fix!:`, `refactor!:`, …) comes with its
    migration, so existing users' data and setup move forward on their own: a data format change has its step in

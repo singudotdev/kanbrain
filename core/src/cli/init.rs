@@ -61,7 +61,8 @@ Limits:
   commenting is fine); `assign` only when asked. Never `kb user delete|rename`, `kb profile NAME`, `kb init --user`,
   `kb deinit`, `kb project rename|move|remove` or `done --no-evidence`: the user's own.
 - A choice you shouldn't make alone (architecture, a dependency, storage, a public interface): `propose ID --body -
-  TITLE`. Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT`; don't guess.
+  TITLE`. Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT`, then
+  `kb help agents waiting`; don't guess.
 - Subagents only do the work and report once it's finished; you run the board and hold the task.
 
 `kb help agents` has the rest (workflow, subagents, notes, decisions, tags, documentation, project, waiting,

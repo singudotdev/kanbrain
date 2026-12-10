@@ -39,6 +39,12 @@ pub fn remember_in(dir: &Path) {
     _ = kanbrain_core::profile::write(dir, &tester);
 }
 
+/// Makes this test's (this thread's) [`folder`] none again, as the app is where it has no state folder.
+#[cfg(test)]
+pub fn forget_folder() {
+    FOLDER.set(None);
+}
+
 /// [`remember_in`] with no profile: the app asks for one when it opens.
 #[cfg(test)]
 pub fn remember_without_profile_in(dir: &Path) {

@@ -88,9 +88,8 @@ kb init        # creates .brain/ and tells the project's agents about it
 
 `kb deinit` undoes all three, except that `.brain/` is kept: see [Command line](cli.md#kb-deinit).
 
-The section is the cycle and the limits, about 20 lines read in every session; what it leaves out (how to write a
-task, how comments and links are written, the hooks' rules, copies of a brain, `--project`) is `kb help agents
-workflow`, and the rarer rules are the other topics. It reads:
+The section is the task loop and the limits, 24 lines (under 2 KB, about 500 tokens) read in every session. It
+reads:
 
 ```markdown
 ## Project memory: kanbrain
@@ -111,35 +110,32 @@ Limits:
   commenting is fine); `assign` only when asked. Never `kb user delete|rename`, `kb profile NAME`, `kb init --user`,
   `kb deinit`, `kb project rename|move|remove` or `done --no-evidence`: the user's own.
 - A choice you shouldn't make alone (architecture, a dependency, storage, a public interface): `propose ID --body -
-  TITLE`. Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT`; don't guess.
+  TITLE`. Blocked on the user (a requirement, access, a choice that's theirs): `ask ID TEXT`, then
+  `kb help agents waiting`; don't guess.
 - Subagents only do the work and report once it's finished; you run the board and hold the task.
 
 `kb help agents` has the rest (workflow, subagents, notes, decisions, tags, documentation, project, waiting,
 dependencies, archive, people); `context` points to the one that applies.
 ```
 
-Each agent gets the text its tool can follow: that of `CLAUDE.md` is the one above, which mentions Claude Code's
-built-in to-do list; the one in `AGENTS.md`, which Codex reads, is the same except for that place, which names nothing
-only Claude Code has:
+What it leaves out is on demand: `kb help agents TOPIC` prints the rules for the cases that come up now and then (the
+[table below](#where-an-agent-learns-each-step) says which topic holds what), and `kb context` points to a topic only
+where it applies. Each agent gets the text its tool can follow: `AGENTS.md`'s, which Codex reads, is the same except
+that where `CLAUDE.md`'s says "Your built-in to-do list", it says "A to-do list of your own", so it names nothing only
+Claude Code has. The section is blunt on purpose: agents have habits of their own (Claude Code keeps a built-in to-do
+list and works through a plan without a word to the board), and it has to win over them.
+
+The start marker's version lets `kb context` say, in one line at its end, "Your instructions in CLAUDE.md are from
+0.8.0 (kb is 0.9.5): run `kb update`." when the project's agent file has a section older than the `kb` running (or from
+before the versions); with the current one, no section or no file, it says nothing. `kb update` and `kb init --all`
+rewrite the section whenever its version differs.
+
+In `AGENTS.md` the to-do sentence reads:
 
 ```markdown
 A to-do
    list of your own isn't on the board: keep it for steps within the task.
 ```
-
-The first replaces "your built-in to-do list isn't on the board, so keep it for steps within the task." and the second
-the sentence about running `kb wait ID` in the background. The marker's version lets `kb context` say, in one line at
-its end, "Your instructions in CLAUDE.md are from 0.8.0 (kb is 0.9.5): run `kb update`." when the project's agent file has
-a section older than the `kb` running (or from before the versions); with the current one, no section or no file, it
-says nothing. `kb update` and `kb init --all` rewrite the section whenever its version differs.
-
-It's read every session, so it holds only what applies every turn: the task loop, links, asking the user, and what
-isn't the agent's to touch. The rules for the cases that come up now and then are on demand: `kb help agents` lists
-the topics (`subagents`, `notes`, `decisions`, `tags`, `documentation`, `project`, `waiting`, `dependencies`,
-`archive`, `people`) and `kb help agents TOPIC` prints one. `kb context` points to a topic only when it applies: a note to
-review, a project not described, a task waiting for an answer or answered. The section is blunt on purpose: agents have habits of their own. Claude Code keeps a built-in to-do list, and works
-through a plan without a word to the board, unless it's told that the board is watched live and that "make the todos"
-means kanbrain tasks.
 
 One rule is yours to turn on: asking agents to base what they write on official documentation, with markdown links
 to the pages. It isn't kanbrain's, so it isn't in every repository's section. `kb docs-links on` saves
@@ -177,11 +173,10 @@ and an agent that runs `kb` outside its hooks; hooks only run where they are ins
 
 ### kanbrain for every repository
 
-`kb init --user` is opt-in, for you to run (agents are refused it) and never part of `kb update` or `kb init --all`.
-It writes, in Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`: [settings](https://code.claude.com/docs/en/settings))
+`kb init --user` is opt-in, for you to run (agents are refused it); `kb update` and `kb init --all` never set it up, only keep it current once you have (below). It writes, in Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`: [settings](https://code.claude.com/docs/en/settings))
 and in Codex's if it has one (`~/.codex`, or `$CODEX_HOME`: [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md)):
 
-- a block of three lines between `<!-- kanbrain-user:start -->` and `<!-- kanbrain-user:end -->` in `CLAUDE.md` (Codex:
+- a short block (a heading and two lines) between `<!-- kanbrain-user:start -->` and `<!-- kanbrain-user:end -->` in `CLAUDE.md` (Codex:
   `AGENTS.md`): where the repository has a `.brain/`, run `kb context` and follow its section; elsewhere, ignore kanbrain;
 - the workflow hooks (`UserPromptSubmit`, `Stop`, and the two `PreToolUse`) in `settings.json` (Codex: `hooks.json`,
   [Codex: hooks](https://learn.chatgpt.com/docs/hooks)), without `SessionStart`: they print and refuse nothing in a
@@ -189,6 +184,53 @@ and in Codex's if it has one (`~/.codex`, or `$CODEX_HOME`: [AGENTS.md](https://
 
 Run again it changes nothing, and everything else in those files stays. `kb deinit --user` takes out exactly what it
 wrote.
+
+It is offered where you decide, never forced:
+
+- `kb init NAME` and `kb update`, only when stdin and stdout are a terminal and you (not an agent) run them, once it
+  isn't set up and you haven't said no, print what is written and where, and ask `[y/N]`. `y` or `yes` does what
+  `kb init --user` does; anything else, Enter included, is a no, remembered in the app's state folder (the file
+  `user-level-declined` in `kanbrain-app` there, shared with the app, never in a brain), so it is never asked again.
+  `kb init --user` still sets it up any time. Pipes, CI, the installers, hooks and agents are never asked, and nothing
+  is written for them: `install.sh` and `install.ps1` run `kb init --all`, which asks nothing.
+- the app's Add project dialog has an unchecked box, "Also set up kanbrain for all my agents (user level)" (`ctrl+u`
+  checks it), and its Update (`U`) asks once, in a small dialog with No and Set up, before it asks to update; both only
+  while it isn't set up and you haven't said no (a No there is remembered the same way). The Commands palette (`?`)
+  has "Set up agents at user level" and "Remove user-level setup" any time.
+- once it is set up, `kb init --all`, so `kb update` and the app's Update, refresh the block and the hooks like each
+  project's section (the same text and hooks, everything else in those files kept), and say nothing when they were
+  current. Not set up, they touch nothing there. `kb deinit --user` (or the palette's removal) takes it out, remembers
+  you don't want it, and nothing refreshes it afterwards.
+- an agent never reaches any of it: `kb init --user` and `kb deinit --user` are refused to it (by `kb`, and by the hooks before it runs), `kb update` is refused
+  while an agent has a task in Doing, and none of the questions is asked of a command that an agent's variables
+  (`KANBRAIN_AUTHOR`, `CLAUDECODE`, ...) say an agent runs, or without a terminal.
+
+### Where an agent learns each step
+
+An agent learns each step in the place it already looks: the section it reads every session, the `context` that
+arrives with it, a `kb help agents` topic when the work needs one, and, when it gets one wrong, the message of the
+hook or of `kb`, which always names the command that recovers. `kb context` points to a topic (`More: ...`) only where
+what it shows calls for it.
+
+| step | section | `context` | topic | when refused |
+| --- | --- | --- | --- | --- |
+| start a task, find an existing one | `add --start`, `start` | the board, `Tasks: doing`; "no task" in the prompt's line | `workflow` (`search` first) | edits, `git` and shell writes with no task of the session in Doing: `kb add --start TITLE` or `kb start ID` |
+| comment while working | `comment` | the latest comment of a task in doing | `workflow` | `Stop` holds the turn once: `kb comment ID "..."` |
+| evidence, `done` | `Done:`, `Checked:`, `Not checked:`, `done` | the hooks line | `workflow` | `kb done` without it: the `kb comment` to run, then `kb done`; `--no-evidence` is the user's |
+| park, stop early | `comment`, `park` | `Tasks: parked` | `workflow` | |
+| ask, blocked on the user | `ask` | `waiting for an answer`, `Answered: pick these up first` | `waiting` (`kb wait`) | |
+| a choice that isn't the agent's | `propose` | `## Decisions`, proposed ones | `decisions` | |
+| something outside the board | `waiting` in the topics list | `waiting on` + `kb done` once it's over | `waiting` (`await`) | |
+| subagents | one line | | `subagents` | |
+| people, `assign`, `--as` | limits | the users line | `people` | |
+| tags | | `#tag` on entries | `tags` | |
+| notes | | `## Notes`, not reviewed | `notes` | |
+| dependencies | | `blocked, not ready` | `dependencies` | |
+| archive | | | `archive` | |
+| documentation links | the bullet, once `kb docs-links on` | | `documentation` | |
+| several repositories, `--project` | | `## Project`, `Its other repositories` | `project`, `workflow` | |
+| what only the user runs | the limits | | `workflow`, `people` | `kb` and the hook refuse: ask the user to run it |
+| every repository (user level) | the user-level block: where there is a `.brain/`, run `kb context` | | | `kb init --user` is the user's, refused to an agent |
 
 ### What goes where
 
@@ -279,7 +321,7 @@ While a repository's role isn't written down, `context` asks for it (`project no
 
 Everything an agent reads costs tokens and context, so the outputs are made for that:
 
-- **The section** in `CLAUDE.md` / `AGENTS.md` is about 950 tokens (3.8 KB), read every session. The core
+- **The section** in `CLAUDE.md` / `AGENTS.md` is under 2 KB (about 500 tokens), read every session. The core
   commands are explained there, the rest on demand with `kb help agents`: `context` doesn't repeat them inside a
   project. What only matters with several repositories (their roles, tasks in a sibling) is in `context`, and only in
   those projects.

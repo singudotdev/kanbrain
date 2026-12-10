@@ -5,6 +5,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.20] - 2026-12-10
+
+### Changed
+
+- `kb init --user` and `kb deinit --user` refuse an agent themselves (they were refused only by the hooks), saying the
+  user runs them. `kb done --no-evidence` by an agent, and `kb done` without its evidence, now give the same recovery:
+  the `kb comment` to run, then `kb done`, and `kb ask` for what couldn't be checked.
+- `kb context` points to more of `kb help agents`: `dependencies` (a task blocked by others), `decisions`, `people` (a
+  task assigned to someone) and `tags`, beside `notes` and `waiting`, each only where what it shows calls for it. The
+  rules say the same everywhere: `kb` commands are never refused except the ones only the user runs, a stop is held
+  once for a task started with no comment, and what a subagent changes counts under the parent's task. The section
+  `kb init` writes sends an agent to `kb help agents waiting` after `ask`. `kb await` names no pull request in its
+  usage, only something outside the board.
+- Docs: `docs/agents.md` has a table of where an agent learns each step (the section, `context`, the help topics,
+  what a refusal says), drops the copies of text that is printed elsewhere, and corrects the section's size; the
+  user-level setup has one home (`docs/agents.md`), the data-format page lists the state file `user-level-declined`
+  and no longer calls a rewritten agent section a breaking change, and each page opens with a line saying what it is.
+- The upgrade check (`e2e/upgrade.sh`, `e2e/update.sh`) runs for every pull request into `main`, push to `main` and
+  release branch, and the release workflow publishes nothing for a commit whose `upgrade from released versions` CI job
+  didn't pass.
+
+### Added
+
+- A test checks that every relative link and anchor in the README files, `CONTRIBUTING.md` and `docs/` resolves.
+- The user-level setup (`kb init --user`) is offered where you decide. `kb init NAME` and `kb update`, only with a
+  terminal on stdin and stdout and run by a person (never an agent, pipe, CI, installer or hook), say what is written and
+  where and ask `[y/N]` once; a no (or Enter) is remembered in the state folder, shared with the app, and never asked
+  again; `kb init --user` still works any time. The app's Add project dialog has an unchecked "Also set up kanbrain for
+  all my agents (user level)" box (`ctrl+u`), its Update asks once in a small dialog, and the Commands palette (`G`,
+  `X`) has "Set up agents at user level" and "Remove user-level setup".
+- Once it is set up, `kb init --all` (so `kb update`, the installers and the app's Update) refreshes the user-level block
+  and hooks, leaving the rest of those files as it is; not set up, it writes nothing there. `kb deinit --user` stops
+  the refresh and the offers.
+- Upgrade checks from every release of the agent files its `init` wrote (the `CLAUDE.md`/`AGENTS.md` section, Claude
+  Code's and Codex's hooks, with the user's own text, permissions and hooks around them, and each hook run), of the
+  users lists made by `init --all`, and fixtures of every released brain format and of the app's state folder read by
+  tests; `e2e/update.sh` fails unless it started from the oldest and a newest release. The rules for changing the data
+  format are in `docs/data-format.md`.
+
 ## [0.9.19] - 2026-12-09
 
 ### Added
@@ -1194,7 +1233,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...HEAD
+[0.9.20]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/singudotdev/kanbrain/compare/v0.9.16...v0.9.17

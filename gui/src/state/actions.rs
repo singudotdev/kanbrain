@@ -533,12 +533,15 @@ impl Board {
         };
         let version = version.clone();
         match update::check_no_agent_working(&self.central) {
+            // Once, before the update, if kanbrain isn't set up for the person's agents and they haven't said no.
+            Ok(()) if self.user_level_offered() => self.mode = Mode::Confirm(Confirm::UserLevel),
             Ok(()) => self.mode = Mode::Confirm(Confirm::Update),
             Err(e) => self.notify(format!("can't update to {version} yet: {e:#}")),
         }
     }
 
-    /// Runs a confirmed delete, or asks the window for the update.
+    /// Runs a confirmed delete, or asks the window for the update; the question before it, answered yes, sets up the user
+    /// level and goes on to the update's.
     pub(super) fn confirm(&mut self, confirm: Confirm) {
         let result = match confirm {
             Confirm::Delete(key) => {
@@ -561,6 +564,12 @@ impl Board {
             }
             Confirm::Update => {
                 self.request = Some(Request::Update);
+                return;
+            }
+            // The question before the update, answered yes: then the update's own.
+            Confirm::UserLevel => {
+                self.set_up_user_level();
+                self.mode = Mode::Confirm(Confirm::Update);
                 return;
             }
         };

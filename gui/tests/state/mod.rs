@@ -8,6 +8,7 @@ mod index;
 mod on_disk;
 mod profile;
 mod projects;
+mod user_level;
 
 use super::nav::Step;
 use super::*;

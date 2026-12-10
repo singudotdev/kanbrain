@@ -349,7 +349,8 @@ impl Board {
         let back = from.and_then(|brain| self.src_at(brain));
         let project = back.and_then(|src| self.sources[src].project.clone());
         let name = project.or(card).or_else(folder).unwrap_or_default();
-        self.mode = Mode::AddProject(AddProject { dir, picker: Picker::named(&name), back });
+        let user_level = self.user_level_offered().then_some(false);
+        self.mode = Mode::AddProject(AddProject { dir, picker: Picker::named(&name), back, user_level });
     }
 
     /// The add-project dialog's rows for what's typed: a new project of that name unless there's one already, then
@@ -379,6 +380,12 @@ impl Board {
         }
     }
 
+    /// Checks or unchecks the add-project dialog's user-level box, from a click on it.
+    pub fn key_add_project_user_level(&mut self) {
+        let Mode::AddProject(add) = &mut self.mode else { return };
+        add.user_level = add.user_level.map(|checked| !checked);
+    }
+
     /// Makes the folder a repository of the project at `index` among the dialog's rows, as `kb init` does there,
     /// and shows that project. The dialog stays open, with the reason, when nothing is typed or the folder can't be
     /// written.
@@ -391,6 +398,7 @@ impl Board {
         let name = option.name().to_string();
         let dir = add.dir.clone();
         let from_manage = add.back.is_some();
+        let user_level = add.user_level == Some(true);
         let done = match cli::init_steps(&dir, Some(&name), None, &self.central) {
             Ok(done) => done,
             Err(e) => return self.notify_error(&e),
@@ -401,8 +409,10 @@ impl Board {
         let repos = self.repos_of(&name).count();
         self.set_scope(Scope::Project(name.clone()));
         // A repository of another project moved here: said as a move, with the links it dropped.
+        // The box checked: the same as `kb init --user`, once the project is there.
+        let set_up = if user_level { self.user_level_setup() } else { Ok(None) };
         let moved = done.first().is_some_and(|step| step.kind == StepKind::Moved);
-        self.notify(if moved {
+        let said = if moved {
             done.iter()
                 .filter(|step| matches!(step.kind, StepKind::Moved | StepKind::DroppedLinks))
                 .map(ToString::to_string)
@@ -412,7 +422,12 @@ impl Board {
             format!("added {} to project `{name}`; its agent instructions tell agents to use kanbrain", dir.display())
         } else {
             format!("added project `{name}`; its agent instructions tell agents to use kanbrain")
-        });
+        };
+        match set_up {
+            Ok(Some(set_up)) => self.notify(format!("{said}; {set_up}")),
+            Ok(None) => self.notify(said),
+            Err(e) => self.notify_error(&e),
+        }
         // Added from Manage project: back to it, on the repository just added.
         let added = dir.join(PROJECT_DIR);
         if from_manage

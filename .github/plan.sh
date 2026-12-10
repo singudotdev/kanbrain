@@ -3,7 +3,8 @@
 # to $GITHUB_OUTPUT for the jobs' `if:`. A tree a passing run of the workflow already checked needs none: a squash
 # into develop or main, or a commit re-signed, holds the tree its pull request passed with. Otherwise each job runs
 # when the change touches what it checks; a release branch, a change to the workflows, the toolchain or the
-# dependencies, or a change with nothing to compare against runs them all.
+# dependencies, or a change with nothing to compare against runs them all. The upgrade check is the exception: it
+# always runs for a pull request into `main`, a push to `main` and a `release/*` branch, tree checked or not.
 #
 # Each run leaves an artifact named after its workflow and tree (the workflow's upload after this), which the next
 # run of the same tree finds here.
@@ -70,7 +71,7 @@ if touches '^(\.github/(workflows/|plan\.sh$)|Cargo\.(toml|lock)$|rust-toolchain
 fi
 
 # Files built into the programs or their tests (`include_str!`, `include_bytes!`, core/build.rs) count as their code.
-core='^(core/|tag-changelog/|docs/(agents|cli)\.md$|docs/decisions/)'
+core='^(core/|e2e/fixtures/|tag-changelog/|docs/(agents|cli)\.md$|docs/decisions/)'
 # A test reads the README, as the crate's README must list the same commands.
 cli='^(cli/|README\.md$)'
 gui='^(gui/|docs/keybindings\.md$|docs/images/logo\.svg$|install\.sh$)'
@@ -95,7 +96,15 @@ case "$workflow" in
     need test touches "$core|$cli|$gui|$xtask"
     need msrv touches "$core|$cli"
     need installers touches "$core|$cli|$scripts|^gui/icons/"
-    need upgrade touches "$core|$cli|^e2e/(upgrade|update|hooks|lib)\.sh$|^install\.sh$"
+    # An upgrade must never break, so it is checked whatever changed, and even for a tree checked before, wherever a
+    # release is made: a pull request into `main` (the release's), a push to `main` (the commit that is tagged; the
+    # release workflow looks for this job's success there) and a `release/*` branch. Elsewhere, when its files change.
+    if [ "${GITHUB_BASE_REF:-}" = main ] || [ "${GITHUB_REF_NAME:-}" = main ] || [[ "${GITHUB_HEAD_REF:-}" == release/* ]]; then
+      echo "upgrade: true (a release's: always)"
+      echo "upgrade=true" >>"$out"
+    else
+      need upgrade touches "$core|$cli|^e2e/(upgrade|update|hooks|lib)\.sh$|^install\.sh$|^e2e/fixtures/|^docs/data-format\.md$"
+    fi
     need app touches "$core|$gui|^e2e/smoke-app\.|^e2e/lib\.sh$"
     ;;
   mutants)

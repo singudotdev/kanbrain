@@ -32,6 +32,7 @@ mod sources;
 #[cfg(test)]
 #[path = "../../tests/state/mod.rs"]
 mod tests;
+mod user_level;
 
 pub use keys::{Action, When};
 pub use menu::MenuPicker;
@@ -295,6 +296,9 @@ pub struct Board {
     pub request: Option<Request>,
     /// A newer release's version, once the window found one out.
     pub available: Option<String>,
+    /// The agents' user-level folders (see `user_level`), where the window can set kanbrain up for all of them; none
+    /// without a home folder, and none in tests, which name their own.
+    pub user_level_homes: Option<kanbrain_core::cli::user_level::Homes>,
     /// Status bar message.
     message: Option<Message>,
     /// The time messages are said and read at.
@@ -339,6 +343,7 @@ impl Board {
             quit: false,
             request: None,
             available: None,
+            user_level_homes: if cfg!(test) { None } else { kanbrain_core::cli::user_level::Homes::from_env().ok() },
             message: None,
             clock: Clock::default(),
             last_change: Vec::new(),

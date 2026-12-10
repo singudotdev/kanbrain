@@ -1104,3 +1104,84 @@ fn init_user_and_deinit_user_write_and_take_out_the_agents_user_level_files() {
     assert!(!codex.join("AGENTS.md").exists() && !codex.join("hooks.json").exists());
     assert!(ok(&run(&["deinit", "--user"])).contains("nothing to remove"));
 }
+
+/// Runs `kb ARGS` in `dir` with the agents' user-level folders inside `home`, and `stdin` as its input: piped, as
+/// everything a test runs, so never a terminal.
+fn kb_at_user_level(dir: &Path, central: &Path, home: &Path, args: &[&str], stdin: &str) -> Output {
+    let mut command = kb_command(dir, central);
+    command.env("CLAUDE_CONFIG_DIR", home.join("claude")).env("CODEX_HOME", home.join("codex")).args(args);
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn init_never_asks_for_the_user_level_setup_nor_writes_it_without_a_terminal() {
+    let (central, repo, home) = (tempdir(), tempdir(), tempdir());
+    // Even with a yes on stdin: no terminal, no question, no state written.
+    let said = ok(&kb_at_user_level(repo.path(), central.path(), home.path(), &["init", "demo"], "y\n"));
+    assert!(!said.contains("[y/N]") && !said.contains("user level"), "{said}");
+    assert!(!home.path().join("claude").exists() && !home.path().join("codex").exists());
+    let state = central.path().join(".fallback/state");
+    assert!(!state.join("kanbrain-app/user-level-declined").exists());
+    // Nor does `init --all`, which the installers run.
+    let said = ok(&kb_at_user_level(repo.path(), central.path(), home.path(), &["init", "--all"], "y\n"));
+    assert!(!said.contains("[y/N]"), "{said}");
+    assert!(!home.path().join("claude").exists());
+    assert!(!state.join("kanbrain-app/user-level-declined").exists());
+}
+
+#[test]
+fn init_all_refreshes_the_user_level_setup_once_it_is_installed_and_never_before() {
+    let (central, repo, home) = (tempdir(), tempdir(), tempdir());
+    let run = |args: &[&str]| ok(&kb_at_user_level(repo.path(), central.path(), home.path(), args, ""));
+    run(&["init", "demo"]);
+    let claude = home.path().join("claude");
+    let notes = "my own notes\n";
+    std::fs::create_dir_all(&claude).unwrap();
+    std::fs::write(claude.join("CLAUDE.md"), notes).unwrap();
+    // Not installed: nothing is touched.
+    run(&["init", "--all"]);
+    assert_eq!(std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap(), notes);
+    assert!(!claude.join("settings.json").exists());
+    // Installed, then an older block and no hooks: `init --all` brings them back, around the user's own text.
+    run(&["init", "--user"]);
+    let installed = std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap();
+    std::fs::write(claude.join("CLAUDE.md"), installed.replace("ignore kanbrain", "ignore it")).unwrap();
+    std::fs::remove_file(claude.join("settings.json")).unwrap();
+    let said = run(&["init", "--all"]);
+    assert!(said.contains("wrote kanbrain's block in") && said.contains("added kanbrain's hooks to"), "{said}");
+    assert_eq!(std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap(), installed);
+    assert!(std::fs::read_to_string(claude.join("settings.json")).unwrap().contains("kb hook tool"));
+    // Up to date: it says nothing of it.
+    assert!(!run(&["init", "--all"]).contains("kanbrain's block"));
+    // Taken out: nothing refreshes it again.
+    run(&["deinit", "--user"]);
+    assert_eq!(std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap(), notes);
+    run(&["init", "--all"]);
+    assert_eq!(std::fs::read_to_string(claude.join("CLAUDE.md")).unwrap(), notes);
+    assert!(!claude.join("settings.json").exists());
+}
+
+#[test]
+fn deinit_user_is_remembered_so_nothing_offers_it_again() {
+    let (central, repo, home) = (tempdir(), tempdir(), tempdir());
+    let run = |args: &[&str]| ok(&kb_at_user_level(repo.path(), central.path(), home.path(), args, ""));
+    run(&["init", "--user"]);
+    assert!(!central.path().join(".fallback/state/kanbrain-app/user-level-declined").exists());
+    run(&["deinit", "--user"]);
+    assert!(central.path().join(".fallback/state/kanbrain-app/user-level-declined").is_file());
+}
+
+#[test]
+fn an_agents_update_is_refused_before_any_question_or_user_level_write() {
+    let (central, home) = (tempdir(), tempdir());
+    let mut start = kb_command(central.path(), central.path());
+    ok(&start.args(["add", "--start", "Work"]).env("KANBRAIN_AUTHOR", "agent").output().unwrap());
+    let out = kb_at_user_level(central.path(), central.path(), home.path(), &["update"], "y\n");
+    let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(!out.status.success() && stderr.contains("agents are working on"), "{stderr}");
+    assert!(!stdout.contains("[y/N]"), "{stdout}");
+    assert!(!home.path().join("claude").exists() && !home.path().join("codex").exists());
+    assert!(!central.path().join(".fallback/state/kanbrain-app/user-level-declined").exists());
+}

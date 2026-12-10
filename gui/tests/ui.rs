@@ -3719,3 +3719,117 @@ fn the_profile_dialog_says_what_the_name_can_be_by_whether_there_is_a_profile_an
     assert!(cx.debug_bounds("profile-rule rename").is_some(), "the rule of a rename");
     assert!(cx.debug_bounds("profile-rule people").is_none());
 }
+
+/// The agents' folders inside a scratch `home` for the window's board, and the app's state folder a no is kept in.
+fn agents_in(
+    view: &gpui::Entity<BrainView>,
+    cx: &mut gpui::VisualTestContext,
+    home: &std::path::Path,
+    state: &std::path::Path,
+) {
+    crate::remembered::remember_in(state);
+    view.update(cx, |view, _| {
+        view.board.user_level_homes =
+            Some(kanbrain_core::cli::user_level::Homes { claude: home.join("claude"), codex: None });
+    });
+}
+
+#[gpui::test]
+fn the_add_project_dialog_offers_the_user_level_box_only_while_not_set_up_nor_declined(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    let (home, state, code) =
+        (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let open = |view: &gpui::Entity<BrainView>, cx: &mut gpui::VisualTestContext, name: &str| {
+        let dir = code.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        view.update(cx, |view, cx| {
+            view.board.name_project(dir, None);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let box_drawn = |cx: &mut gpui::VisualTestContext| cx.debug_bounds("add project user level").is_some();
+    // No agents' folders known: no box.
+    open(&view, cx, "none");
+    assert!(!box_drawn(cx), "nothing to set up");
+    cx.simulate_keystrokes("escape");
+    // Offered: drawn, unchecked, and a click checks it.
+    agents_in(&view, cx, home.path(), state.path());
+    open(&view, cx, "one");
+    assert!(box_drawn(cx), "offered");
+    let checked = |view: &gpui::Entity<BrainView>, cx: &mut gpui::VisualTestContext| {
+        view.read_with(cx, |view, _| match &view.board.mode {
+            crate::state::Mode::AddProject(add) => add.user_level,
+            other => panic!("{other:?}"),
+        })
+    };
+    assert_eq!(checked(&view, cx), Some(false));
+    click(cx, "add project user level");
+    assert_eq!(checked(&view, cx), Some(true));
+    cx.simulate_keystrokes("ctrl-u");
+    assert_eq!(checked(&view, cx), Some(false), "ctrl+u too");
+    cx.simulate_keystrokes("ctrl-u enter");
+    assert!(code.path().join("one/.brain").is_dir());
+    assert!(home.path().join("claude/CLAUDE.md").is_file(), "set up once the project is added");
+    // Set up: no longer offered.
+    open(&view, cx, "two");
+    assert!(!box_drawn(cx), "already set up");
+    cx.simulate_keystrokes("escape");
+    // Declined: not offered either.
+    view.update(cx, |view, _| {
+        kanbrain_core::cli::user_level::remove(view.board.user_level_homes.as_ref().unwrap(), None).unwrap();
+        kanbrain_core::cli::user_level::decline(state.path()).unwrap();
+    });
+    open(&view, cx, "three");
+    assert!(!box_drawn(cx), "declined");
+}
+
+#[gpui::test]
+fn the_commands_palette_sets_up_and_removes_the_user_level(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    let (home, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    agents_in(&view, cx, home.path(), state.path());
+    let listed = |view: &gpui::Entity<BrainView>, cx: &mut gpui::VisualTestContext| -> Vec<&'static str> {
+        view.read_with(cx, |view, _| {
+            let crate::state::Mode::Palette(picker) = &view.board.mode else { panic!("the palette is open") };
+            view.board.commands(picker).iter().map(|c| c.does).collect()
+        })
+    };
+    cx.simulate_keystrokes("? l e v e l");
+    let rows = listed(&view, cx);
+    assert_eq!(rows.len(), 1, "only the one that applies now matches `level`: {rows:?}");
+    assert!(rows[0].starts_with("Set up agents at user level"), "{rows:?}");
+    click(cx, "command 0");
+    assert_eq!(mode(&view, cx), "Normal");
+    assert!(home.path().join("claude/CLAUDE.md").is_file() && home.path().join("claude/settings.json").is_file());
+    cx.simulate_keystrokes("? r e m o v e space u s e r");
+    assert_eq!(listed(&view, cx).len(), 1);
+    assert!(listed(&view, cx)[0].starts_with("Remove user-level setup"));
+    click(cx, "command 0");
+    assert!(!home.path().join("claude/CLAUDE.md").exists() && !home.path().join("claude/settings.json").exists());
+}
+
+#[gpui::test]
+fn update_asks_once_to_set_up_the_user_level_in_a_dialog_with_a_no(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["a"]);
+    let (home, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    agents_in(&view, cx, home.path(), state.path());
+    view.update(cx, |view, _| view.board.available = Some("9.0.0".into()));
+    cx.simulate_keystrokes("shift-u");
+    assert_eq!(mode(&view, cx), "Confirm(UserLevel)");
+    assert!(cx.debug_bounds("button confirm").is_some() && cx.debug_bounds("button cancel").is_some(), "Set up and No");
+    click(cx, "button cancel");
+    assert_eq!(mode(&view, cx), "Confirm(Update)", "No goes on to the update's own question");
+    assert!(state.path().join("user-level-declined").is_file(), "and is remembered");
+    assert!(!home.path().join("claude").exists());
+    cx.simulate_keystrokes("escape shift-u");
+    assert_eq!(mode(&view, cx), "Confirm(Update)", "never asked again");
+    cx.simulate_keystrokes("escape");
+    // A yes, from a fresh state: the button sets it up.
+    std::fs::remove_file(state.path().join("user-level-declined")).unwrap();
+    cx.simulate_keystrokes("shift-u");
+    assert_eq!(mode(&view, cx), "Confirm(UserLevel)");
+    click(cx, "button confirm");
+    assert_eq!(mode(&view, cx), "Confirm(Update)");
+    assert!(home.path().join("claude/CLAUDE.md").is_file());
+}

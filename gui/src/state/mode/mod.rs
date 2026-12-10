@@ -76,7 +76,7 @@ impl Mode {
             Self::Normal
             | Self::Search
             | Self::QuickAdd(_)
-            | Self::Confirm(Confirm::Update)
+            | Self::Confirm(Confirm::Update | Confirm::UserLevel)
             | Self::Where(_)
             | Self::Scopes(_)
             | Self::Tags(_)
@@ -152,6 +152,7 @@ impl Mode {
                 Confirm::Delete(k) => Confirm::Delete(key(k)?),
                 Confirm::DeleteComment(k, comment) => Confirm::DeleteComment(key(k)?, comment),
                 Confirm::Update => Confirm::Update,
+                Confirm::UserLevel => Confirm::UserLevel,
             }),
             Self::Links(links) => Self::Links(LinkPicker { key: key(links.key)?, ..links }),
             Self::Comments(comments) => Self::Comments(CommentPicker { key: key(comments.key)?, ..comments }),
@@ -209,6 +210,9 @@ pub struct AddProject {
     /// The repository (by brain) whose Manage project it was added from: its project is the one joined, and Manage
     /// project, on it, is where cancelling goes back to.
     pub back: Option<usize>,
+    /// The box "Also set up kanbrain for all my agents": `None` when it isn't offered (already set up, declined, or
+    /// no home folder), else whether it's checked, which it isn't to begin with.
+    pub user_level: Option<bool>,
 }
 
 /// A change to a project or one of its repositories, asked from Manage project. Each `src` is one of the
@@ -294,6 +298,8 @@ pub enum Confirm {
     DeleteComment(Key, Comment),
     /// Installing the newer release, which closes the app and opens the new one.
     Update,
+    /// Before the update, once: whether to set kanbrain up for all the person's agents (user level). No is remembered.
+    UserLevel,
 }
 
 /// An entry's comments, oldest first as the details show them, one of them highlighted (`sel`): `enter` edits it,
