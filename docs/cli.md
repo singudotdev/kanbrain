@@ -121,7 +121,9 @@ Reference for every `kb` command (`kanbrain` takes the same ones). For how an ag
                list; renaming rewrites every task, comment and activity that names it
   kb update    install the latest release over this one (and the other app, if it's beside it),
                then bring every project up to it (init --all); at a terminal, once, asks
-               whether to set up kanbrain at user level (see init --user)
+               whether to set up kanbrain at user level (see init --user). Says each app's version
+               (from, to), each project and repository (refreshed, up to date, failed and why), the
+               user-level setup, a summary line and the link to what changed in the new version
   kb completions bash|zsh|fish|powershell
                print a tab completion script for the shell (commands, ids, projects, tags, people)
   kb --version print the version
@@ -225,8 +227,26 @@ repository named after a folder its links can't hold (`My App`) unless another o
 kanbrain wrote (said: their links to it would change), and a repository's `.brain/project.md` left on its project's
 old name is fixed. Last, its agent instructions: the section in each agent file that already has it, and the Claude
 Code hooks where `CLAUDE.md` has it, and Codex's where the repository has a `.codex/` folder. A repository whose section you took out by hand gets everything but the
-section, and in one whose folder is gone nothing is written. It prints what it changed, one line per repository and
-file.
+section, and in one whose folder is gone nothing is written.
+
+It prints a report, the same from the installers and `kb update`: what changed in the data and the registry; then
+each repository, as `PROJECT/REPOSITORY  FOLDER: STATE` (the project alone when it has one repository) with the
+state `refreshed` (and, indented under it, each file or hook that changed), `up to date`, `left as it is` (no agent
+file has the section), `skipped` (its folder is gone, or a newer kanbrain wrote its brain) or `FAILED: WHY`; then
+whether the user-level setup (`kb init --user`) was refreshed, was already up to date or is not set up (and whether
+you declined it); and a last line, `Summary: N repositories checked: A refreshed, B up to date, C left alone, D
+failed`. A repository that fails doesn't keep the others from being brought up to date, and is listed with its
+reason (the command still exits 0, so an install isn't reported as failed for it): fix it, then run it again.
+
+```text
+Projects (2 projects, 3 repositories):
+  shop/api  /home/you/shop-api: refreshed
+      - updated CLAUDE.md: the "Project memory" section tells agents how to use the brain
+  shop/web  /home/you/shop-web: up to date
+  blog  /home/you/blog: up to date
+User-level setup: already up to date
+Summary: 3 repositories checked: 1 refreshed, 2 up to date, 0 left alone, 0 failed
+```
 
 The installer runs it after installing, and so does `kb update`, so upgrading updates every project. Run it
 yourself after installing another way, such as building from source.
@@ -438,7 +458,11 @@ migrate their data, under them. Already on the latest release, it says so and in
 or parked (park a stale one yourself), it runs the installer for the latest release, into the folder `kb` is in. It
 checks the download's checksum and replaces `kb`, and `kanbrain` too when it's installed beside it, then updates
 every project (`kb init --all`): its agent instructions, and its data, migrated to the new version's format when it
-changed, after a backup (see [Format versions and migrations](data-format.md#format-versions-and-migrations)). On
+changed, after a backup (see [Format versions and migrations](data-format.md#format-versions-and-migrations)). What it
+prints is the installer's: for each app, the version it was and is now (`kb: updated from version 0.9.20 to
+0.9.21`), then [`kb init --all`'s report](#kb-init---all) of every project and repository, and the link to what
+changed in the new version, its [release page](https://github.com/singudotdev/kanbrain/releases) (`…/releases/tag/vX.Y.Z`,
+whose notes are the version's section of the [changelog](../CHANGELOG.md)). On
 Windows, where a running program can't be replaced, it prints the PowerShell command to run once the app is closed.
 Installed with `cargo install`, it doesn't replace anything behind cargo's back: it prints
 `cargo install kanbrain && kb init --all`; `kanbrain update`, the app's, prints

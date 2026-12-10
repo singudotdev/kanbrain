@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- `kb update`, the installers and `kb init --all` say much more. `init --all` prints each project and repository with
+  its folder and what became of it (`refreshed` and what changed, `up to date`, `left as it is`, `skipped`, or
+  `FAILED` and why: one failing repository no longer keeps the others from being brought up to date), the user-level
+  setup (refreshed, up to date, or not set up, declined or not), and a `Summary:` line. `install.sh` and `install.ps1`
+  say each app's version before and after (`kb: updated from version A to B`) and link the new version's release
+  notes; a `kb` installed with cargo is told that link too. The lines `init --all` printed for a repository
+  (`shop: updated CLAUDE.md: ...`) are now indented under its folder.
+
 ### Fixed
 
 - Search finds an entry by its id: `42` or `#42` (digits only) matches the task, note or decision with that id, in any

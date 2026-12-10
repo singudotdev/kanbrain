@@ -889,6 +889,72 @@ fn only_a_whole_marker_starts_a_section() {
 }
 
 #[test]
+fn init_all_report_lists_each_repository_with_what_became_of_it_and_a_summary() {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let [api, web, docs, gone] = ["api", "web", "docs", "gone"].map(|name| code.path().join(name));
+    for (root, project) in [(&api, "shop"), (&web, "shop"), (&docs, "blog"), (&gone, "old")] {
+        fs::create_dir_all(root).unwrap();
+        init(root, Some(project), None, central.path()).unwrap();
+    }
+    fs::write(api.join("CLAUDE.md"), format!("{START}\nold advice\n{END}\n")).unwrap();
+    fs::write(docs.join("CLAUDE.md"), "# Rules\n").unwrap();
+    fs::remove_dir_all(&gone).unwrap();
+
+    let report = init_all_report(central.path()).unwrap();
+    let status = |label: &str| report.repos.iter().find(|r| r.label == label).unwrap().status.clone();
+    assert!(matches!(status("shop/api"), RepoStatus::Refreshed(lines) if lines[0].starts_with("updated CLAUDE.md")));
+    assert_eq!(status("shop/web"), RepoStatus::Current);
+    assert_eq!(status("blog"), RepoStatus::NoSection);
+    assert_eq!(status("old"), RepoStatus::Missing);
+
+    let text = report.render().join("\n");
+    // The folders as the registry holds them (a temporary folder may be reached through a link, or be `\\?\`-prefixed).
+    let at = |label: &str| report.repos.iter().find(|r| r.label == label).unwrap().path.display().to_string();
+    assert!(at("shop/api").ends_with("api") && at("shop/web").ends_with("web"), "{report:?}");
+    let api_line = format!("  shop/api  {}: refreshed", at("shop/api"));
+    assert!(text.contains(&api_line), "{text}");
+    assert!(text.contains("      - updated CLAUDE.md: the \"Project memory\" section"), "{text}");
+    assert!(text.contains(&format!("  shop/web  {}: up to date", at("shop/web"))), "{text}");
+    assert!(text.contains("Projects (3 projects, 4 repositories):"), "{text}");
+    assert!(!text.contains("Data and registry:"), "nothing changed in the data: {text}");
+    assert!(text.contains("blog  ") && text.contains("no agent file has the kanbrain section"), "{text}");
+    assert!(text.contains("skipped: its folder is gone"), "{text}");
+    assert_eq!(report.summary(), "Summary: 4 repositories checked: 1 refreshed, 1 up to date, 2 left alone, 0 failed");
+    // The lines `init_all` returns are the same as before.
+    assert_eq!(init_all(central.path()).unwrap(), ["2 repositories already had this version's instructions"]);
+}
+
+#[test]
+fn init_all_report_lists_a_repository_whose_brain_cant_be_migrated_as_failed() {
+    let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = code.path().join("api");
+    fs::create_dir_all(&root).unwrap();
+    init(&root, Some("shop"), None, central.path()).unwrap();
+    fs::write(root.join(".brain/format"), "not a number\n").unwrap();
+    let report = init_all_report(central.path()).unwrap();
+    assert!(matches!(report.repos[0].status, RepoStatus::Failed(..)), "{:?}", report.repos);
+    let text = report.render().join("\n");
+    assert!(text.contains(&format!("  shop  {}: FAILED: ", report.repos[0].path.display())), "{text}");
+    assert_eq!(
+        report.summary(),
+        "Summary: 1 repository checked: 0 refreshed, 0 up to date, 0 left alone, 1 failed; fix the ones that \
+         failed, then run `kb init --all` again"
+    );
+    // The data's own lines come first, under their heading.
+    assert_eq!(text.lines().next(), Some("Data and registry:"), "{text}");
+    assert!(text.lines().nth(1).unwrap().starts_with("  shop: not brought up to date: "), "{text}");
+}
+
+#[test]
+fn init_all_report_without_repositories_says_so_in_its_summary() {
+    let central = tempfile::tempdir().unwrap();
+    assert_eq!(
+        init_all_report(central.path()).unwrap().summary(),
+        "Summary: 0 repositories checked: 0 refreshed, 0 up to date, 0 left alone, 0 failed"
+    );
+}
+
+#[test]
 fn init_all_rewrites_a_section_whose_version_differs() {
     let (central, code) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let root = code.path().join("api");
