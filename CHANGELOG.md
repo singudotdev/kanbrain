@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   way, those under the folder holding `.brain/` referenced where they are, the others imported, as `kb attach` does,
   within the brain's import limit (a bigger file says to raise it with `kb import-limit` or reference it).
 
+## [0.9.21] - 2026-12-10
+
 ### Changed
 
 - `kb update`, the installers and `kb init --all` say much more. `init --all` prints each project and repository with
@@ -1276,7 +1278,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.21...HEAD
+[0.9.21]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...v0.9.21
 [0.9.20]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...v0.9.18
