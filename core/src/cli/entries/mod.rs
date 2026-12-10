@@ -53,8 +53,8 @@ pub const USAGE: &str = "\
             documentation and link it, saved in this brain's settings; no option prints the setting
   show ID   print an entry compactly: state, time, description, comments, related, history
   search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
-            find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), best match
-            first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
+            find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), or by id (42
+            or #42), best match first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
             AGE (30d, 2w, 12h) or DATE (2026-11-01)
   start|park|done|todo ID [--no-evidence]
             change a task's status (start runs its clock; any number of tasks can be in doing);

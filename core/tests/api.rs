@@ -61,6 +61,26 @@ fn search_reads_descriptions_and_comments() {
 }
 
 #[test]
+fn search_finds_an_entry_by_its_id_first_whatever_its_kind_and_status() {
+    let (mut brain, _dir) = brain();
+    let task = brain.add(new(Kind::Task, "one")).unwrap();
+    let note = brain.add(new(Kind::Note, "two")).unwrap();
+    let decision = brain.add(new(Kind::Decision, "three")).unwrap();
+    let done = brain.add(new(Kind::Task, "Ship 2 things")).unwrap();
+    brain.set_status(done, Status::Done).unwrap();
+    let ids = |query: &str| brain.search(query).iter().map(|t| t.id).collect::<Vec<_>>();
+    assert_eq!(ids("2"), [note, done], "the id first, then the title that says it");
+    assert_eq!(ids("#2"), [note]);
+    assert_eq!(ids(&format!("#{decision}")), [decision]);
+    assert_eq!(ids(&done.to_string()), [done]);
+    assert_eq!(ids(&format!("{task} one")), [task]);
+    assert_eq!(ids("99"), Vec::<u32>::new());
+    let kept = SearchFilter { statuses: vec![Status::Done], ..SearchFilter::default() };
+    assert_eq!(brain.search_with("#4", &kept).len(), 1, "filters still apply");
+    assert!(brain.search_with("#1", &kept).is_empty());
+}
+
+#[test]
 fn search_ranks_where_its_words_are_then_open_tasks_then_newest() {
     let (mut brain, _dir) = brain();
     let in_comment = brain.add(new(Kind::Task, "Rate limit")).unwrap();

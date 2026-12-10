@@ -49,6 +49,20 @@ fn time_between_clips_sessions_to_the_range() {
 }
 
 #[test]
+fn search_by_id() {
+    let mut task = Task::new(42, "Fix Login page".into(), now());
+    task.tags = vec!["v2".into()];
+    assert!(task.matches("42") && task.matches("#42") && task.matches("042"), "its id, with or without the #");
+    assert!(!task.matches("4") && !task.matches("#4") && !task.matches("420"), "whole, not a prefix");
+    assert!(task.matches("#42 login") && !task.matches("#42 nothing"), "with other terms, all must match");
+    let mut other = Task::new(7, "Release 42".into(), now());
+    assert!(other.matches("42"), "text still matches as before");
+    other.title = "x".into();
+    assert!(!other.matches("42"));
+    assert!(Task::new(5, "x".into(), now()).term_weight("#5") > Task::new(1, "5".into(), now()).term_weight("5"));
+}
+
+#[test]
 fn search() {
     let mut task = Task::new(1, "Fix Login page".into(), now());
     task.tags = vec!["prod".into(), "support".into()];
