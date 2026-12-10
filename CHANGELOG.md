@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Search finds an entry by its id: `42` or `#42` (digits only) matches the task, note or decision with that id, in any
+  status, besides the text that has the digits, and `kb search` ranks it first. In the app's search box, with several
+  projects shown, each project's entry with that id shows (ids are per project).
+
 ## [0.9.20] - 2026-12-10
 
 ### Changed

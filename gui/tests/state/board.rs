@@ -304,6 +304,19 @@ fn search_filters_cards_and_keeps_a_visible_selection() {
 }
 
 #[test]
+fn search_finds_an_entry_by_its_id() {
+    let mut f = Fixture::new(&["feature", "bug"]);
+    f.press(KeyCode::Char('/'));
+    f.type_text("#2");
+    assert_eq!(f.board.visible_ids(), [k(2)], "#ID");
+    f.press(KeyCode::Esc);
+    f.press(KeyCode::Esc);
+    f.press(KeyCode::Char('/'));
+    f.type_text("1");
+    assert_eq!(f.board.visible_ids(), [k(1)], "ID alone");
+}
+
+#[test]
 fn u_undoes_the_last_change_and_again_redoes_it() {
     let mut f = Fixture::new(&["feature", "bug"]);
     f.board.brain_mut(0).link(1, &[2], &[]).unwrap();

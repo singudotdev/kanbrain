@@ -335,7 +335,7 @@ pub const ACTIONS: &[Action] = &[
     letter("n", Tabs::Every, When::Always, "New task (a note or decision on their tabs)", |b| {
         b.new_entry(Status::Todo);
     }),
-    letter("/", Tabs::Every, When::Always, "Search titles and tags; #tag matches tags only, @name people", |b| {
+    letter("/", Tabs::Every, When::Always, "Search titles, tags, ids (#42); #tag tags only, @name people", |b| {
         b.mode = Mode::Search;
     }),
     letter("#", Tabs::Every, When::Always, "Filter by tags", Board::open_tags),
