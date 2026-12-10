@@ -17,6 +17,9 @@ exclude_re = [
     # Starts the background fetch of the previews a text asked for: runs curl on the network, which no test does (the
     # fetch itself, its policy, cache and queue are tested through a stand-in for curl).
     'gui/src/ui/markdown\.rs:.*(replace start_fetches with \(\)| in start_fetches$)',
+    # Opens a linked file with the system's program for it: it would start an application on the desktop, which no test
+    # does (what it opens, `Images::file`, and the message for a file that isn't there, are tested).
+    'gui/src/ui/markdown\.rs:.*replace open_file with \(\)',
     # The app's state folder the profile is kept in, shared by the app and `kb profile`: compiled out of the core's tests
     # (which name their own folder), as it would otherwise be the user's own; `kb profile`'s test points XDG_STATE_HOME
     # inside its own folder.
