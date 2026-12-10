@@ -415,3 +415,13 @@ fn an_extension_needs_a_name_before_it_and_something_after() {
     assert_eq!(split_extension("plain"), ("plain", None));
     assert_eq!(extension("a.png"), Some("png"));
 }
+
+#[test]
+fn percent_escapes_are_read_back_and_a_bad_one_is_refused() {
+    assert_eq!(decode("a%20b%28c%29").as_deref(), Some("a b(c)"));
+    assert_eq!(decode("%C3%A9%2f").as_deref(), Some("é/"));
+    assert_eq!(decode("plain").as_deref(), Some("plain"));
+    for bad in ["%", "a%2", "%zz", "%2g", "%e9", "100%"] {
+        assert_eq!(decode(bad), None, "{bad}");
+    }
+}
