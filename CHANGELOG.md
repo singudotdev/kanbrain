@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Items can reference images, documents and URLs: `kb attach ID FILE|URL|-` puts a markdown link in the description
+  (`--comment`: in a new comment) and prints it. A file of the project is referenced where it is, by its path from the
+  repository root (`--reference`); any other file is imported (`--import`), copied into the brain's `assets/images/`
+  or `assets/documents/` and linked by its path from the brain, the same name with the same content reusing the copy
+  and other content taking `-2`, `-3`… (nothing is overwritten); `-` imports stdin, with `--name` or a timestamp name;
+  a URL is linked as it is. `kb import-limit [SIZE|default]` sets the largest file imported (50MB by default, saved in
+  the brain's `settings`); a bigger one is refused, saying to reference it. A link is plain markdown, so older
+  versions read these brains unchanged and the data format's version stays ([data format](docs/data-format.md#references-images-documents-and-urls)).
+  `kb help agents attachments` tells agents. The core has `kanbrain_core::attach` to make and resolve these links
+  (never outside the brain's `assets/` or the repository).
+
 ## [0.9.20] - 2026-12-10
 
 ### Changed

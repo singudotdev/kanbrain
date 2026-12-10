@@ -66,7 +66,7 @@ Limits:
 - Subagents only do the work and report once it's finished; you run the board and hold the task.
 
 `kb help agents` has the rest (workflow, subagents, notes, decisions, tags, documentation, project, waiting,
-dependencies, archive, people); `context` points to the one that applies.";
+dependencies, archive, attachments, people); `context` points to the one that applies.";
 
 /// What starts [`SECTION`]'s last paragraph, which the `docs-links` bullet goes before.
 const POINTER: &str = "`kb help agents` has the rest";

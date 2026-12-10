@@ -1,12 +1,16 @@
 //! Printing an entry (`show`, and each command's confirmation) and search results.
 
-use super::ArchiveRule;
+use super::{ArchiveRule, AttachArgs, LimitRule};
 use crate::api::SearchFilter;
 use crate::api::json::{Entry, Summary};
+use crate::attach::{How, Place, Source, read_limited};
 use crate::brain::Brain;
 use crate::model::{RepoLink, Task, fmt_setting_age};
-use anyhow::Result;
+use crate::settings::{DEFAULT_IMPORT_LIMIT, fmt_size};
+use anyhow::{Result, bail};
 use serde::Serialize;
+use std::io::IsTerminal;
+use std::path::Path;
 
 /// An entry's JSON as `show --json` prints it: [`Entry`], and the entries of the project's other repositories
 /// linking to it, as `web#1`, which `show` lists under Related along with its own `repo_links`.
@@ -112,5 +116,67 @@ pub(super) fn run_docs_links(brain: &Brain, set: Option<bool>, json: bool) -> Re
     } else {
         println!("the agent section doesn't ask for links to official documentation (`kb docs-links on` turns it on)");
     }
+    Ok(())
+}
+
+/// Shows or changes the largest file `attach` imports into the brain, and says what it is.
+pub(super) fn run_import_limit(brain: &Brain, rule: LimitRule, json: bool) -> Result<()> {
+    let mut settings = brain.store.load_settings()?;
+    match rule {
+        LimitRule::Show => {}
+        LimitRule::Default => settings.import_limit = None,
+        LimitRule::Size(size) => settings.import_limit = Some(size),
+    }
+    if rule != LimitRule::Show {
+        brain.store.save_settings(&settings)?;
+    }
+    let limit = settings.import_limit.unwrap_or(DEFAULT_IMPORT_LIMIT);
+    if json {
+        println!("{}", serde_json::json!({ "import_limit": limit }));
+    } else {
+        let custom =
+            if settings.import_limit.is_some() { "" } else { " (the default; `kb import-limit SIZE` changes it)" };
+        println!("`kb attach` imports files up to {}{custom}; bigger ones are referenced", fmt_size(limit));
+    }
+    Ok(())
+}
+
+/// `attach`: makes the reference, puts it in the entry and prints the markdown link (on stdout, alone, for scripts),
+/// with what was done on stderr.
+pub(super) fn run_attach(brain: &mut Brain, args: &AttachArgs, json: bool) -> Result<()> {
+    let place = if args.comment { Place::Comment } else { Place::Description };
+    let url = args.what.to_ascii_lowercase();
+    let reference = if args.what == "-" {
+        let mut stdin = std::io::stdin();
+        if stdin.is_terminal() {
+            bail!("`-` reads the file from stdin: pipe it in (`kb attach {} - --name shot.png < shot.png`)", args.id);
+        }
+        let bytes = read_limited(&mut stdin, brain.import_limit()?)?;
+        brain.attach(args.id, Source::Bytes(None, &bytes), args.mode, args.name.as_deref(), place)?
+    } else if url.starts_with("http://") || url.starts_with("https://") {
+        brain.attach(args.id, Source::Url(&args.what), args.mode, args.name.as_deref(), place)?
+    } else if args.what.contains("://") {
+        bail!("`{}` isn't an http or https URL, nor a file of this machine", args.what);
+    } else {
+        brain.attach(args.id, Source::Path(Path::new(&args.what)), args.mode, args.name.as_deref(), place)?
+    };
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "id": args.id, "link": reference.link, "path": reference.dest, "image": reference.image,
+                "how": reference.how.as_str(), "in": if args.comment { "comment" } else { "description" },
+            })
+        );
+        return Ok(());
+    }
+    let said = match reference.how {
+        How::Imported => format!("imported as {}", reference.dest),
+        How::Reused => format!("{} is already in the brain: reused", reference.dest),
+        How::Referenced => format!("{} is in the project: referenced where it is", reference.dest),
+        How::Url => "linked".to_string(),
+    };
+    eprintln!("#{}: {said}, in the {}", args.id, if args.comment { "new comment" } else { "description" });
+    println!("{}", reference.link);
     Ok(())
 }

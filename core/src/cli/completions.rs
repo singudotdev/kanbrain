@@ -41,6 +41,8 @@ const COMMANDS: &[&str] = &[
     "archive",
     "unarchive",
     "docs-links",
+    "attach",
+    "import-limit",
     "project",
     "context",
     "list",
@@ -57,7 +59,7 @@ const COMMANDS: &[&str] = &[
 
 /// The commands whose first argument is an entry's id; `link`, `block` and `unblock` take more after it. `tag` is
 /// apart: the id, then signed tags; `assign` and `unassign` take the id, then names.
-const BY_ID: &str = "show start park done todo comment ask wait await propose accept reject review retire describe rename link block unblock archive unarchive";
+const BY_ID: &str = "show start park done todo comment ask wait await propose accept reject review retire describe rename attach link block unblock archive unarchive";
 
 named_enum! {
     /// A shell `completions` writes a script for.
