@@ -108,14 +108,15 @@ fn a_program_cargo_installed_is_told_how_cargo_updates_it() {
     assert_eq!(
         cargo_update(KB, Some("9.0.0")),
         "kb was installed with cargo: update it, and then every project's agent instructions, with\n\n  \
-         cargo install kanbrain && kb init --all"
+         cargo install kanbrain && kb init --all\n\n\
+         What changed in 9.0.0: https://github.com/singudotdev/kanbrain/releases/tag/v9.0.0"
     );
     // The crate `kanbrain` on crates.io is the command line: the app, `kanbrain-app`, comes from the repository.
     assert_eq!(
         cargo_update(APP, Some("9.0.0")),
         "kanbrain was installed with cargo: update it, and then every project's agent instructions, with\n\n  \
          cargo install --locked --git https://github.com/singudotdev/kanbrain --tag v9.0.0 kanbrain-app && kanbrain \
-         init --all"
+         init --all\n\nWhat changed in 9.0.0: https://github.com/singudotdev/kanbrain/releases/tag/v9.0.0"
     );
     // The release unknown (GitHub didn't answer): `main`, which is the latest release.
     assert_eq!(
@@ -169,4 +170,9 @@ fn powershell_reads_the_update_command_back_to_the_folder() {
         assert!(output.status.success(), "{shell}: {}", String::from_utf8_lossy(&output.stderr));
         assert_eq!(String::from_utf8(output.stdout).unwrap(), format!("gui|{AWKWARD_FOLDER}"), "{shell}");
     }
+}
+
+#[test]
+fn the_release_notes_are_the_releases_page_of_its_tag() {
+    assert_eq!(release_notes_url("0.9.21"), "https://github.com/singudotdev/kanbrain/releases/tag/v0.9.21");
 }

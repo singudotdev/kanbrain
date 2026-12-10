@@ -363,3 +363,24 @@ fn removing_it_by_hand_is_remembered_as_a_no_and_stops_the_refresh() {
     remove(&homes, None).unwrap();
     assert!(!installed(&homes));
 }
+
+#[test]
+fn the_refresh_report_says_what_became_of_the_setup_in_every_case() {
+    let (root, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let homes = homes(root.path(), true);
+    let not_set_up = |why: &str| {
+        vec![format!("User-level setup: not set up ({why}); `kb init --user` sets it up for every repository")]
+    };
+    assert_eq!(refresh_report(&homes, Some(state.path())).unwrap(), not_set_up("not asked yet"));
+    assert_eq!(refresh_report(&homes, None).unwrap(), not_set_up("not asked yet"));
+    decline(state.path()).unwrap();
+    assert_eq!(refresh_report(&homes, Some(state.path())).unwrap(), not_set_up("you declined it"));
+    init(&homes).unwrap();
+    assert_eq!(refresh_report(&homes, Some(state.path())).unwrap(), ["User-level setup: already up to date"]);
+    let path = homes.claude.join("CLAUDE.md");
+    let old = fs::read_to_string(&path).unwrap().replace("ignore kanbrain", "ignore it");
+    fs::write(&path, old).unwrap();
+    let said = refresh_report(&homes, Some(state.path())).unwrap();
+    assert_eq!(said[0], "User-level setup: refreshed");
+    assert!(said[1].starts_with("  - wrote kanbrain's block in "), "{said:?}");
+}
