@@ -234,6 +234,21 @@ fn curl_is_held_to_https_the_address_checked_and_the_limits() {
     assert!(v6.contains(&"x.dev:443:[2606:4700::1111]".to_string()), "{v6:?}");
 }
 
+/// [`fetch`], tried again while the program is busy: a script just written can't be run while another test's thread,
+/// forking at that moment, still holds the file open for writing (`ETXTBSY`), which passes in a moment.
+#[cfg(unix)]
+fn fetch_retrying(program: &str, url: &str, folder: &Path) -> Result<PathBuf, String> {
+    let mut tried = 0;
+    loop {
+        let result = fetch(program, url, folder, MAX_CACHE);
+        tried += 1;
+        if tried > 50 || result.as_ref().err().is_none_or(|e| !e.contains("busy")) {
+            return result;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// A program standing for curl: it writes `body` to its output and `said` to its error, as curl does with the
 /// `--write-out` it is given, and records the URL it was asked for in `log`.
 #[cfg(unix)]
@@ -259,19 +274,19 @@ fn a_fetch_caches_what_curl_returns_and_follows_checked_redirects() {
     let (folder, log) = (tmp.path().join("cache"), tmp.path().join("log"));
     let ok = fake_curl(tmp.path(), "ok", &png(64), "200 ", &log);
     let url = "https://8.8.8.8/a.png";
-    let path = fetch(&ok, url, &folder, MAX_CACHE).unwrap();
+    let path = fetch_retrying(&ok, url, &folder).unwrap();
     assert_eq!(path, folder.join(format!("{}.png", cache_name(url))));
     assert_eq!(fs::read(&path).unwrap(), png(64));
 
     // A redirect to another public address is followed; one to a private address is refused before any request.
     fs::remove_file(&log).unwrap();
     let hop = fake_curl(tmp.path(), "hop", b"", "302 https://1.1.1.1/b.png", &log);
-    let loops = fetch(&hop, url, &folder, MAX_CACHE).unwrap_err();
+    let loops = fetch_retrying(&hop, url, &folder).unwrap_err();
     assert_eq!(loops, "too many redirects");
     assert_eq!(fs::read_to_string(&log).unwrap().lines().count(), 4, "the first and three redirects");
     fs::remove_file(&log).unwrap();
     let inward = fake_curl(tmp.path(), "inward", b"", "301 https://169.254.169.254/latest", &log);
-    let refused = fetch(&inward, url, &folder, MAX_CACHE).unwrap_err();
+    let refused = fetch_retrying(&inward, url, &folder).unwrap_err();
     assert_eq!(refused, Refused::NotPublic.to_string());
     assert_eq!(fs::read_to_string(&log).unwrap().lines().count(), 1, "the private address was never asked");
 }
@@ -284,7 +299,7 @@ fn a_fetch_that_fails_says_why() {
     let url = "https://8.8.8.8/a.png";
     let fetch_with = |name: &str, body: &[u8], said: &str| {
         let program = fake_curl(tmp.path(), name, body, said, &log);
-        fetch(&program, url, &folder, MAX_CACHE)
+        fetch_retrying(&program, url, &folder)
     };
     assert_eq!(fetch_with("nf", b"", "404 ").unwrap_err(), "the server answered 404");
     assert_eq!(fetch_with("down", b"", "000 ").unwrap_err(), "couldn't connect");
