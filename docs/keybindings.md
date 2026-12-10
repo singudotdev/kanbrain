@@ -150,3 +150,14 @@ aren't text to select: dragging them moves them, and their title and tags are se
 | double-click / triple-click in text | select a word / the line (in text shown, the paragraph); dragging on extends by words / lines |
 | click outside the text shown selected | drop its selection |
 | middle-click in text (Linux) | paste the primary selection (the text last selected, in any app, text shown too) |
+
+Where the desktop draws no title bar and no border around the window (on Wayland, Weston, which WSL runs, and GNOME),
+the app draws its own, and the top bar is the title bar. Elsewhere (X11, KDE, Windows, macOS) the desktop's are as ever.
+
+| action | effect |
+| --- | --- |
+| drag the top bar, by the logo or where it has no button | move the window; a press on a tab, the search box or a button never does |
+| double-click the top bar | maximize the window, or restore it |
+| right-click the top bar | the desktop's menu for the window |
+| **–**, **□** and **✕** at the end of the top bar | minimize, maximize (restore once maximized) and close the window; each only where the desktop can |
+| drag the window's edges or corners | resize it; not an edge against the screen's, nor a maximized window's |

@@ -23,3 +23,4 @@ repository (they aren't exported by `kb`: a project's own decisions, which `kb a
 15. [The app remembers in the state folder, not in a brain](0015-the-app-remembers-in-the-state-folder.md)
 16. [The app never runs headless, and says a failed connection as an error](0016-the-app-never-runs-headless-and-says-a-failed-connection.md)
 17. [`kb context` says what a decision decided, and what bears on the task in progress](0017-context-says-what-was-decided-and-what-bears-on-the-task.md)
+18. [The app draws its decorations where the window system draws none](0018-the-app-draws-its-decorations-where-the-window-system-draws-none.md)

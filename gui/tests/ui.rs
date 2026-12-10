@@ -776,6 +776,17 @@ fn the_details_buttons_act_when_clicked(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn the_top_bar_offers_clear_only_while_the_search_box_filters(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _dir) = window(cx, &["log in", "b"]);
+    assert!(cx.debug_bounds("button clear-search").is_none(), "nothing to clear");
+    cx.simulate_keystrokes("/ l o g");
+    assert!(cx.debug_bounds("button clear-search").is_some(), "the search filters");
+    click(cx, "button clear-search");
+    view.read_with(cx, |view, _| assert!(view.board.search.is_empty(), "cleared"));
+    assert!(cx.debug_bounds("button clear-search").is_none(), "and gone");
+}
+
+#[gpui::test]
 fn the_top_bar_acts_when_clicked(cx: &mut gpui::TestAppContext) {
     let (view, cx, _dir) = window(cx, &["a", "b"]);
     click(cx, "segment tab-1");
@@ -3832,4 +3843,220 @@ fn update_asks_once_to_set_up_the_user_level_in_a_dialog_with_a_no(cx: &mut gpui
     click(cx, "button confirm");
     assert_eq!(mode(&view, cx), "Confirm(Update)");
     assert!(home.path().join("claude/CLAUDE.md").is_file());
+}
+
+/// Makes the window system leave this test's window to the app to decorate, as Weston and GNOME do on Wayland, with
+/// its edges tiled as `tiling`, the window system able to do everything to it, and the window maximized or not.
+fn undecorated(tiling: gpui::Tiling, maximized: bool) {
+    let controls = gpui::WindowControls::default();
+    decorations::pretend(decorations::Chrome {
+        decorations: gpui::Decorations::Client { tiling },
+        controls,
+        maximized,
+    });
+}
+
+/// Where the window system can neither maximize, nor minimize, nor show its menu.
+fn undecorated_without_controls() {
+    let controls = gpui::WindowControls { fullscreen: false, maximize: false, minimize: false, window_menu: false };
+    let decorations = gpui::Decorations::Client { tiling: gpui::Tiling::default() };
+    decorations::pretend(decorations::Chrome { decorations, controls, maximized: false });
+}
+
+/// What a test that pretends the window is undecorated finds drawn: its title bar, buttons, and resizing edges.
+const DECORATIONS: [&str; 7] = [
+    "title bar",
+    "window line",
+    "button window-minimize",
+    "button window-maximize",
+    "button window-close",
+    "resize top",
+    "resize bottom-right",
+];
+
+#[gpui::test]
+fn a_window_the_window_system_decorates_is_left_as_it_was(cx: &mut gpui::TestAppContext) {
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    for selector in DECORATIONS {
+        assert!(cx.debug_bounds(selector).is_none(), "{selector} isn't drawn");
+    }
+    let logo = cx.debug_bounds("logo").expect("the logo is drawn").center();
+    drag(cx, logo, logo + gpui::point(px(40.), px(0.)));
+    double_click(cx, logo);
+    cx.simulate_mouse_down(logo, MouseButton::Right, gpui::Modifiers::none());
+    assert_eq!(decorations::asked(), [], "the window system's own title bar moves it");
+}
+
+#[gpui::test]
+fn an_undecorated_window_has_a_title_bar_its_buttons_and_edges_that_resize_it(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    for selector in DECORATIONS {
+        assert!(cx.debug_bounds(selector).is_some(), "{selector} is drawn");
+    }
+    let window = cx.update(|window, _| window.viewport_size());
+    let line = cx.debug_bounds("window line").expect("a line around the window");
+    assert_eq!(line, gpui::Bounds::new(gpui::point(px(0.), px(0.)), window), "over its edge");
+    let top = cx.debug_bounds("top bar").expect("the top bar is drawn");
+    assert_eq!(top.origin, gpui::point(px(0.), px(0.)), "laid out as ever, under the line");
+}
+
+#[gpui::test]
+fn dragging_the_top_bar_moves_an_undecorated_window(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    // Wide enough for the bar on one line, whatever the test's text measures.
+    cx.simulate_resize(gpui::size(px(2000.), px(860.)));
+    let none = gpui::Modifiers::none();
+    let logo = cx.debug_bounds("logo").expect("the logo is drawn").center();
+    cx.simulate_mouse_down(logo, MouseButton::Left, none);
+    assert_eq!(decorations::asked(), [], "a press alone moves nothing, so it can still be a double-click");
+    cx.simulate_mouse_move(logo + gpui::point(px(3.), px(0.)), MouseButton::Left, none);
+    assert_eq!(decorations::asked(), [decorations::Ask::Move], "its first move does");
+    // The window system moves it from then on, and takes the button coming up.
+    cx.simulate_mouse_move(logo + gpui::point(px(50.), px(0.)), MouseButton::Left, none);
+    assert_eq!(decorations::asked(), [], "asked once");
+    // The bar's free space between the filters and the buttons too.
+    let (people, new) = (cx.debug_bounds("people-filter").unwrap(), cx.debug_bounds("button new").unwrap());
+    assert!(new.left() - people.right() > px(40.), "room between them: {people:?} {new:?}");
+    let gap = gpui::point((people.right() + new.left()) / 2., new.center().y);
+    drag(cx, gap, gap + gpui::point(px(0.), px(20.)));
+    assert_eq!(decorations::asked(), [decorations::Ask::Move]);
+}
+
+#[gpui::test]
+fn a_press_on_the_top_bar_let_go_without_a_move_leaves_the_window_where_it_is(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    let none = gpui::Modifiers::none();
+    let logo = cx.debug_bounds("logo").expect("the logo is drawn").center();
+    cx.simulate_click(logo, none);
+    // A drag that starts elsewhere afterwards, a card's, over the top bar.
+    let card = cx.debug_bounds("card 0/1").expect("the card is drawn").center();
+    drag(cx, card, logo);
+    assert_eq!(decorations::asked(), [], "a click is no move, nor what comes after it");
+    // The button let go where the window couldn't see it: the next move, with none down, ends the press.
+    cx.simulate_mouse_down(logo, MouseButton::Left, none);
+    cx.simulate_mouse_move(logo + gpui::point(px(3.), px(0.)), None, none);
+    cx.simulate_mouse_move(logo + gpui::point(px(6.), px(0.)), MouseButton::Left, none);
+    assert_eq!(decorations::asked(), [], "let go outside");
+}
+
+#[gpui::test]
+fn presses_on_the_top_bars_controls_never_move_an_undecorated_window(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (view, cx, _dir) = window(cx, &["a"]);
+    for selector in ["segment tab-1", "search", "tag-filter", "people-filter", "button commands"] {
+        let at = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} is drawn")).center();
+        drag(cx, at, at + gpui::point(px(2.), px(1.)));
+        assert_eq!(decorations::asked(), [], "{selector} takes its own press");
+        cx.simulate_keystrokes("escape escape");
+    }
+    click(cx, "segment tab-1");
+    view.read_with(cx, |view, _| assert_eq!(view.board.tab, crate::state::Tab::Notes, "the tab still switches"));
+}
+
+#[gpui::test]
+fn double_clicking_the_top_bar_maximizes_or_restores_an_undecorated_window(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    let logo = cx.debug_bounds("logo").expect("the logo is drawn").center();
+    double_click(cx, logo);
+    assert_eq!(decorations::asked(), [decorations::Ask::Zoom]);
+    // The second press is no drag's start.
+    let at = logo + gpui::point(px(10.), px(0.));
+    let (button, modifiers) = (MouseButton::Left, gpui::Modifiers::none());
+    cx.simulate_event(gpui::MouseDownEvent { position: logo, button, modifiers, click_count: 2, first_mouse: false });
+    cx.simulate_mouse_move(at, button, modifiers);
+    assert_eq!(decorations::asked(), [decorations::Ask::Zoom], "maximized again, not moved");
+}
+
+#[gpui::test]
+fn right_clicking_the_top_bar_opens_the_window_systems_menu(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    let logo = cx.debug_bounds("logo").expect("the logo is drawn").center();
+    cx.simulate_mouse_down(logo, MouseButton::Right, gpui::Modifiers::none());
+    assert_eq!(decorations::asked(), [decorations::Ask::Menu(logo)], "where it was clicked");
+}
+
+#[gpui::test]
+fn the_title_bars_buttons_minimize_maximize_and_close_the_window(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    assert!(cx.debug_bounds("button window-restore").is_none(), "not maximized");
+    click(cx, "button window-minimize");
+    assert_eq!(decorations::asked(), [decorations::Ask::Minimize]);
+    click(cx, "button window-maximize");
+    assert_eq!(decorations::asked(), [decorations::Ask::Zoom]);
+    assert_eq!(cx.windows().len(), 1);
+    click(cx, "button window-close");
+    assert_eq!(decorations::asked(), [], "the app closes it itself");
+    assert_eq!(cx.windows().len(), 0, "it closed, as with the window system's close");
+}
+
+#[gpui::test]
+fn a_maximized_window_has_a_restore_button_and_no_edges_or_line(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling::tiled(), true);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    assert!(cx.debug_bounds("button window-maximize").is_none(), "restore in its place");
+    click(cx, "button window-restore");
+    assert_eq!(decorations::asked(), [decorations::Ask::Zoom]);
+    for edge in ["resize top", "resize left", "resize bottom-right"] {
+        assert!(cx.debug_bounds(edge).is_none(), "{edge}: a maximized window doesn't resize");
+    }
+    assert!(cx.debug_bounds("window line").is_none(), "nor has a line around it");
+}
+
+#[gpui::test]
+fn what_the_window_system_cant_do_isnt_offered(cx: &mut gpui::TestAppContext) {
+    undecorated_without_controls();
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    assert!(cx.debug_bounds("button window-minimize").is_none(), "no minimize");
+    assert!(cx.debug_bounds("button window-maximize").is_none(), "no maximize");
+    assert!(cx.debug_bounds("button window-close").is_some(), "close, always");
+    let logo = cx.debug_bounds("logo").expect("the logo is drawn").center();
+    double_click(cx, logo);
+    cx.simulate_mouse_down(logo, MouseButton::Right, gpui::Modifiers::none());
+    assert_eq!(decorations::asked(), [], "neither a double-click nor a right click asks for it");
+}
+
+#[gpui::test]
+fn the_edges_and_corners_of_an_undecorated_window_resize_it(cx: &mut gpui::TestAppContext) {
+    use gpui::ResizeEdge;
+    undecorated(gpui::Tiling::default(), false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    cx.simulate_resize(gpui::size(px(1000.), px(700.)));
+    let window = cx.update(|window, _| window.viewport_size());
+    let edges = [
+        ("resize top", ResizeEdge::Top),
+        ("resize bottom", ResizeEdge::Bottom),
+        ("resize left", ResizeEdge::Left),
+        ("resize right", ResizeEdge::Right),
+        ("resize top-left", ResizeEdge::TopLeft),
+        ("resize top-right", ResizeEdge::TopRight),
+        ("resize bottom-left", ResizeEdge::BottomLeft),
+        ("resize bottom-right", ResizeEdge::BottomRight),
+    ];
+    for (selector, edge) in edges {
+        let at = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} is drawn")).center();
+        // Over the top bar too, the press resizes rather than moves.
+        drag(cx, at, at + gpui::point(px(4.), px(4.)));
+        assert_eq!(decorations::asked(), [decorations::Ask::Resize(edge)], "{selector}");
+    }
+    let corner = |cx: &mut gpui::VisualTestContext, selector| cx.debug_bounds(selector).expect("drawn");
+    assert_eq!(corner(cx, "resize top-left").origin, gpui::point(px(0.), px(0.)), "in the window's corner");
+    assert_eq!(corner(cx, "resize bottom-right").bottom_right(), gpui::point(window.width, window.height));
+    let top = corner(cx, "resize top");
+    assert_eq!((top.top(), top.left(), top.right()), (px(0.), px(12.), window.width - px(12.)), "between corners");
+}
+
+#[gpui::test]
+fn a_tiled_edge_of_an_undecorated_window_doesnt_resize_it(cx: &mut gpui::TestAppContext) {
+    undecorated(gpui::Tiling { left: true, ..gpui::Tiling::default() }, false);
+    let (_view, cx, _dir) = window(cx, &["a"]);
+    for edge in ["resize left", "resize top-left", "resize bottom-left"] {
+        assert!(cx.debug_bounds(edge).is_none(), "{edge} is against the screen's edge");
+    }
+    assert!(cx.debug_bounds("resize right").is_some(), "the others resize it");
 }

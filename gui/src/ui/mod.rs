@@ -3,6 +3,8 @@
 //! open something.
 //!
 //! - [`topbar`]: tabs, search, the projects filter, today's total and the window's buttons.
+//! - [`decorations`]: the title bar's moves and buttons and the window's resizing edges, where the window system
+//!   draws none.
 //! - [`board`]: the kanban columns and their cards.
 //! - [`list`]: the board as one list, a section per status.
 //! - [`entries`]: the notes and decisions lists.
@@ -28,6 +30,7 @@
 mod board;
 mod calendar;
 mod caret;
+mod decorations;
 mod dialogs;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod display;
@@ -209,6 +212,10 @@ pub fn run(board: Board) {
 }
 
 /// The root view: the board, and what the window needs to draw it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says something of its own: a scroll, an update, the details, a press"
+)]
 pub struct BrainView {
     /// Entries, the tab shown, and everything that changes them.
     pub board: Board,
@@ -237,6 +244,9 @@ pub struct BrainView {
     remembering: Option<gpui::Task<()>>,
     /// While the drawer's edge is dragged, how far left of the drawer the pointer grabbed it.
     resizing: Option<gpui::Pixels>,
+    /// Whether the top bar, as the title bar the app draws, is pressed: the pointer's first move then moves the window
+    /// (see [`decorations::title_bar`]).
+    moving: bool,
     /// Where the last right click was, in the window: where its menu is drawn while it's open.
     menu_at: Option<gpui::Point<gpui::Pixels>>,
     /// The text last put in the primary selection, so it's only replaced when the selection changes.
@@ -388,6 +398,7 @@ impl BrainView {
             seen_profile,
             remembering: None,
             resizing: None,
+            moving: false,
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             shared: None,
             _tick: tick,
@@ -760,6 +771,7 @@ impl Render for BrainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         widgets::next_frame(cx);
         cx.set_global(shown::Drawn(false));
+        let chrome = decorations::chrome(window);
         let follow = std::mem::take(&mut self.follow);
         // The details opening or closing changes the board's width after this frame is laid out, with the
         // scroll to the selection worked out on the old one: it runs again once the new width is known.
@@ -802,7 +814,7 @@ impl Render for BrainView {
                 let width = drawer::width(self.drawer_width, window.viewport_size().width);
                 drawer::framed(d, width, self.resizing.is_some(), cx)
             }));
-        let topbar = topbar::draw(board, &self.scroll, follow, cx);
+        let topbar = topbar::draw(board, &self.scroll, follow, chrome, self.moving, cx);
         let status = status_bar(board, self.updating, cx);
         // Over a dialog only its own text counts: a selection left under it would be copied from a field in it with
         // nothing selected.
@@ -815,7 +827,7 @@ impl Render for BrainView {
         if !cx.global::<shown::Drawn>().0 {
             self.board.clear_shown();
         }
-        div()
+        let root = div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
             .relative()
@@ -830,7 +842,8 @@ impl Render for BrainView {
             .child(body)
             .child(status)
             .children(dialog)
-            .children(menu::draw(&self.board, self.menu_at, cx))
+            .children(menu::draw(&self.board, self.menu_at, cx));
+        decorations::frame(root, chrome)
     }
 }
 

@@ -1,6 +1,8 @@
 //! The top of the window: tabs, the search box and the window's buttons; under them, the projects filter, with
-//! today's tracked total (time is always tracked).
+//! today's tracked total (time is always tracked). Where the window system draws no title bar, the first row is the
+//! window's ([`decorations`]).
 
+use super::decorations::{self, Chrome, control};
 use super::dropdown::{Dropdown, Row};
 use super::markdown;
 use super::pointer::TextBox;
@@ -42,14 +44,23 @@ static LOGO: std::sync::LazyLock<std::sync::Arc<Image>> = std::sync::LazyLock::n
 });
 
 /// Tabs, search, new entry and the window's buttons; the projects filter, with the shown project's
-/// card and today's total. The running tasks show only in Doing, which the columns have room for.
-pub fn draw(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<BrainView>) -> Div {
+/// card and today's total. The running tasks show only in Doing, which the columns have room for. `chrome` says
+/// whether the first row is the window's title bar, and `moving` whether it's pressed (see
+/// [`decorations::title_bar`]).
+pub fn draw(
+    board: &Board,
+    scroll: &Scrolls,
+    follow: bool,
+    chrome: Chrome,
+    moving: bool,
+    cx: &mut Context<BrainView>,
+) -> Div {
     div()
         .debug_selector(|| "top bar".into())
         .flex()
         .flex_col()
         .flex_none()
-        .child(toolbar(board, scroll, follow, cx))
+        .child(toolbar(board, scroll, follow, chrome, moving, cx))
         .child(scope_bar(board, scroll, follow, cx))
 }
 
@@ -195,8 +206,17 @@ fn card_line(label: Option<String>, id: String, text: &str, button: Stateful<Div
         .child(small(button))
 }
 
-/// The tabs with their counts, the search box, and New / Reload / Shortcuts.
-fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<BrainView>) -> Div {
+/// The tabs with their counts, the search box, and New / Reload / Shortcuts; as the window's title bar, which
+/// `chrome` says it is when the window system draws none, the window's buttons after them.
+fn toolbar(
+    board: &Board,
+    scroll: &Scrolls,
+    follow: bool,
+    chrome: Chrome,
+    moving: bool,
+    cx: &mut Context<BrainView>,
+) -> Div {
+    let title = chrome.tiling().is_some();
     let showing = board.showing();
     let count = |kind: EntryKind| showing.kinds[kind.position()];
     let active = showing.active;
@@ -222,13 +242,13 @@ fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brain
         .min_w(px(SEARCH_MIN))
         .max_w(px(SEARCH_MAX));
     let filtered = !board.search.is_empty();
-    let clear = filtered.then(|| small(action("clear-search", "Clear", Kind::Ghost, KeyCode::Esc, cx)));
+    let clear = filtered.then(|| control(small(action("clear-search", "Clear", Kind::Ghost, KeyCode::Esc, cx)), title));
     let new_label = match board.tab {
         Tab::Notes => "+ New note",
         Tab::Decisions => "+ New decision",
         Tab::Board | Tab::Report | Tab::Calendar => "+ New task",
     };
-    div()
+    let bar = div()
         .flex()
         .flex_wrap()
         .items_center()
@@ -238,16 +258,17 @@ fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brain
         .border_b_1()
         .border_color(rgb(BORDER))
         .bg(rgb(theme::SURFACE))
-        .child(img(LOGO.clone()).size(px(LOGO_SIZE)).flex_none().mr_2())
-        .child(segmented(tabs))
-        .child(layout_switch(board, cx))
+        .child(img(LOGO.clone()).size(px(LOGO_SIZE)).flex_none().mr_2().debug_selector(|| "logo".into()))
+        .child(control(segmented(tabs), title))
+        .child(control(layout_switch(board, cx), title))
         // Text and tag filter every tab, like the project filter under them.
-        .child(search)
-        .child(tag_filter(board, scroll, follow, cx))
-        .child(people_filter(board, scroll, follow, cx))
+        .child(control(search, title))
+        .child(control(tag_filter(board, scroll, follow, cx), title))
+        .child(control(people_filter(board, scroll, follow, cx), title))
         .children(clear)
-        // One group, pushed right: in a window too narrow for the bar it wraps whole, still on the right.
-        .child(
+        // One group, pushed right: in a window too narrow for the bar it wraps whole, still on the right, the
+        // window's buttons last.
+        .child(control(
             div()
                 .flex()
                 .items_center()
@@ -265,8 +286,11 @@ fn toolbar(board: &Board, scroll: &Scrolls, follow: bool, cx: &mut Context<Brain
                     ),
                 )
                 .child(action("reload", "Reload", Kind::Ghost, KeyCode::Char('R'), cx))
-                .child(action("commands", "Commands", Kind::Ghost, KeyCode::Char('?'), cx)),
-        )
+                .child(action("commands", "Commands", Kind::Ghost, KeyCode::Char('?'), cx))
+                .children(title.then(|| decorations::buttons(chrome))),
+            title,
+        ));
+    if title { decorations::title_bar(bar, chrome, moving, cx) } else { bar }
 }
 
 /// How many tasks wait for the user's answer, when any do; each click opens the next one.
