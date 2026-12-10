@@ -74,7 +74,7 @@ fn search_finds_an_entry_by_its_id_first_whatever_its_kind_and_status() {
     assert_eq!(ids(&format!("#{decision}")), [decision]);
     assert_eq!(ids(&done.to_string()), [done]);
     assert_eq!(ids(&format!("{task} one")), [task]);
-    assert!(ids("99").is_empty());
+    assert_eq!(ids("99"), Vec::<u32>::new());
     let kept = SearchFilter { statuses: vec![Status::Done], ..SearchFilter::default() };
     assert_eq!(brain.search_with("#4", &kept).len(), 1, "filters still apply");
     assert!(brain.search_with("#1", &kept).is_empty());
