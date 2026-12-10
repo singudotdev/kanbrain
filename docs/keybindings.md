@@ -32,7 +32,7 @@ tabs. While you type in a field, keys are just letters; `esc` or `enter` leave t
 | `j` | **reject** the selected decision, or the one the selected task waits on: the editor asks why, which a rejection always says |
 | `w` | go to the next task **waiting for your answer**, in every project shown |
 | `M` | **move** to another project: a list of every other brain, with a search box (see [Moving to another project](tasks-and-tags.md#moving-to-another-project)) |
-| `/` | **search** titles and tags, on every tab; `#tag` matches tags only (several `#tags`: entries with all of them), `@name` the people entries are assigned to |
+| `/` | **search** titles and tags, on every tab; `#tag` matches tags only (several `#tags`: entries with all of them), `@name` the people entries are assigned to; digits (`42` or `#42`) also match the entry with that id, whole, besides the text that has them (ids are per project, so with several projects shown each one's entry 42 shows) |
 | `#` | **filter by tags**, on every tab: a dropdown of the tags of what the tab shows, with a search box; each pick adds or takes out `#tag` in the search box, and it stays open for several (`esc` closes) |
 | `@` | **filter by people**, on every tab: a dropdown of the board's [users](tasks-and-tags.md#users) and the people the shown entries are [assigned to](tasks-and-tags.md#people), with a search box; each pick adds or takes out `@name` in the search box, and it stays open for several (`esc` closes); after the people, **Mine** keeps only your profile's name there, **New user…** makes a [user](tasks-and-tags.md#users), **Users…** manages them and **Profile…** opens the profile's dialog |
 | `esc` | close the details; with them closed, clear the search (words and tags) |

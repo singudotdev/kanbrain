@@ -44,9 +44,10 @@ pub fn install(central: &Path, release: Option<&str>) -> Result<()> {
     let exe = running_file(std::env::current_exe().context("finding this program's file")?);
     let Install::Installer { dir, app } = update::install_of(&exe)? else {
         let command = update::cargo_update_command(Program { name: "kanbrain" }, release);
+        let notes = release.map_or_default(|v| format!("; what changed in {v}: {}", update::release_notes_url(v)));
         bail!(
             "kanbrain was installed with cargo: update it, and then every project's agent instructions, with \
-             {command} && kanbrain init --all"
+             {command} && kanbrain init --all{notes}"
         );
     };
     if cfg!(windows) { install_after_exit(&exe, &dir, app) } else { install_now(&exe, &dir, app) }

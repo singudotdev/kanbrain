@@ -54,8 +54,8 @@ Reference for every `kb` command (`kanbrain` takes the same ones). For how an ag
                documentation and link it, saved in this brain's settings; no option prints the setting
   kb show ID   print an entry compactly: state, time, description, comments, related, history
   kb search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE|DATE]
-               find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), best match
-               first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
+               find entries by title, tags, description or comments (#tag: tags only, @name: people assigned), or by id (42
+               or #42), best match first; only tasks in STATUS, entries tagged TAG or assigned to NAME, or changed since
                AGE (30d, 2w, 12h) or DATE (2026-11-01)
   kb start|park|done|todo ID [--no-evidence]
                change a task's status (start runs its clock; any number of tasks can be in doing);
@@ -121,7 +121,9 @@ Reference for every `kb` command (`kanbrain` takes the same ones). For how an ag
                list; renaming rewrites every task, comment and activity that names it
   kb update    install the latest release over this one (and the other app, if it's beside it),
                then bring every project up to it (init --all); at a terminal, once, asks
-               whether to set up kanbrain at user level (see init --user)
+               whether to set up kanbrain at user level (see init --user). Says each app's version
+               (from, to), each project and repository (refreshed, up to date, failed and why), the
+               user-level setup, a summary line and the link to what changed in the new version
   kb completions bash|zsh|fish|powershell
                print a tab completion script for the shell (commands, ids, projects, tags, people)
   kb --version print the version
@@ -225,8 +227,26 @@ repository named after a folder its links can't hold (`My App`) unless another o
 kanbrain wrote (said: their links to it would change), and a repository's `.brain/project.md` left on its project's
 old name is fixed. Last, its agent instructions: the section in each agent file that already has it, and the Claude
 Code hooks where `CLAUDE.md` has it, and Codex's where the repository has a `.codex/` folder. A repository whose section you took out by hand gets everything but the
-section, and in one whose folder is gone nothing is written. It prints what it changed, one line per repository and
-file.
+section, and in one whose folder is gone nothing is written.
+
+It prints a report, the same from the installers and `kb update`: what changed in the data and the registry; then
+each repository, as `PROJECT/REPOSITORY  FOLDER: STATE` (the project alone when it has one repository) with the
+state `refreshed` (and, indented under it, each file or hook that changed), `up to date`, `left as it is` (no agent
+file has the section), `skipped` (its folder is gone, or a newer kanbrain wrote its brain) or `FAILED: WHY`; then
+whether the user-level setup (`kb init --user`) was refreshed, was already up to date or is not set up (and whether
+you declined it); and a last line, `Summary: N repositories checked: A refreshed, B up to date, C left alone, D
+failed`. A repository that fails doesn't keep the others from being brought up to date, and is listed with its
+reason (the command still exits 0, so an install isn't reported as failed for it): fix it, then run it again.
+
+```text
+Projects (2 projects, 3 repositories):
+  shop/api  /home/you/shop-api: refreshed
+      - updated CLAUDE.md: the "Project memory" section tells agents how to use the brain
+  shop/web  /home/you/shop-web: up to date
+  blog  /home/you/blog: up to date
+User-level setup: already up to date
+Summary: 3 repositories checked: 1 refreshed, 2 up to date, 0 left alone, 0 failed
+```
 
 The installer runs it after installing, and so does `kb update`, so upgrading updates every project. Run it
 yourself after installing another way, such as building from source.
@@ -438,7 +458,11 @@ migrate their data, under them. Already on the latest release, it says so and in
 or parked (park a stale one yourself), it runs the installer for the latest release, into the folder `kb` is in. It
 checks the download's checksum and replaces `kb`, and `kanbrain` too when it's installed beside it, then updates
 every project (`kb init --all`): its agent instructions, and its data, migrated to the new version's format when it
-changed, after a backup (see [Format versions and migrations](data-format.md#format-versions-and-migrations)). On
+changed, after a backup (see [Format versions and migrations](data-format.md#format-versions-and-migrations)). What it
+prints is the installer's: for each app, the version it was and is now (`kb: updated from version 0.9.20 to
+0.9.21`), then [`kb init --all`'s report](#kb-init---all) of every project and repository, and the link to what
+changed in the new version, its [release page](https://github.com/singudotdev/kanbrain/releases) (`…/releases/tag/vX.Y.Z`,
+whose notes are the version's section of the [changelog](../CHANGELOG.md)). On
 Windows, where a running program can't be replaced, it prints the PowerShell command to run once the app is closed.
 Installed with `cargo install`, it doesn't replace anything behind cargo's back: it prints
 `cargo install kanbrain && kb init --all`; `kanbrain update`, the app's, prints
@@ -481,7 +505,7 @@ to take off, `kb tag 1 -bu`): it takes it for a parameter and never asks a progr
 | `docs-links [on\|off]` | whether the agent section `init` writes asks for links to official documentation (`docs-links: on` in the brain's `settings` file): with `on` or `off`, changes it; without options, says what it is |
 | `show ID` | the entry as compact text: state, time tracked, description, comments with the latest changes to the title, tags, related entries and description among them, related entries, latest status changes, file path |
 | `list notes decisions` | every note and decision (add statuses such as `doing` to include tasks) |
-| `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only, `@name` people assigned (a name that starts so); archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
+| `search [WORDS…] [--status STATUS]… [--tag TAG] [--assigned NAME] [--since AGE\|DATE]` | entries whose title, tags, description or comments contain every word, one line each, at most 20, best match first (a word in a title weighs most, then in a tag, the description, a comment); `#tag` matches tags only, `@name` people assigned (a name that starts so); a word of digits, with or without the `#` (`42`, `#42`), also matches the entry with that id (whole, any kind and status, archived too) and ranks it first, then the entries whose text has the digits (ids are per project: `kb` searches one project); archived tasks are found too, their line saying `(done, archived)`; `--status` keeps tasks in that status (notes and decisions have none), `--tag` entries with that tag, `--assigned` entries assigned to that person (whatever the case), `--since` entries changed since an age (`30d`, `2w`, `12h`) or a local date (`2026-11-01`) |
 | `start\|park\|done\|todo ID [--no-evidence]` | changes a task's status, warning on stderr (and going on) when it is assigned to someone, and, for `done`, when nothing was commented since it was started (`--no-evidence` silences that); `start` runs its clock, whoever starts it and however many tasks are in doing already ([time tracking](time-tracking.md#how-it-works)) |
 | `comment ID [--as NAME] TEXT…\|-` | adds a timestamped comment; `--as NAME` (right after the id) says which person it speaks for, such as a user of your forge, as typed: `show` marks it `as NAME`, and `--json` has `as` |
 | `assign\|unassign ID NAME…` | assigns an entry to people, or takes them off it (see [People](tasks-and-tags.md#people)); names are compared whatever their case and kept as typed; `show`, `list`, `context` and `search` say them as `@name`, `--json` has `assigned` |

@@ -86,7 +86,9 @@ echo "$out"
 installed="$HOME/.local/bin/kb"
 case "$out" in *"checksum ok"*) ;; *) fail "the checksum wasn't checked" ;; esac
 [ "$("$installed" --version)" = "$("$built" --version)" ] || fail "the installed kb isn't this build"
-case "$out" in *"demo: updated CLAUDE.md"*) ;; *) fail "init --all didn't run" ;; esac
+case "$out" in *"updated CLAUDE.md"*) ;; *) fail "init --all didn't run" ;; esac
+case "$out" in *"Summary: 1 repository checked: 1 refreshed"*) ;; *) fail "init --all printed no summary" ;; esac
+case "$out" in *"User-level setup: "*) ;; *) fail "init --all said nothing of the user-level setup" ;; esac
 grep -q "## Project memory: kanbrain" "$claude" || fail "the project's section wasn't updated"
 
 # Both apps are fetched before either is put in place: the app's download failing leaves the installed kb as it

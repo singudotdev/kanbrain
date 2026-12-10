@@ -426,6 +426,8 @@ desktop_quoted() {
 # Puts one fetched app in place (see fetch_app).
 install_app() {
     bin=$1
+    # What was installed before, for the line saying what changed: nothing if it wasn't, or doesn't start.
+    was=$("$INSTALL_DIR/$bin" --version 2>/dev/null | sed -n '1s/^[^ ]* //p') || was=
     remove_old "$bin"
     # Replace atomically so a running copy isn't disturbed; a `.new` left by an install cut short goes first, or
     # the copy would land inside it.
@@ -438,6 +440,14 @@ install_app() {
     fi
     if version=$("$INSTALL_DIR/$bin" --version 2>&1); then
         say "installed $version to $INSTALL_DIR/$bin"
+        now=${version#* }
+        if [ -z "$was" ]; then
+            say "$bin: new install, version $now"
+        elif [ "$was" = "$now" ]; then
+            say "$bin: already at version $now, reinstalled"
+        else
+            say "$bin: updated from version $was to $now"
+        fi
     else
         # The app links the system's graphics libraries (glibc 2.35 or later, libxkbcommon-x11, libxcb).
         say "warning: installed $INSTALL_DIR/$bin, but it doesn't start here: $version"
@@ -533,6 +543,13 @@ if "$INSTALL_DIR/$first" --help 2>/dev/null | grep -q "init --all"; then
         printf '%s\n' "$out" | while IFS= read -r line; do [ -z "$line" ] || say "$line"; done
     else
         say "warning: couldn't update your projects' agent instructions ($out); run: $first init --all"
+    fi
+fi
+
+# Where to read what changed in the version just installed (GitHub's release page, whose notes are the changelog's).
+if [ "$HOST" = github ]; then
+    if now=$("$INSTALL_DIR/${BINS%% *}" --version 2>/dev/null); then
+        say "what changed in ${now#* }: https://github.com/$REPO/releases/tag/v${now#* }"
     fi
 fi
 

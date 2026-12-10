@@ -722,7 +722,8 @@ impl Task {
     }
 
     /// Search: every whitespace-separated term must match. `#term` matches a tag prefix and `@term` the name of a
-    /// person it's assigned to; anything else matches the title or a tag. Case-insensitive.
+    /// person it's assigned to; a term of digits only, with or without the `#` (`42`, `#42`), also matches the entry
+    /// whose id it is, whole (ids are per project); anything else matches the title or a tag. Case-insensitive.
     pub fn matches(&self, query: &str) -> bool {
         query.split_whitespace().all(|term| self.has_term(&term.to_lowercase(), false))
     }
@@ -738,6 +739,10 @@ impl Task {
     pub(crate) fn term_weight(&self, term: &str) -> u32 {
         if let Some(name) = term.strip_prefix('@') {
             return if self.assigned.iter().any(|a| a.to_lowercase().starts_with(name)) { IN_TAG } else { 0 };
+        }
+        let digits = term.strip_prefix('#').unwrap_or(term);
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && digits.parse() == Ok(self.id) {
+            return IN_ID;
         }
         match term.strip_prefix('#') {
             Some("") => IN_TAG,
@@ -813,7 +818,9 @@ impl Task {
     }
 }
 
-/// What a search term found in a title weighs, best first: results sort by the sum of their terms' weights.
+/// What a search term found as the entry's id (`42` or `#42`, whole) weighs, best first: it ranks above a title.
+const IN_ID: u32 = 5;
+/// What a search term found in a title weighs: results sort by the sum of their terms' weights.
 const IN_TITLE: u32 = 4;
 /// In a tag.
 const IN_TAG: u32 = 3;

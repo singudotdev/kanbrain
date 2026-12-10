@@ -114,6 +114,13 @@ for tag in $tags; do
     (cd "$home" && old update </dev/null >"$dir/update.out" 2>&1) ||
         fail "$tag: kb update failed: $(cat "$dir/update.out")"
     cmp -s "$bin/kb" "$head_kb" || fail "$tag: kb update didn't install this build: $(cat "$dir/update.out")"
+    # What the update said, as the installer and this build's `init --all` print it, whichever release ran it.
+    # (This build's version is the previous release's until the version is bumped: "already at", not "updated from".)
+    grep -qE "kb: (updated from version .* to|already at version )" "$dir/update.out" ||
+        fail "$tag: kb update didn't say which version it came from: $(cat "$dir/update.out")"
+    for said in "Summary: 1 repository checked" "what changed in "; do
+        grep -qF "$said" "$dir/update.out" || fail "$tag: kb update didn't say \"$said\": $(cat "$dir/update.out")"
+    done
 
     new() { person "$bin/kb" "$home" "$@"; }
     (cd "$home" && new list all | grep -q "Before the update") || fail "$tag: the central brain after the update"

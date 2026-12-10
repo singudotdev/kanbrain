@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.21] - 2026-12-10
+
+### Changed
+
+- `kb update`, the installers and `kb init --all` say much more. `init --all` prints each project and repository with
+  its folder and what became of it (`refreshed` and what changed, `up to date`, `left as it is`, `skipped`, or
+  `FAILED` and why: one failing repository no longer keeps the others from being brought up to date), the user-level
+  setup (refreshed, up to date, or not set up, declined or not), and a `Summary:` line. `install.sh` and `install.ps1`
+  say each app's version before and after (`kb: updated from version A to B`) and link the new version's release
+  notes; a `kb` installed with cargo is told that link too. The lines `init --all` printed for a repository
+  (`shop: updated CLAUDE.md: ...`) are now indented under its folder.
+
+### Fixed
+
+- Search finds an entry by its id: `42` or `#42` (digits only) matches the task, note or decision with that id, in any
+  status, besides the text that has the digits, and `kb search` ranks it first. In the app's search box, with several
+  projects shown, each project's entry with that id shows (ids are per project).
+
 ## [0.9.20] - 2026-12-10
 
 ### Changed
@@ -1233,7 +1251,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Licensed AGPL-3.0-only with additional terms in `NOTICE`: attribution, no presenting kanbrain as one's own work,
   modified versions marked as such, and no rights to the kanbrain name or logo.
 
-[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...HEAD
+[Unreleased]: https://github.com/singudotdev/kanbrain/compare/v0.9.21...HEAD
+[0.9.21]: https://github.com/singudotdev/kanbrain/compare/v0.9.20...v0.9.21
 [0.9.20]: https://github.com/singudotdev/kanbrain/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/singudotdev/kanbrain/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/singudotdev/kanbrain/compare/v0.9.17...v0.9.18

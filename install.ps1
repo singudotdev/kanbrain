@@ -6,7 +6,7 @@
 #   $env:KANBRAIN_APP         = "gui"         # cli (default): the command line `kb`; gui: the kanban app
 #                                           # `kanbrain`; both. Both use the same tasks.
 #                                           # With UNINSTALL/PURGE the default is both.
-#   $env:KANBRAIN_VERSION     = "v0.9.20"      # default: latest
+#   $env:KANBRAIN_VERSION     = "v0.9.21"      # default: latest
 #   $env:KANBRAIN_INSTALL_DIR = "D:\tools"    # default: %LOCALAPPDATA%\Programs\kanbrain
 #   $env:KANBRAIN_UNINSTALL   = "1"           # remove the app(s) (your tasks are kept)
 #   $env:KANBRAIN_PURGE       = "1"           # remove the app(s) AND your central brain's data: entries, tags.md,
@@ -324,6 +324,9 @@ function Install-Kanbrain {
         # ---- install ----
         foreach ($bin in $bins) {
             $exe = Join-Path $installDir "$bin.exe"
+            # What was installed before, for the line saying what changed.
+            $wasSaid = if (Test-Path -LiteralPath $exe) { Get-Output $exe @('--version') } else { $null }
+            $was = if ($wasSaid) { ($wasSaid -split ' ', 2)[1] } else { $null }
             Remove-Old $bin
             try {
                 Copy-Item -LiteralPath (Join-Path $tmp "$bin\$bin.exe") $exe -Force
@@ -333,7 +336,13 @@ function Install-Kanbrain {
 
             # Not into $version, which names the release installed.
             $said = Get-Output $exe @('--version')
-            if ($said) { Say "installed $said to $exe" } else { Say "warning: installed $exe, but it doesn't start here" }
+            if ($said) {
+                Say "installed $said to $exe"
+                $now = ($said -split ' ', 2)[1]
+                if (-not $was) { Say "${bin}: new install, version $now" }
+                elseif ($was -eq $now) { Say "${bin}: already at version $now, reinstalled" }
+                else { Say "${bin}: updated from version $was to $now" }
+            } else { Say "warning: installed $exe, but it doesn't start here" }
 
             # The desktop app goes in the Start Menu.
             if ($bin -eq 'kanbrain') {
@@ -378,6 +387,13 @@ function Install-Kanbrain {
         Say "warning: couldn't update your projects' agent instructions; run: $firstBin init --all"
     } finally {
         Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    }
+
+    # Where to read what changed in the version just installed (GitHub's release page, whose notes are the changelog's).
+    $newest = Get-Output (Join-Path $installDir "$(@($bins)[0]).exe") @('--version')
+    if ($newest -and $hostKind -eq 'github') {
+        $newVersion = ($newest -split ' ', 2)[1]
+        Say "what changed in ${newVersion}: https://github.com/$repo/releases/tag/v$newVersion"
     }
 
     # ---- PATH ----
