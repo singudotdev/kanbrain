@@ -242,6 +242,12 @@ fn a_destination_resolves_to_a_url_or_a_file_and_never_out() {
         assert!(matches!(resolved(unsupported), Err(Unresolved::Unsupported(_))), "{unsupported}");
     }
     assert_eq!(resolved("docs"), Err(Unresolved::Missing("docs".into())), "a folder isn't a file");
+    assert_eq!(
+        resolved("docs/a:b.pdf"),
+        Err(Unresolved::Missing("docs/a:b.pdf".into())),
+        "a colon in a path is no scheme"
+    );
+    assert_eq!(resolved("1x:y"), Err(Unresolved::Missing("1x:y".into())), "a scheme starts with a letter");
     // The central brain has no repository: only its assets resolve.
     assert!(resolve(&brain, None, &imported.dest).is_ok());
     assert!(matches!(resolve(&brain, None, "logo.PNG"), Err(Unresolved::Missing(_))));
