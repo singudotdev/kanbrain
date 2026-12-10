@@ -29,12 +29,15 @@ tasks, one `add` each; your own to-do list isn't on the board, so keep it for st
 tasks can run at once. A turn that changed the repository ends with that change on a task you started, commented, and
 `done` if finished.
 
-What the hooks do: a change to a file of the project, a `git` command that rewrites history, or a shell write (`sed -i`,
-`>`, `>>`, `tee`) is refused while no task started by this session (`add --start`, or `start ID`, which also takes
-one already in Doing that you continue) is in Doing; a line that starts one first (`kb start 7 && git commit`) is
-fine. `kb` commands are never refused. `kb done`, run by an agent, is refused until a comment since the task was
-started has `Done:`, `Checked:` and `Not checked:`; `--no-evidence` is the user's. Each prompt carries one line with
-your tasks in Doing.
+What the hooks do: a change to a file of the project, a `git` command that rewrites history, or a shell write
+(`sed -i`, `>`, `>>`, `tee`) is refused while no task started by this session (`add --start`, or `start ID`, which
+also takes one already in Doing that you continue) is in Doing: run one of those, then repeat it, or start the task
+in the same line (`kb start 7 && git commit`). A turn you end while a task you started has no comment is held once:
+`comment ID TEXT`. `kb done`, run by an agent, is refused until a comment since the task was started has `Done:`,
+`Checked:` and `Not checked:` (`--no-evidence` is the user's). Each prompt carries one line with your tasks in Doing.
+`kb` commands are never refused, except the ones only the user runs: `kb user delete|rename`, `kb profile NAME`,
+`kb init --user`, `kb deinit`, `kb project rename|move|remove` and `done --no-evidence`; ask the user to run one, at
+a terminal.
 
 Stopping before a task is finished: `comment`, then `park ID`. Never park, finish or move a task you didn't start (the
 user's, another session's, one assigned to a person). `comment ID --as NAME TEXT` relays what a named person said.
@@ -51,7 +54,8 @@ In a copy of the brain (a worktree, a synced folder) `kb` refuses to write: run 
         text: "\
 Splitting work between subagents: give each part that changes the repository its own task, and run the board
 yourself: `add --start` it before launching the subagent, then `comment` its result and `done` it. Subagents
-only do the work; lookups and research get no task. `kb` commands can run in parallel.
+only do the work; lookups and research get no task, and what they change counts under your task (the hooks see
+your session). `kb` commands can run in parallel.
 
 A subagent reports only when it has finished: its work delivered as the project's own rules say, and what it
 checked, with the result. Until then it hasn't finished, and neither has the task: don't `done` it on a promise. Comment the result as

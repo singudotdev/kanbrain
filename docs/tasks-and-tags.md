@@ -1,5 +1,8 @@
 # Tasks, tags & search
 
+How to work with entries in the kanban app: the board, statuses and history, tags, people, descriptions and comments,
+notes and decisions, projects and search.
+
 ## The board
 
 The **Board** tab (`1`) has one column per status:

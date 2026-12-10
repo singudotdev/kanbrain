@@ -5,7 +5,7 @@ Date: 2026-10-28. Status: accepted; superseded in part by [9](0009-one-box-per-r
 ## Context
 
 Moving the kanban app's window lagged on Windows and on KDE, where other apps' windows moved smoothly. GPUI (Zed's
-v1.23.2, which the app pins, and Zed's main since) refreshes the whole window on every move: the platform's move
+v1.23.2, which the app pinned then; it pins v1.29.2 now, and Zed's main since) refreshes the whole window on every move: the platform's move
 event calls [`Window::bounds_changed`](https://github.com/zed-industries/zed/blob/v1.23.2/crates/gpui/src/window.rs),
 which calls `Window::refresh`, and a refresh bypasses the views' cache. Windows (`WM_MOVE`) and X11 report each step
 of a move, so every one redrew the board; a Wayland client isn't told where its window is. Building the board's

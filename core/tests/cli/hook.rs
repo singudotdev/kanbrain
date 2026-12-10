@@ -412,7 +412,11 @@ fn an_agent_editing_with_no_task_in_doing_is_denied_every_time_with_the_command_
             reason.contains("no task of this session is in Doing") && reason.contains("`kb add --start TITLE`"),
             "{reason}"
         );
-        assert!(reason.contains("`kb start ID`") && reason.contains("`kb` commands are never refused"), "{reason}");
+        assert!(
+            reason.contains("`kb start ID`")
+                && reason.contains("`kb` commands are never refused, except the user's own"),
+            "{reason}"
+        );
         assert!(!reason.contains("  "), "{reason}");
         assert!(!reason.contains("parent"), "{reason}");
     }

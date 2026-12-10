@@ -109,7 +109,7 @@ fn the_section_keeps_the_cycle_and_the_limits() {
         "`Done:` what changed, `Checked:` what you ran and its result, `Not checked:` what's left",
         "`done ID`",
         "`park ID`",
-        "`ask ID TEXT`",
+        "`ask ID TEXT`, then `kb help agents waiting`; don't guess",
         "`propose ID --body - TITLE`",
         "Never park, finish or move a task you didn't start",
         "`assign` only when asked",
@@ -136,6 +136,8 @@ fn the_section_keeps_the_cycle_and_the_limits() {
         "`--project NAME`",
         "`--no-evidence` is the user's",
         "`kb start 7 && git commit`",
+        "A turn you end while a task you started has no comment is held once: `comment ID TEXT`",
+        "`kb` commands are never refused, except the ones only the user runs: `kb user delete|rename`, `kb profile NAME`, `kb init --user`, `kb deinit`, `kb project rename|move|remove` and `done --no-evidence`; ask the user to run one, at a terminal",
     ] {
         assert!(workflow.contains(moved), "the workflow topic says {moved}");
     }

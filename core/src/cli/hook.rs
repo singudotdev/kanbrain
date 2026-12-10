@@ -203,7 +203,7 @@ struct Who<'a> {
 /// the refusal.
 const NO_TASK: &str = "kanbrain: no task of this session is in Doing, so the board shows nothing of this work. Run \
     `kb add --start TITLE` (or `kb start ID` for an existing task, also one already in Doing that you continue), \
-    then repeat this; `kb` commands are never refused.";
+    then repeat this; `kb` commands are never refused, except the user's own.";
 
 /// Whether the project at `dir` has a task in doing for the session: one it started (see [`session`]), or, without a
 /// session to tell by, any. A brain that can't be read counts as having one, so it only loses the refusal, never the

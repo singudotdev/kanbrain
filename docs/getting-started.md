@@ -1,5 +1,7 @@
 # Getting started
 
+Install kanbrain, run it for the first time, and find where its data lives; for what to do next, see [Next steps](#next-steps).
+
 ## Install with the installer (recommended)
 
 kanbrain comes as two programs that share your tasks. Install either one, or both:
@@ -370,10 +372,8 @@ central brain.
 A project can span **several repositories**, e.g. a shop's `shop-api` and `shop-web`: run `kb init shop`
 in each. Each keeps its own tasks in its own `.brain/`, and they share the project's card, the application's shared context.
 
-To have every repository's agents follow its `.brain/` without running `kb init` first, `kb init --user` (opt-in, yours
-to run at a terminal; `kb init NAME` and `kb update` offer it once, at a terminal, and remember a no) adds a three-line block and the workflow hooks to your agents' user-level files
-(`~/.claude`, `~/.codex`), which do nothing where there is no brain; `kb deinit --user` takes out exactly that, and once it is set up `kb update` keeps it current (see
-[kanbrain for every repository](agents.md#kanbrain-for-every-repository)).
+To have every repository's agents follow its `.brain/` without running `kb init` first, run `kb init --user` (opt-in,
+yours to run): see [kanbrain for every repository](agents.md#kanbrain-for-every-repository).
 
 Commit `.brain/` to keep a repository's tasks, notes and decisions next to its code (and available to coding agents
 working in it), or add it to `.gitignore` to keep them local.

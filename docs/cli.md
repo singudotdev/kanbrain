@@ -1,5 +1,7 @@
 # Command line
 
+Reference for every `kb` command (`kanbrain` takes the same ones). For how an agent uses them, see [For coding agents](agents.md).
+
 ```
   kb list [doing|todo|parked|done|all] [notes] [decisions] [--tag TAG] [--assigned NAME] [--archived] [--json]
                print tasks as markdown, one section per status, then notes and decisions
@@ -73,8 +75,8 @@
                block until a person answers what task ID waits on (or decision ID is accepted or
                rejected), then print the answer; gives up after 8 minutes (0: never)
   kb await ID URL|--clear
-               record that a task waits on a pull request (or issue) at URL, which `context` and `show`
-               name until it's done; kb checks nothing: whoever reads it looks at the page
+               record that a task waits on something outside the board (a pull request, a build...) at URL, which
+               `context` and `show` name until it's done; kb checks nothing: whoever reads it looks at the page
   kb propose ID [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT|-] TITLE…
                propose a decision for a task: linked to it, which asks about it and is parked
   kb accept ID [TEXT…|-]
@@ -231,20 +233,12 @@ yourself after installing another way, such as building from source.
 
 ### `kb init --user`
 
-Opt-in kanbrain for every repository, run by you at a terminal (an agent's hook refuses it; `kb update` and
-`kb init --all` never set it up, but keep it current once it is: see below). In Claude Code's folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`) and in Codex's, if it
-has one (`~/.codex`, or `$CODEX_HOME`), it adds a marked block of three lines to the user-level `CLAUDE.md` (Codex:
-`AGENTS.md`) saying to run `kb context` where the repository has a `.brain/` and to ignore kanbrain elsewhere, and the
-workflow hooks to `settings.json` (Codex: `hooks.json`), which say nothing where there is no brain. Run again it
-changes nothing, and the rest of those files is kept. See [Agents](agents.md#kanbrain-for-every-repository).
-`kb deinit --user` takes out exactly that, and nothing else, and no longer offers it (below).
-
-`kb init NAME` and `kb update` offer it once, when stdin and stdout are a terminal and a person runs them: they say what
-is written (the block and the hooks), where, and that `kb deinit --user` undoes it, then ask `[y/N]`. `y` sets it up as
-`kb init --user` does; anything else is a no, remembered in the state folder (`user-level-declined` in `kanbrain-app`,
-not the brain), after which they never ask: `kb init --user` still works any time. They never ask or write without a
-terminal (pipes, CI, installers, hooks) or for an agent. Once it is set up, `kb init --all` (so `kb update` and the
-app's Update) refreshes the block and the hooks, and prints what it changed; set up never, it touches nothing there.
+Opt-in kanbrain for every repository: a short block in the user-level `CLAUDE.md` (and Codex's `AGENTS.md`) and the
+workflow hooks, which do nothing where there is no brain. For you to run, at a terminal: `kb` refuses it, and
+`kb deinit --user`, to an agent (run inside an agent's terminal, `KANBRAIN_AUTHOR=human kb init --user`). Run again it
+changes nothing. `kb deinit --user` takes out exactly what it wrote. What is written and where, when `kb init NAME` and
+`kb update` offer it (once, at a terminal, a no is remembered), and how `kb init --all` keeps it current are in
+[For coding agents](agents.md#kanbrain-for-every-repository).
 
 ## `kb deinit`
 
@@ -493,7 +487,7 @@ to take off, `kb tag 1 -bu`): it takes it for a parameter and never asks a progr
 | `assign\|unassign ID NAME…` | assigns an entry to people, or takes them off it (see [People](tasks-and-tags.md#people)); names are compared whatever their case and kept as typed; `show`, `list`, `context` and `search` say them as `@name`, `--json` has `assigned` |
 | `ask ID TEXT…\|-` | asks the user a question on a task and parks it until a person comments |
 | `wait ID [--timeout MINUTES]` | blocks until task `ID` no longer waits for an answer (or decision `ID` is accepted or rejected), reading the files every second; prints the answer, or that the task waits on nothing (never asked, or picked up since). Fails after 8 minutes without one (`--timeout`, or `KANBRAIN_WAIT_TIMEOUT`, in minutes; 0: never). No `--json` |
-| `await ID URL\|--clear` | records that a task waits on a pull request (or issue) at `URL` (`- waits on:` in its file), or with `--clear` that it no longer does; nothing is fetched. `context` and `show` name it (`waiting on [PR #12](URL)`) until the task is done, and `context` tells the agent to check it with whatever it has and `kb done` the task once merged; `--json` has `waits_on` |
+| `await ID URL\|--clear` | records that a task waits on something outside the board (a pull request, a build...) at `URL` (`- waits on:` in its file), or with `--clear` that it no longer does; nothing is fetched. `context` and `show` name it (`waiting on [PR #12](URL)`) until the task is done, and `context` tells the agent to check it with whatever it has and `kb done` the task once it's over; `--json` has `waits_on` |
 | `propose ID [--tag TAG]… [--assign NAME]… [--link ID]… [--body TEXT\|-] TITLE…` | creates a proposed decision linked to task `ID`, which asks about it and is parked; prints both |
 | `accept ID [TEXT…\|-]` | accepts a decision, with why if given, and answers a question that names it (`#ID`) |
 | `reject ID TEXT…\|-` | rejects a decision, with why (needed), and answers a question that names it (`#ID`) |
@@ -542,7 +536,7 @@ An entry links to `links` (ids) and to `repo_links` (entries of the project's ot
 `linked_from` and `repo_linked_from` link to it. A task has `blocked_by` and `repo_blocked_by` (the tasks it waits for,
 as `links` and `repo_links` name entries), `"blocked": true` while any of them isn't done, and `blocks` (the ids of
 the tasks it blocks; `show --json` adds `repo_blocks` for other repositories'). Fields without a value are left out:
-`status` for notes and decisions, the links and blockers, `blocked`, `archived` unless the done task is archived, `waits_on` unless a task waits on a pull request,
+`status` for notes and decisions, the links and blockers, `blocked`, `archived` unless the done task is archived, `waits_on` unless a task waits on something outside the board,
 `description`, `comments` and `activity` when empty, `tracked_minutes` for tasks never in doing, `running` unless the
 clock runs, and `edited` on comments never edited. Decisions have `decision` (`accepted`, `proposed` or `rejected`); notes have `reviewed` and `retired` (dates, `2026-11-20`) and `replaced_by` (an id) once they have them, and `stale_since` (the day it was last created or reviewed) when it was over 90 days ago; a parked task with a
 question has `asked` (`waiting for an answer` or `answered`); a comment has `"author": "agent"` when an agent wrote

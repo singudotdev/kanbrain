@@ -144,6 +144,8 @@ person init --user >/dev/null
 after=$(cat "$CLAUDE_CONFIG_DIR/CLAUDE.md" "$CLAUDE_CONFIG_DIR/settings.json")
 check "init --user again changes nothing" test "$before" = "$after"
 expect_denied "hook refuses kb init --user to an agent" "$(hook tool s1 "$(bash_payload 'kb init --user')")" "for the user to run"
+check "kb itself refuses deinit --user to an agent" test -n "$(as_agent deinit --user 2>&1 | grep 'for the user to run')"
+check "the refusal leaves what init --user wrote" grep -q 'kanbrain-user:start' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
 person deinit --user >/dev/null
 check "deinit --user leaves the user's own text" test "$(cat "$CLAUDE_CONFIG_DIR/CLAUDE.md")" = "# Mine"
 check "deinit --user removes Claude Code's hooks file" test ! -e "$CLAUDE_CONFIG_DIR/settings.json"

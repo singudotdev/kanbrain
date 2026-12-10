@@ -1,5 +1,7 @@
 # Development
 
+For contributors: the code's architecture, how to build, test and release it. Using kanbrain needs none of this.
+
 ## Building and testing
 
 The repository is a Cargo workspace with four crates:
@@ -180,7 +182,10 @@ core/src/            kanbrain-core: shared by both programs
 ├── cli/             the command line
 │   ├── mod.rs       Program (the binary's name), Command parsing, `--project`, `list`, `status`, `report`, `path`, usage
 │   ├── claude.rs    the Claude Code hooks `init` merges into .claude/settings.local.json, and Codex's into .codex/hooks.json (and `deinit` takes out)
-│   ├── hook.rs      `kb hook prompt|stop|edit|tool`: the hooks' checks that hold an agent to describing the project first, and to `kb` for the brain's files, and tell it of the user's comments
+│   ├── hook.rs      `kb hook prompt|stop|edit|tool`: the hooks' checks that hold an agent to a task of its session in Doing before it changes the repository, to evidence before `done`, to describing the project, and to `kb` for the brain's files, and tell it of the user's comments
+│   ├── session.rs   which agent session started which task (kept in the state folder), so the hooks ask for a task of the session that works
+│   ├── shell.rs     a small reader of the Bash lines the hooks see, in the order they run: what starts a task, what writes a file of the project, what only the user runs
+│   ├── user_level.rs `kb init --user` / `deinit --user`: the block and the workflow hooks in the agents' own folders, offered once, refreshed by `init --all`
 │   ├── entries/     agent commands by id: `add`, `show`, `search`, status changes, `comment`, `ask`, `wait`, `await`, `propose`, `accept`/`reject`, `describe`, `rename`, `tag`, `link`, `project`, `context`
 │   │   ├── mod.rs   their arguments (EntryArgs, EntryCommand, AddArgs, Text), parsing and running them
 │   │   ├── args.rs  ids, text words (`-` for stdin, `--`), titles and links

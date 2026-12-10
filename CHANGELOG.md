@@ -7,12 +7,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `kb init --user` and `kb deinit --user` refuse an agent themselves (they were refused only by the hooks), saying the
+  user runs them. `kb done --no-evidence` by an agent, and `kb done` without its evidence, now give the same recovery:
+  the `kb comment` to run, then `kb done`, and `kb ask` for what couldn't be checked.
+- `kb context` points to more of `kb help agents`: `dependencies` (a task blocked by others), `decisions`, `people` (a
+  task assigned to someone) and `tags`, beside `notes` and `waiting`, each only where what it shows calls for it. The
+  rules say the same everywhere: `kb` commands are never refused except the ones only the user runs, a stop is held
+  once for a task started with no comment, and what a subagent changes counts under the parent's task. The section
+  `kb init` writes sends an agent to `kb help agents waiting` after `ask`. `kb await` names no pull request in its
+  usage, only something outside the board.
+- Docs: `docs/agents.md` has a table of where an agent learns each step (the section, `context`, the help topics,
+  what a refusal says), drops the copies of text that is printed elsewhere, and corrects the section's size; the
+  user-level setup has one home (`docs/agents.md`), the data-format page lists the state file `user-level-declined`
+  and no longer calls a rewritten agent section a breaking change, and each page opens with a line saying what it is.
+
 - The upgrade check (`e2e/upgrade.sh`, `e2e/update.sh`) runs for every pull request into `main`, push to `main` and
   release branch, and the release workflow publishes nothing for a commit whose `upgrade from released versions` CI job
   didn't pass.
 
 ### Added
 
+- A test checks that every relative link and anchor in the README files, `CONTRIBUTING.md` and `docs/` resolves.
 - The user-level setup (`kb init --user`) is offered where you decide. `kb init NAME` and `kb update`, only with a
   terminal on stdin and stdout and run by a person (never an agent, pipe, CI, installer or hook), say what is written and
   where and ask `[y/N]` once; a no (or Enter) is remembered in the state folder, shared with the app, and never asked

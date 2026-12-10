@@ -571,6 +571,7 @@ fn run_profile(name: Option<&str>, console: &mut dyn user::Console) -> Result<()
 /// Runs `kb init --user` (`init`) or `kb deinit --user`: kanbrain at the user's level, in the agents' own folders.
 fn run_user_level(init: bool, project: Option<&str>) -> Result<()> {
     platform::ensure_not_root()?;
+    refuse_agent(init, author(|name| std::env::var_os(name))?)?;
     if project.is_some() {
         bail!("--user is not for one project: leave out --project");
     }
@@ -582,6 +583,19 @@ fn run_user_level(init: bool, project: Option<&str>) -> Result<()> {
     };
     for line in lines {
         println!("{line}");
+    }
+    Ok(())
+}
+
+/// Refuses `kb init --user` (`init`) or `kb deinit --user` to an agent: they change how every agent on this account is
+/// set up, which the user decides. The user running them inside an agent's terminal sets `KANBRAIN_AUTHOR=human`.
+fn refuse_agent(init: bool, who: Author) -> Result<()> {
+    if who == Author::Agent {
+        let command = if init { "init" } else { "deinit" };
+        bail!(
+            "`kb {command} --user` is for the user to run, never an agent: ask the user to run it themselves (from a \
+             terminal an agent's variables mark, with `KANBRAIN_AUTHOR=human kb {command} --user`)"
+        );
     }
     Ok(())
 }

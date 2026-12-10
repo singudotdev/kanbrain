@@ -159,7 +159,7 @@ Raised to 30s, monitoring.
 | `- tags:` | comma or space separated, may be empty |
 | `- assigned:` | the people the entry is assigned to, comma or space separated, as typed (`ana, bo`: a user name of your forge, say), written after `tags` and only when there is someone. Names are compared whatever their case and never repeat in a line; a leading `@` isn't part of one. Added in 0.9.0 without a new format version: older versions keep the line as an unknown key and write it back. See [People](tasks-and-tags.md#people) |
 | `- blocked by:` | ids of the tasks this one waits for, e.g. `3, web#4` (`web#4` is task 4 of the project's `web` repository); only written when there are any, and only on the blocked task: what a task blocks is worked out from the others. The task is blocked while any of them isn't done. Older versions keep the line as an unknown key and write it back |
-| `- waits on:` | tasks only: the URL of the pull request (or issue) the task waits on, set by `kb await`; only written while it waits. Shown as `waiting on [PR #12](URL)` until the task is done; nothing checks it |
+| `- waits on:` | tasks only: the URL of the page (a pull request, a build...) the task waits on, set by `kb await`; only written while it waits. Shown as `waiting on [PR #12](URL)` until the task is done; nothing checks it |
 | `- links:` | ids of related entries, e.g. `3, 12`; only written when there are links. Ids are shared by tasks, notes and decisions. `shop-api#3` is entry 3 of the project's `shop-api` repository |
 | `- created:` | creation time |
 | `## Description` | free text about the task, kept as is. Edit it with `m` in the kanban app |
@@ -272,7 +272,7 @@ before a release can be published. So:
   state-folder file is read if it can be and ignored if not (an app of an older version leaves a newer one's
   alone).
 - **Anything else is a breaking change** (a field whose absence means something else, a file moved or renamed, a
-  meaning changed, a hook or agent section rewritten): it comes with a migration, a new data format, done by
+  meaning changed): it comes with a migration, a new data format, done by
   `kb init --all`, with the backup above first, and a test: a brain in the old format migrated to what the new one
   expects. The format fixtures (`e2e/fixtures/brains/`) keep every format that was released: one that stops being
   read fails `core/tests/cli/fixtures.rs`. Never edit or delete a fixture to make a change pass; add the migration.
@@ -326,6 +326,7 @@ written through a temporary file renamed over the last:
 | `drawer-width` | the details' width, in pixels, as a number; one that isn't finite and positive is ignored |
 | `collapsed-columns` | the minimized columns, one status name (`todo`, `doing`, `parked`, `done`) a line |
 | `sessions/SESSION` | what the agent hooks know of one coding-agent session (`session_id` of the hooks' input, in a safe file name): a line `BRAIN-FOLDER TAB ID` for each `kb start ID`, `BRAIN-FOLDER TAB new TAB SECONDS` for each `kb add --start` the session ran (SECONDS since 1970; the task it made is the agent-started one in Doing from that second on), so the hooks ask for a task *this session* started. Written by `kb hook tool` as it sees those commands, never by the app and never in a brain; files nobody wrote in 30 days are deleted. `sessions/SESSION.p-PROMPT` is an empty marker that says the hook already answered that prompt (two hooks, the project's and the user's, run for one), kept for the latest prompt of the session. See [Tasks belong to a session](agents.md#tasks-belong-to-a-session) |
+| `user-level-declined` | a line of text, only that the file exists counts: it is there once you answered no to the offer to set kanbrain up for all your agents ([user level](agents.md#kanbrain-for-every-repository)), or ran `kb deinit --user`, so it isn't asked again; `kb init --user` still sets it up any time |
 
 ```
 ana

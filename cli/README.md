@@ -28,10 +28,9 @@ kb init
 
 This creates `.brain/`, the project's data folder (commit it to share the memory, or ignore it to keep it local),
 registers the project, and writes a short section into `CLAUDE.md` / `AGENTS.md` telling the agents how to use `kb`.
-For Claude Code it also adds hooks that hand the agent `kb context` at the start of each session, remind it to
-describe an undescribed project and to comment on the task it started, tell it of your comments on a task it's
-working on with its next step, and send it to `kb` when it tries to write the brain's files itself. `kb deinit`
-undoes it and keeps the data.
+For Claude Code it also adds hooks that hand the agent `kb context` at the start of each session, hold it to the
+workflow (a task in Doing before it changes files, a comment on the tasks it started, evidence before `done`) and send
+it to `kb` when it tries to write the brain's files itself. `kb deinit` undoes it and keeps the data.
 
 ## How an agent uses it
 
@@ -41,6 +40,7 @@ kb search login                    # find the task (or `kb add "Fix login 500"`)
 kb start 4                         # clock starts (an agent can run several at once)
 kb comment 4 "token refresh race; fix next"
 echo "Context…/Decision…/Consequences…" | kb add --decision --link 4 --body - "Retry refresh once"
+kb comment 4 "Done: retry once. Checked: cargo test, 48 passed. Not checked: the app"   # the evidence
 kb done 4
 ```
 
