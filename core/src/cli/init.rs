@@ -297,64 +297,157 @@ fn seed_users(central: &Path, repos: &[projects::Repo]) -> Result<Vec<String>> {
     Ok(done)
 }
 
+/// What [`init_all`] did for one registered repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoStatus {
+    /// Its agent instructions or other files changed: what changed, one line each, as [`init_all`] says them.
+    Refreshed(Vec<String>),
+    /// Already at this version: nothing changed.
+    Current,
+    /// None of its agent files has the section (taken out by hand): left as it is.
+    NoSection,
+    /// Its folder is gone: nothing written.
+    Missing,
+    /// Its brain was written by a newer kanbrain: left alone until this one is updated.
+    TooNew,
+    /// Couldn't be brought up to date: why. Whatever was refreshed before it failed is in the lines.
+    Failed(String, Vec<String>),
+}
+
+/// One registered repository and what [`init_all`] did for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoReport {
+    /// Its project.
+    pub project: String,
+    /// How lines name it: the project, with the repository's name when the project has several.
+    pub label: String,
+    /// The repository's folder, the one holding its `.brain/`.
+    pub path: std::path::PathBuf,
+    /// What was done.
+    pub status: RepoStatus,
+}
+
+/// Everything [`init_all`] did, for [`InitAll::render`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InitAll {
+    /// What isn't one repository's agent files: data migrated, projects and repositories renamed, lists of users made.
+    pub general: Vec<String>,
+    /// Each registered repository, in the registry's order.
+    pub repos: Vec<RepoReport>,
+}
+
+impl InitAll {
+    /// The report as printed by `kb init --all`, the installers and `kb update`: what changed in the data and the
+    /// registry, and each repository (project, folder, refreshed or up to date, and what changed, one indented line
+    /// each). Failures are listed in their repository, and counted in [`InitAll::summary`], the last line printed.
+    pub fn render(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if !self.general.is_empty() {
+            out.push("Data and registry:".to_string());
+            out.extend(self.general.iter().map(|line| format!("  {line}")));
+        }
+        let projects: std::collections::BTreeSet<&str> = self.repos.iter().map(|r| r.project.as_str()).collect();
+        if !self.repos.is_empty() {
+            out.push(format!(
+                "Projects ({}, {}):",
+                counted(projects.len(), "project", "projects"),
+                counted(self.repos.len(), "repository", "repositories")
+            ));
+        }
+        for repo in &self.repos {
+            let (state, lines): (String, &[String]) = match &repo.status {
+                RepoStatus::Refreshed(lines) => ("refreshed".into(), lines),
+                RepoStatus::Current => ("up to date".into(), &[]),
+                RepoStatus::NoSection => ("left as it is: no agent file has the kanbrain section".into(), &[]),
+                RepoStatus::Missing => ("skipped: its folder is gone".into(), &[]),
+                RepoStatus::TooNew => ("skipped: written by a newer kanbrain, update kb to read it".into(), &[]),
+                RepoStatus::Failed(why, lines) => (format!("FAILED: {why}"), lines),
+            };
+            out.push(format!("  {}  {}: {state}", repo.label, repo.path.display()));
+            out.extend(lines.iter().map(|line| format!("      - {line}")));
+        }
+        out
+    }
+
+    /// The last line: how many repositories were refreshed, were already up to date, were left alone, and failed.
+    pub fn summary(&self) -> String {
+        let count = |wanted: fn(&RepoStatus) -> bool| self.repos.iter().filter(|r| wanted(&r.status)).count();
+        let refreshed = count(|s| matches!(s, RepoStatus::Refreshed(_)));
+        let current = count(|s| matches!(s, RepoStatus::Current));
+        let failed = count(|s| matches!(s, RepoStatus::Failed(..)));
+        let left = self.repos.len() - refreshed - current - failed;
+        let mut line = format!(
+            "Summary: {} checked: {refreshed} refreshed, {current} up to date, {left} left alone, {failed} failed",
+            counted(self.repos.len(), "repository", "repositories")
+        );
+        if failed > 0 {
+            line.push_str("; fix the ones that failed, then run `kb init --all` again");
+        }
+        line
+    }
+}
+
 /// Brings every registered repository up to this version: its data format, migrated with the central brain's
 /// (see [`crate::migrate`]), and its agent instructions, the section in each of its agent files that has one
 /// and Claude Code's hooks where `CLAUDE.md` has it. A repository whose files have no section (taken out by
 /// hand) keeps them as they are, and one whose folder is gone, or whose brain a newer kanbrain wrote, is left
-/// alone. Returns what changed, one line each, naming the repository.
+/// alone. Returns what changed, one line each, naming the repository; [`init_all_report`] says more.
+#[cfg(test)]
 pub fn init_all(central: &Path) -> Result<Vec<String>> {
+    Ok(run_init_all(central)?.0)
+}
+
+/// [`init_all`], with what it did for each repository.
+pub fn init_all_report(central: &Path) -> Result<InitAll> {
+    Ok(run_init_all(central)?.1)
+}
+
+/// [`init_all`]'s lines, and the report [`init_all_report`] gives.
+fn run_init_all(central: &Path) -> Result<(Vec<String>, InitAll)> {
     // Migrated first: a brain a newer kanbrain wrote stops it before anything is written.
-    let mut done = migrate_all(central, &projects::load(central)?)?;
+    let mut notes = std::collections::HashMap::new();
+    let mut done = migrate_all(central, &projects::load(central)?, &mut notes)?;
     done.extend(rename_unreachable_projects(central)?);
     let repos = projects::load(central)?;
     done.extend(seed_users(central, &repos)?);
+    let mut report = InitAll { general: done.clone(), repos: Vec::new() };
     let mut current = 0;
-    // One a newer kanbrain wrote, said by `migrate_all`, gets nothing written: not even its card or agent files.
-    for repo in repos.iter().filter(|r| r.dir.is_dir() && !crate::migrate::too_new(&r.dir)) {
-        // Named after a folder whose name links can't hold (`My App`), by a version before 0.4.0: renamed.
-        let name = repo.name();
-        if projects::check_repo_name(&name).is_err() {
-            // Its siblings' links to it change with it, and one a newer kanbrain wrote can't be.
-            let left =
-                repos.iter().find(|r| r.project == repo.project && r.dir.is_dir() && crate::migrate::too_new(&r.dir));
-            if let Some(left) = left {
-                done.push(format!(
-                    "{}: keeps the name `{name}`, which links can't hold, until `kb update`: `{}`'s links to it can't \
-                     be rewritten",
-                    repo.label(&repos),
-                    left.name()
-                ));
-            } else {
-                let fixed = projects::repo_name(central, &repo.project, &repo.dir, None)?;
-                done.extend(
-                    super::manage::rename_repo_steps(central, &repo.dir, &fixed)?.into_iter().map(|step| step.line),
-                );
-            }
-        }
-        // A card left on a project's old name, renamed while this folder was away.
-        if let Some(card) = projects::read_repo_card(&repo.dir).filter(|card| card.project != repo.project) {
-            let old = card.project.clone();
-            projects::write_repo_card(&repo.dir, &projects::RepoCard { project: repo.project.clone(), ..card })?;
-            done.push(format!("{}: its card named project `{old}`, now `{}`: fixed", repo.label(&repos), repo.project));
-        }
-        let Some(root) = repo.dir.parent() else { continue };
-        let targets: Vec<&str> = AGENT_FILES
-            .into_iter()
-            .filter(|name| fs::read_to_string(root.join(name)).is_ok_and(|text| section(&text).is_some()))
-            .collect();
-        if targets.is_empty() {
+    for repo in &repos {
+        let label = repo.label(&repos);
+        let path = repo.dir.parent().map_or_else(|| repo.dir.clone(), Path::to_path_buf);
+        let mut status = |status| {
+            report.repos.push(RepoReport {
+                project: repo.project.clone(),
+                label: label.clone(),
+                path: path.clone(),
+                status,
+            });
+        };
+        if !repo.dir.is_dir() {
+            status(RepoStatus::Missing);
             continue;
         }
-        let changes: Vec<String> = write_agent_files(root, &targets)?
-            .into_iter()
-            .filter(|(changed, _)| *changed)
-            .map(|(_, line)| line)
-            .collect();
-        if changes.is_empty() {
-            current += 1;
+        // One a newer kanbrain wrote, said by `migrate_all`, gets nothing written: not even its card or agent files.
+        if crate::migrate::too_new(&repo.dir) {
+            status(RepoStatus::TooNew);
+            continue;
         }
-        let label = repo.label(&repos);
-        done.extend(changes.into_iter().map(|line| format!("{label}: {line}")));
+        let mut mine = Vec::new();
+        let outcome = refresh_repo(central, &repos, repo, &mut mine, &mut current);
+        let prefixed = |(own, line): &(bool, String)| if *own { format!("{label}: {line}") } else { line.clone() };
+        done.extend(mine.iter().map(prefixed));
+        let lines: Vec<String> = mine.into_iter().map(|(_, line)| line).collect();
+        let migration = notes.remove(&repo.dir);
+        if let Err(e) = &outcome {
+            done.push(format!("{label}: not brought up to date: {e:#}; fix it, then run `kb init --all` again"));
+        }
+        match (outcome, migration) {
+            (Err(e), _) => status(RepoStatus::Failed(format!("{e:#}"), lines)),
+            (Ok(()), Some(why)) => status(RepoStatus::Failed(why, lines)),
+            (Ok(()), None) if !lines.is_empty() => status(RepoStatus::Refreshed(lines)),
+            (Ok(()), None) if repo_has_section(&path) => status(RepoStatus::Current),
+            (Ok(()), None) => status(RepoStatus::NoSection),
+        }
     }
     // "More" only after the ones listed: alone, it reads as if some were left out.
     match (current, done.is_empty()) {
@@ -365,14 +458,80 @@ pub fn init_all(central: &Path) -> Result<Vec<String>> {
         )),
         (_, false) => done.push(format!("{current} more already had this version's instructions")),
     }
-    Ok(done)
+    Ok((done, report))
+}
+
+/// Whether any agent file in `root` has kanbrain's section.
+fn repo_has_section(root: &Path) -> bool {
+    AGENT_FILES.into_iter().any(|name| fs::read_to_string(root.join(name)).is_ok_and(|text| section(&text).is_some()))
+}
+
+/// One repository's share of [`init_all`]: its name and card fixed where an older version left them wrong, then
+/// its agent files. What changed is pushed to `lines`, each with whether `init_all` names the repository in it, and
+/// `current` counts the ones that already had this version's instructions.
+fn refresh_repo(
+    central: &Path,
+    repos: &[projects::Repo],
+    repo: &projects::Repo,
+    lines: &mut Vec<(bool, String)>,
+    current: &mut usize,
+) -> Result<()> {
+    // Named after a folder whose name links can't hold (`My App`), by a version before 0.4.0: renamed.
+    let name = repo.name();
+    if projects::check_repo_name(&name).is_err() {
+        // Its siblings' links to it change with it, and one a newer kanbrain wrote can't be.
+        let left =
+            repos.iter().find(|r| r.project == repo.project && r.dir.is_dir() && crate::migrate::too_new(&r.dir));
+        if let Some(left) = left {
+            lines.push((
+                true,
+                format!(
+                    "keeps the name `{name}`, which links can't hold, until `kb update`: `{}`'s links to it can't \
+                     be rewritten",
+                    left.name()
+                ),
+            ));
+        } else {
+            let fixed = projects::repo_name(central, &repo.project, &repo.dir, None)?;
+            lines.extend(
+                super::manage::rename_repo_steps(central, &repo.dir, &fixed)?
+                    .into_iter()
+                    .map(|step| (false, step.line)),
+            );
+        }
+    }
+    // A card left on a project's old name, renamed while this folder was away.
+    if let Some(card) = projects::read_repo_card(&repo.dir).filter(|card| card.project != repo.project) {
+        let old = card.project.clone();
+        projects::write_repo_card(&repo.dir, &projects::RepoCard { project: repo.project.clone(), ..card })?;
+        lines.push((true, format!("its card named project `{old}`, now `{}`: fixed", repo.project)));
+    }
+    let Some(root) = repo.dir.parent() else { return Ok(()) };
+    let targets: Vec<&str> = AGENT_FILES
+        .into_iter()
+        .filter(|name| fs::read_to_string(root.join(name)).is_ok_and(|text| section(&text).is_some()))
+        .collect();
+    if targets.is_empty() {
+        return Ok(());
+    }
+    let changes: Vec<String> =
+        write_agent_files(root, &targets)?.into_iter().filter(|(changed, _)| *changed).map(|(_, line)| line).collect();
+    if changes.is_empty() {
+        *current += 1;
+    }
+    lines.extend(changes.into_iter().map(|line| (true, line)));
+    Ok(())
 }
 
 /// Brings the central brain and every registered repository's to this version's data format (see
 /// [`crate::migrate`]), as `kb update` runs it. A repository a newer kanbrain wrote is said and left alone; one
 /// that fails (a damaged `format` file, a step that can't write) is said too, rather than keep every other
 /// repository from being brought up to date.
-fn migrate_all(central: &Path, repos: &[projects::Repo]) -> Result<Vec<String>> {
+fn migrate_all(
+    central: &Path,
+    repos: &[projects::Repo],
+    failed: &mut std::collections::HashMap<std::path::PathBuf, String>,
+) -> Result<Vec<String>> {
     let mut done = crate::migrate::migrate(&Store::at(central)?)?;
     for repo in repos.iter().filter(|r| r.dir.is_dir()) {
         match Store::at(&repo.dir).and_then(|store| crate::migrate::migrate(&store)) {
@@ -380,10 +539,13 @@ fn migrate_all(central: &Path, repos: &[projects::Repo]) -> Result<Vec<String>> 
             Err(e) if e.is::<crate::migrate::TooNew>() => {
                 done.push(format!("{}: left alone: {e}", repo.label(repos)));
             }
-            Err(e) => done.push(format!(
-                "{}: not brought up to date: {e:#}; fix it, then run `kb init --all` again",
-                repo.label(repos)
-            )),
+            Err(e) => {
+                failed.insert(repo.dir.clone(), format!("{e:#}"));
+                done.push(format!(
+                    "{}: not brought up to date: {e:#}; fix it, then run `kb init --all` again",
+                    repo.label(repos)
+                ));
+            }
         }
     }
     Ok(done)
