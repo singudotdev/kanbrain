@@ -238,6 +238,10 @@ fn a_link_to_a_path_is_a_file_and_the_rest_are_urls() {
     assert_eq!(target("[spec](./spec.pdf)"), file("./spec.pdf"));
     assert_eq!(target("[x](https://x.dev)"), url("https://x.dev"));
     assert_eq!(target("[x](mailto:a@b.dev)"), url("mailto:a@b.dev"));
+    // A colon later in a path doesn't make a scheme: one starts with a letter and holds only letters, digits, `+`, `.`, `-`.
+    assert_eq!(target("[x](docs/a:b.txt)"), file("docs/a:b.txt"));
+    assert_eq!(target("[x](1x:b.txt)"), file("1x:b.txt"));
+    assert_eq!(target("[x](a+b.c-d:rest)"), url("a+b.c-d:rest"));
     assert_eq!(target("[x](#top)"), url("#top"));
     assert_eq!(target("[x](/etc/passwd)"), url("/etc/passwd"), "an absolute path is the system's to refuse");
     assert_eq!(target("[x](file:///etc/passwd)"), url("file:///etc/passwd"));
