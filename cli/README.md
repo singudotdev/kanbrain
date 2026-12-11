@@ -57,7 +57,7 @@ context: write commands reply with one line, like `#4 Fix login 500 (doing) #aut
 | `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb propose ID [--body TEXT\|-] TITLE` | propose a decision for a task, for the user to accept or reject |
-| `kb search WORDS…` | find entries by words |
+| `kb search WORDS…` | find entries by words, tags, people or id |
 | `kb list [doing\|todo\|parked\|done\|all]` | print tasks as markdown |
 | `kb report [hour\|day\|week\|month]` | tracked time as markdown |
 

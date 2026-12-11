@@ -204,6 +204,10 @@ names entries only as `api#3`. Markdown comes first, so in code (`` `#12` ``), i
 what that is; after `PR`, `issue`, `MR` or pull/merge request it's a pull request's or an issue's number and stays
 text, and so does one naming an entry that isn't there.
 
+`![alt](path)` draws an image, from the brain's `assets/` or the repository (as [`kb attach`](data-format.md#references-images-documents-and-urls)
+writes it) or from an `https` URL; the editor takes a pasted screenshot and dropped files. Keys, limits and what shows when
+an image can't: [Images and files in texts](keybindings.md#images-and-files-in-texts).
+
 A URL written bare, `https://docs.python.org/3/library/sqlite3.html`, is a link too, which opens in the browser, as
 GitHub draws it ([GFM: autolinks (extension)](https://github.github.com/gfm/#autolinks-extension-)): from `http://` or
 `https://` and a domain with a period up to a space, less the punctuation that ends a sentence around it.
@@ -425,8 +429,10 @@ Click the search box (or press `/`) and type: the tab filters as you type.
 | `login` | titles or tags containing "login" |
 | `#pro` | entries with a tag **starting with** "pro" (tags only) |
 | `login #prod` | **all** terms must match: "login" in the title or tags, **and** a `prod…` tag |
+| `@ana` | entries assigned to a person whose name starts with "ana" (see [People](#people)) |
+| `42` or `#42` | the entry with id 42, whole, besides entries whose text has the digits (ids are per project: with several projects shown, each one's entry 42 shows) |
 
 Matching ignores upper/lower case. Column headers show `3 of 12` while a search hides cards.
 `enter` or `esc` stop typing and keep the filter, so the keys work on the filtered tab.
 
-From a terminal, `kb search WORDS…` also looks inside descriptions and comments.
+From a terminal, [`kb search WORDS…`](cli.md#commands-for-agents-and-scripts) also looks inside descriptions and comments.

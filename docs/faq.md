@@ -123,9 +123,11 @@ See [Uninstalling](getting-started.md#uninstalling).
 
 ### Does kanbrain connect to the internet?
 
-Only the kanban app, to see whether a newer release is out: when it opens and once a day, it asks GitHub where the
+Only the kanban app does, apart from `kb update`. To see whether a newer release is out, when it opens and once a day, it asks GitHub where the
 latest release is, sending nothing else. Set `KANBRAIN_NO_UPDATE_CHECK` (to any value) to turn it off. `kb update` and the
-app's **Update** download the installer and the release from GitHub. Nothing else does.
+app's **Update** download the installer and the release from GitHub. And it fetches the `https` images a description or comment links
+by URL, to preview them (public hosts only, never `http`; `V` turns it off: see
+[Images and files in texts](keybindings.md#images-and-files-in-texts)). Nothing else does.
 
 ### How do I back up my data?
 
