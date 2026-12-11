@@ -142,12 +142,12 @@ task in doing, the notes and decisions in force linked to it. Write commands rep
 | `kb comment ID TEXT` | add a timestamped comment (`-` reads from stdin) |
 | `kb ask ID TEXT` | ask the user a question on a task, which waits for the answer in Parked |
 | `kb propose ID [--body TEXT\|-] TITLE` | propose a decision for a task, for the user to accept or reject |
-| `kb search WORDS…` | find entries by words |
+| `kb search WORDS…` | find entries by words, tags, people or id |
 | `kb list [doing\|todo\|parked\|done\|all]` | print tasks as markdown |
 | `kb report [hour\|day\|week\|month]` | tracked time as markdown |
 | `kanbrain` | open the kanban board (`?` opens the command palette, with every key; `u` undoes) |
 
-Every command and option (`show`, `assign`, `tag`, `link`, `project`, `user`, `status`, `update`, `--json` and the
+Every command and option (`show`, `assign`, `tag`, `link`, `attach`, `project`, `user`, `status`, `update`, `--json` and the
 rest) is in the [Command line](docs/cli.md) reference; `kb --help` prints the same list.
 
 ## Key ideas

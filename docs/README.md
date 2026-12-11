@@ -14,7 +14,7 @@ remember when they moved, and track the time spent on them.
 4. [For coding agents](agents.md): setting a project up for agents, the hooks that hold them to the workflow, where an agent learns each step, asking you, several repositories
 5. [Keybindings](keybindings.md): every key and mouse action in the kanban app
 6. [Command line](cli.md): `list`, `status`, `report`, `init`, `deinit`, `update`, `hook`, `path`, `profile`, `user`,
-   `completions`, and the agent commands
+   `completions`, and the agent commands (`add`, `search`, `attach`, …)
 7. [Data format](data-format.md): task files, `tags.md`, editing by hand
 8. [Integrations](integrations.md): status bars, syncing between machines, notes apps
 9. [FAQ & troubleshooting](faq.md)
